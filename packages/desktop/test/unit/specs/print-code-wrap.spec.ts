@@ -15,7 +15,7 @@ vi.hoisted(() => {
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import MarkdownPrint from '@/services/printService'
+import printer from '@/services/printService'
 import { exportStyledHTML } from '@/util/exportHtml'
 
 // Read the stylesheet from disk: vitest runs with CSS processing off, so a
@@ -51,14 +51,15 @@ const printWrapSelectors = (css: string): string[] => {
   return selectors
 }
 
-const renderPrintContainer = async(markdown: string): Promise<Element> => {
+const withPrintedCode = async(markdown: string, check: (code: Element) => void): Promise<void> => {
   const html = await exportStyledHTML(NO_MUYA, markdown, {})
   const article = /<article class="markdown-body">[\s\S]*<\/article>/.exec(html)
   expect(article).not.toBeNull()
-  await new MarkdownPrint().renderMarkdown(article![0])
-  const code = document.querySelector('article.print-container pre code')
-  expect(code).not.toBeNull()
-  return code!
+  await printer.renderAndPrint(article![0], undefined, async() => {
+    const code = document.querySelector('article.print-container pre code')
+    expect(code).not.toBeNull()
+    check(code!)
+  })
 }
 
 describe('PDF / print — long lines in code blocks wrap (#5307)', () => {
@@ -73,18 +74,18 @@ describe('PDF / print — long lines in code blocks wrap (#5307)', () => {
   })
 
   it('wraps a fenced block with a language', async() => {
-    const code = await renderPrintContainer(`\`\`\`bash\n${LONG_LINE}\n\`\`\``)
-    expect(code.className).toContain('language-bash')
-
-    const selectors = printWrapSelectors(printServiceCss)
-    expect(selectors.length).toBeGreaterThan(0)
-    expect(selectors.some((selector) => code.matches(selector))).toBe(true)
+    await withPrintedCode(`\`\`\`bash\n${LONG_LINE}\n\`\`\``, (code) => {
+      expect(code.className).toContain('language-bash')
+      const selectors = printWrapSelectors(printServiceCss)
+      expect(selectors.length).toBeGreaterThan(0)
+      expect(selectors.some((selector) => code.matches(selector))).toBe(true)
+    })
   })
 
   it('wraps a fenced block without a language', async() => {
-    const code = await renderPrintContainer(`\`\`\`\n${LONG_LINE}\n\`\`\``)
-
-    const selectors = printWrapSelectors(printServiceCss)
-    expect(selectors.some((selector) => code.matches(selector))).toBe(true)
+    await withPrintedCode(`\`\`\`\n${LONG_LINE}\n\`\`\``, (code) => {
+      const selectors = printWrapSelectors(printServiceCss)
+      expect(selectors.some((selector) => code.matches(selector))).toBe(true)
+    })
   })
 })

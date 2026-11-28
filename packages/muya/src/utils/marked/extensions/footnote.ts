@@ -20,9 +20,9 @@ interface IFootnoteRendererThis {
 // The body ends at a blank line, at the start of the next column-0
 // definition, or at end of input. That middle terminator is what keeps
 // definitions packed one per line — the shape pandoc and GFM both emit —
-// as siblings. Indented (4-space) definitions stay body text, matching
+// as siblings. Indented definitions stay body text, matching
 // the continuation rule.
-const BLOCK_RULE = /^\[\^([^^[\]\s]+)(?<!\\)\]:([\s\S]*?)(?=\n *\n {0,3}[^ ]|\n\[\^[^^[\]\s]+(?<!\\)\]:|$)/;
+const BLOCK_RULE = /^\[\^([^^[\]\s]+)(?<!\\)\]:([\s\S]*?)(?=\n[ \t]*\n {0,3}[^ \t\n]|\n\[\^[^^[\]\s]+(?<!\\)\]:|$)/;
 
 // Inline `[^id]` reference. Tokenising it here rather than regexing marked's
 // finished HTML is what makes `\[^id]` stay literal: marked's own escape rule
@@ -68,13 +68,12 @@ export default function footnoteExtension(): MarkedExtension {
                         return;
 
                     const [raw, identifier, rest] = match;
-                    // Strip initial whitespace and four-space continuation indentation before lexing the body.
+                    // Indentation past the continuation prefix belongs to the nested Markdown.
                     const cleaned = rest
-                        .replace(/^[ \t]*/, '')
-                        .replace(/^\n+/, '')
-                        .replace(/^ {4}/, '')
-                        .replace(/\n {4}(?=\S)/g, '\n')
-                        .replace(/\n+$/, '');
+                        .replace(/^[ \t]*(?=\n)/, '')
+                        .replace(/^[ \t]/, '')
+                        .replace(/\n(?: {4}| {0,3}\t)/g, '\n')
+                        .replace(/^\n+|\n+$/g, '');
 
                     // Use the bound lexer so nested content is parsed with the
                     // same Marked instance + extensions (math, etc.). A bare

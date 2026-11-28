@@ -23,7 +23,6 @@ export type DocAst = {
   html: string
   toc: TocEntry[]
   title: string | null
-  lead: string | null
 }
 
 const CONTENT_ROOT = path.join(process.cwd(), 'content', 'docs')
@@ -57,7 +56,6 @@ export async function renderMarkdown(source: string, ownerFile: string): Promise
   const ownerDir = path.posix.dirname(ownerFile.replace(/\\/g, '/'))
   const toc: TocEntry[] = []
   let title: string | null = null
-  let lead: string | null = null
 
   const processed = await unified()
     .use(remarkParse)
@@ -81,21 +79,20 @@ export async function renderMarkdown(source: string, ownerFile: string): Promise
       defaultLang: 'plaintext',
       keepBackground: false
     })
-    .use(() => transformTree(ownerDir, toc, (t) => (title = t), (l) => (lead = l)))
+    .use(() => transformTree(ownerDir, toc, (t) => (title = t)))
     .use(rehypeStringify)
     .process(content)
 
-  return { html: String(processed), toc, title, lead }
+  return { html: String(processed), toc, title }
 }
 
 function transformTree(
   ownerDir: string,
   toc: TocEntry[],
-  setTitle: (t: string) => void,
-  setLead: (l: string) => void
+  setTitle: (t: string | null) => void
 ) {
   return (tree: HastRoot) => {
-    pullTitleAndLead(tree, setTitle, setLead)
+    setTitle(pullTitle(tree))
 
     // Pass 1 — leaf rewrites. Visits every element including descendants of
     // tables, blockquotes and code blocks (pass 2 wraps those and skips, so we
@@ -156,28 +153,16 @@ function transformTree(
   }
 }
 
-function pullTitleAndLead(
-  tree: HastRoot,
-  setTitle: (t: string) => void,
-  setLead: (l: string) => void
-) {
+function pullTitle(tree: HastRoot): string | null {
   for (let i = 0; i < tree.children.length; i++) {
     const node = tree.children[i]
     if (node.type !== 'element' || node.tagName !== 'h1') continue
-    setTitle(hastToString(node))
     tree.children.splice(i, 1)
-    // Look for the first paragraph following the (now-removed) h1
-    for (let j = i; j < tree.children.length; j++) {
-      const next = tree.children[j]
-      if (next.type !== 'element') continue
-      if (next.tagName === 'p') {
-        setLead(hastToString(next))
-        tree.children.splice(j, 1)
-      }
-      break
-    }
-    break
+    const next = tree.children.find((child, index) => index >= i && child.type === 'element')
+    if (next?.type === 'element' && next.tagName === 'p') addClass(next, 'art-lead')
+    return stripAnchor(node)
   }
+  return null
 }
 
 function getId(node: Element): string | undefined {

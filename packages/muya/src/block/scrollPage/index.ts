@@ -102,7 +102,7 @@ export class ScrollPage extends Parent {
         // Atomic swap avoids a zero-child layout clamp while still removing stray native DOM nodes.
         this.domNode!.replaceChildren(...blocks.map(block => block.domNode!));
         refreshFoldVisibility(this);
-        muya.editor.refreshBlockViews();
+        muya.editor.refreshBlockViews(true);
     }
 
     /** One undo step, preserving adjacent block instances; the caller restores the replacement's selection. */

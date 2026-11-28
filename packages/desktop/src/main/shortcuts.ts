@@ -3,10 +3,7 @@ import path from 'node:path'
 import { app, shell } from 'electron'
 import log from 'electron-log'
 
-// The executable was renamed from `autumnmark-editor.exe` to `AutumnMark+.exe`.
-// Shortcuts created by the old installer still point at the removed file, so a
-// packaged build repoints them at itself once per launch.
-const LEGACY_EXECUTABLE_NAMES = ['autumnmark-editor.exe']
+const LEGACY_EXECUTABLE_NAME = 'autumnmark-editor.exe'
 
 const shortcutDirectories = (): string[] => [
   path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
@@ -17,6 +14,9 @@ export const repairShortcuts = (): void => {
   if (process.platform !== 'win32' || !app.isPackaged) return
 
   const executable = app.getPath('exe')
+  const legacyTarget = path.win32.join(path.win32.dirname(executable), LEGACY_EXECUTABLE_NAME).toLowerCase()
+  if (path.win32.normalize(executable).toLowerCase() === legacyTarget) return
+
   for (const directory of shortcutDirectories()) {
     let entries: string[]
     try {
@@ -35,23 +35,20 @@ export const repairShortcuts = (): void => {
         continue
       }
 
-      const target = details.target
-      if (!target) continue
-      const stale = !fs.existsSync(target)
-        || LEGACY_EXECUTABLE_NAMES.includes(path.basename(target).toLowerCase())
-      if (!stale) continue
+      if (!details.target || path.win32.normalize(details.target).toLowerCase() !== legacyTarget) continue
 
       try {
-        shell.writeShortcutLink(shortcut, {
-          target: executable,
-          cwd: path.dirname(executable),
-          args: details.args,
-          description: details.description || path.basename(executable),
-          icon: details.icon || executable,
-          iconIndex: details.iconIndex ?? 0,
-          appUserModelId: details.appUserModelId
-        })
-        log.info(`Repaired stale shortcut: ${shortcut}`)
+        const changes: Electron.ShortcutDetails = { target: executable }
+        if (details.icon && path.win32.normalize(details.icon).toLowerCase() === legacyTarget) {
+          changes.icon = executable
+          changes.iconIndex = details.iconIndex ?? 0
+        }
+        const updated = shell.writeShortcutLink(shortcut, 'update', changes)
+        if (updated) {
+          log.info(`Repaired stale shortcut: ${shortcut}`)
+        } else {
+          log.warn(`Could not repair shortcut: ${shortcut}`)
+        }
       } catch (error) {
         log.warn(`Could not repair shortcut ${shortcut}:`, error)
       }

@@ -297,10 +297,10 @@ const startTextSearch = (
       settle(code !== null && code > 1 ? new Error(bufferError || `Ripgrep exited with code ${code}`) : undefined)
     })
     child.on('error', settle)
-    child.stderr?.on('data', (chunk: Buffer | string) => {
+    child.stderr?.setEncoding('utf8').on('data', (chunk: string) => {
       bufferError += chunk
     })
-    child.stdout?.on('data', (chunk: Buffer | string) => {
+    child.stdout?.setEncoding('utf8').on('data', (chunk: string) => {
       if (cancelled || finished) return
       buffer += chunk
       const lines = buffer.split('\n')
@@ -426,10 +426,10 @@ const startFileSearch = (
       settle(code !== null && code > 1 ? new Error(bufferError || `Ripgrep exited with code ${code}`) : undefined)
     })
     child.on('error', settle)
-    child.stderr?.on('data', (chunk: Buffer | string) => {
+    child.stderr?.setEncoding('utf8').on('data', (chunk: string) => {
       bufferError += chunk
     })
-    child.stdout?.on('data', (chunk: Buffer | string) => {
+    child.stdout?.setEncoding('utf8').on('data', (chunk: string) => {
       if (cancelled || finished) return
       buffer += chunk
       const lines = buffer.split('\n')

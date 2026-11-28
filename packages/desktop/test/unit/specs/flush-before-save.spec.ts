@@ -176,6 +176,31 @@ describe('editor store — flush pending edits before saving (#3803)', () => {
     expect(save).toHaveBeenCalledWith('tab-1', ...(saveAs ? [true] : []))
   })
 
+  it.each([
+    { previous: 2, option: 0, initial: 'hello\n\n', expected: 'hello' },
+    { previous: 2, option: 1, initial: 'hello', expected: 'hello\n' },
+    { previous: 0, option: 0, initial: 'hello\n', expected: 'hello' }
+  ])('applies final-newline option $option from $previous before saving', async({ previous, option, initial, expected }) => {
+    const store = useEditorStore()
+    seedCurrentFile(store, { markdown: initial, trimTrailingNewline: previous, isSaved: true })
+    store.LISTEN_FOR_SET_FINAL_NEWLINE()
+    detach = () => bus.off('mt::set-final-newline')
+    const save = vi.fn(async() => {
+      expect(store.currentFile).toMatchObject({
+        markdown: expected,
+        trimTrailingNewline: option,
+        isSaved: false
+      })
+      return { status: 'canceled' } as const
+    })
+    installSave(save)
+
+    bus.emit('mt::set-final-newline', option)
+    await store.FILE_SAVE({ waitForResult: true })
+
+    expect(save).toHaveBeenCalledOnce()
+  })
+
   it('returns the session save result without applying an unacknowledged document identity', async() => {
     const store = useEditorStore()
     seedCurrentFile(store)

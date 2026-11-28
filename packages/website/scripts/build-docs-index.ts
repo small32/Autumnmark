@@ -63,7 +63,7 @@ async function buildIndex(): Promise<IndexedPage[]> {
         group: page.group,
         hint: page.hint,
         headings,
-        body: body.length > 3000 ? body.slice(0, 3000) : body
+        body
       }
     })
   )

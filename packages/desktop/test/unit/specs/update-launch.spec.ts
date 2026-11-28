@@ -26,9 +26,11 @@ describe('Windows update launcher', () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'autumnmark-launch-'))
     try {
       spawn.mockClear()
-      spawn.mockImplementation(() => {
+      let hasLegacyAssociation = false
+      spawn.mockImplementation((_command, args: string[]) => {
         const child = new EventEmitter()
-        queueMicrotask(() => child.emit('exit', 0))
+        const registryProbe = args[3].includes('Registry]::LocalMachine')
+        queueMicrotask(() => child.emit('exit', registryProbe && !hasLegacyAssociation ? 1 : 0))
         return child
       })
       const elevatedPath = path.join(root, 'target')
@@ -44,8 +46,9 @@ describe('Windows update launcher', () => {
       }
       await launchApplyScript(request)
 
-      expect(spawn).toHaveBeenCalledTimes(1)
-      const [command, args, options] = spawn.mock.calls[0]
+      expect(spawn).toHaveBeenCalledTimes(2)
+      expect(spawn.mock.calls[0][1][3]).toContain('AutumnMark.Document')
+      const [command, args, options] = spawn.mock.calls[1]
       expect(command).toBe('powershell')
       expect(args[0]).toBe('-NoProfile')
       expect(args).toContain('-Command')
@@ -54,6 +57,19 @@ describe('Windows update launcher', () => {
       expect(args[3]).toContain('-WindowStyle Hidden')
       expect(args[3]).not.toContain('-Verb RunAs')
       expect(options).not.toHaveProperty('detached')
+      hasLegacyAssociation = true
+      await expect(launchApplyScript(request)).resolves.toEqual({ elevated: true })
+      expect(spawn.mock.lastCall?.[1][3]).toContain('-Verb RunAs')
+      hasLegacyAssociation = false
+      const mkdirProbe = vi.spyOn(fs, 'mkdtemp').mockRejectedValueOnce(
+        Object.assign(new Error('Cannot write in Program Files'), { code: 'EACCES' })
+      )
+      try {
+        await expect(launchApplyScript(request)).resolves.toEqual({ elevated: true })
+        expect(spawn.mock.lastCall?.[1][3]).toContain('-Verb RunAs')
+      } finally {
+        mkdirProbe.mockRestore()
+      }
       spawn.mockImplementation(() => {
         const child = new EventEmitter()
         queueMicrotask(() => child.emit('exit', 1))

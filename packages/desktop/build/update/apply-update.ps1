@@ -160,14 +160,107 @@ function Resolve-LaunchPath {
 
 $resolvedLaunch = Resolve-LaunchPath
 
-# Keep one executable only, so a stale shortcut cannot start the previous build.
-$legacy = Join-Path $Target 'autumnmark-editor.exe'
-if ($resolvedLaunch -and (Split-Path -Leaf $resolvedLaunch) -ne 'autumnmark-editor.exe' -and (Test-Path -LiteralPath $legacy)) {
+function Update-DocumentAssociation([string]$Previous, [string]$Replacement) {
+  $commandKey = 'Software\Classes\AutumnMark.Document\shell\open\command'
+  $previousCommand = '"{0}" "%1"' -f $Previous
+  $replacementCommand = '"{0}" "%1"' -f $Replacement
+  $changed = $false
+  $complete = $true
+
+  # NSIS registers this ProgId in the install scope. Update its command in
+  # place so existing Explorer UserChoice values continue to refer to it.
+  foreach ($hive in @([Microsoft.Win32.Registry]::CurrentUser, [Microsoft.Win32.Registry]::LocalMachine)) {
+    $key = $null
+    try {
+      $key = $hive.OpenSubKey($commandKey)
+      if (-not $key) { continue }
+      $command = $key.GetValue('')
+      if (-not [string]::Equals($command, $previousCommand, [StringComparison]::OrdinalIgnoreCase)) { continue }
+      $key.Dispose()
+      $key = $null
+
+      $key = $hive.OpenSubKey($commandKey, $true)
+      if (-not $key) { continue }
+      $command = $key.GetValue('')
+      if ([string]::Equals($command, $previousCommand, [StringComparison]::OrdinalIgnoreCase)) {
+        $kind = $key.GetValueKind('')
+        $key.SetValue('', $replacementCommand, $kind)
+        $changed = $true
+      }
+    } catch {
+      $complete = $false
+      Write-UpdateLog "could not update the document association in $hive : $_"
+    } finally {
+      if ($key) { $key.Dispose() }
+    }
+  }
+
+  if ($changed) {
+    try {
+      Add-Type -Namespace AutumnMark -Name Shell -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("shell32.dll")]
+public static extern void SHChangeNotify(int eventId, uint flags, System.IntPtr item1, System.IntPtr item2);
+'@
+      [AutumnMark.Shell]::SHChangeNotify(0x08000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)
+    } catch {
+      Write-UpdateLog "could not notify Explorer of the document association change: $_"
+    }
+  }
+  return $complete
+}
+
+function Update-SharedShortcuts([string]$Previous, [string]$Replacement) {
   try {
-    Remove-Item -LiteralPath $legacy -Force -ErrorAction Stop
-    Write-UpdateLog 'removed the pre-rename executable'
+    $shell = New-Object -ComObject WScript.Shell
   } catch {
-    Write-UpdateLog "could not remove the pre-rename executable: $_"
+    Write-UpdateLog "could not read shared shortcuts: $_"
+    return $false
+  }
+
+  $complete = $true
+  foreach ($folder in @('AllUsersDesktop', 'AllUsersPrograms')) {
+    try {
+      $directory = $shell.SpecialFolders.Item($folder)
+    } catch {
+      $complete = $false
+      Write-UpdateLog "could not resolve the shared shortcut folder $folder : $_"
+      continue
+    }
+    if (-not $directory) { continue }
+    foreach ($name in @('Antumnmark+.lnk', 'AutumnMark+.lnk')) {
+      try {
+        $path = Join-Path $directory $name
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+        $shortcut = $shell.CreateShortcut($path)
+        if (-not [string]::Equals($shortcut.TargetPath, $Previous, [StringComparison]::OrdinalIgnoreCase)) { continue }
+        $shortcut.TargetPath = $Replacement
+        $icon = [string]$shortcut.IconLocation
+        if ($icon.StartsWith("$Previous,", [StringComparison]::OrdinalIgnoreCase)) {
+          $shortcut.IconLocation = $Replacement + $icon.Substring($Previous.Length)
+        }
+        $shortcut.Save()
+      } catch {
+        $complete = $false
+        Write-UpdateLog "could not update shared shortcut $name in $directory : $_"
+      }
+    }
+  }
+  return $complete
+}
+
+$legacy = Join-Path $Target 'autumnmark-editor.exe'
+if ($resolvedLaunch -and $resolvedLaunch -ine $legacy) {
+  $associationsUpdated = Update-DocumentAssociation $legacy $resolvedLaunch
+  $shortcutsUpdated = Update-SharedShortcuts $legacy $resolvedLaunch
+  if ($associationsUpdated -and $shortcutsUpdated) {
+    try {
+      if (Test-Path -LiteralPath $legacy) {
+        Remove-Item -LiteralPath $legacy -Force -ErrorAction Stop
+        Write-UpdateLog 'removed the pre-rename executable'
+      }
+    } catch {
+      Write-UpdateLog "could not remove the pre-rename executable: $_"
+    }
   }
 }
 

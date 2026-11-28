@@ -85,6 +85,18 @@ export interface IpcInvokeChannels extends StateIpcInvokeChannels {
   'mt::project-open-containing-folder': { args: [documentId: string]; ret: string | null }
   'mt::clipboard::write-text': { args: [text: string]; ret: boolean }
   'mt::set-document-read-only': { args: [tabId: string, readOnly: boolean]; ret: void }
+  'mt::response-export': {
+    args: [payload: {
+      type: ExportType
+      title: string
+      content: string
+      filename: string
+      pathname: string
+      pageOptions: PageOptions
+    }]
+    ret: void
+  }
+  'mt::response-print': { args: []; ret: void }
   'mt::ask-for-image-path': { args: [kind?: 'video']; ret: string }
   'mt::video::download': { args: [url: string]; ret: { mime: string; data: Uint8Array } }
   'mt::video::embed-file': { args: [pathname: string]; ret: string }
@@ -120,7 +132,7 @@ export interface IpcInvokeChannels extends StateIpcInvokeChannels {
   'mt::fs::is-executable': { args: [path: string]; ret: boolean }
   'mt::fs::is-file': { args: [path: string]; ret: boolean }
   'mt::fs::move': { args: [src: string, dest: string]; ret: void }
-  'mt::fs::output-file': { args: [path: string, data: string | Uint8Array]; ret: void }
+  'mt::fs::create-item': { args: [path: string, type: 'file' | 'directory']; ret: void }
   'mt::fs::path-exists': { args: [path: string]; ret: boolean }
   'mt::fs::read-file': { args: [path: string, encoding?: string]; ret: string | Uint8Array }
   'mt::fs::readdir': { args: [path: string]; ret: string[] }
@@ -206,19 +218,8 @@ export interface IpcSendChannels {
   ]
   'mt::request-keybindings': []
   'mt::set-editor-format-menus-enabled': [windowId: number, enabled: boolean]
-  'mt::response-export': [
-    payload: {
-      type: ExportType
-      title: string
-      content: string
-      filename: string
-      pathname: string
-      pageOptions: PageOptions
-    }
-  ]
   'mt::response-file-move-to': [payload: { id: string; pathname: string }]
   'mt::response-pandoc-export': [payload: PandocExportPayload]
-  'mt::response-print': []
   'mt::rg::cancel': [searchId: string]
   'mt::set-user-data': [partial: unknown]
   'mt::set-user-preference': [partial: unknown]
@@ -292,7 +293,6 @@ export interface IpcMainEventChannels extends StateIpcMainEvents {
   'mt::new-untitled-tab': [selected?: boolean, markdown?: string]
   'mt::project-roots-changed': [snapshot: ProjectRootsSnapshot]
   'mt::pandoc-not-exists': [opts: Record<string, unknown>]
-  'mt::print-service-clearup': []
   'mt::rg::cancelled': [payload: unknown]
   'mt::rg::done': [payload: unknown]
   'mt::rg::error': [payload: unknown]

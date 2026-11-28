@@ -83,9 +83,6 @@ ipcMain.on('mt::update-listen', ({ sender }) => {
   sender.send('mt::update-state', state, show)
 })
 
-const isAbortError = (error: unknown): boolean =>
-  error instanceof Error && (error.name === 'AbortError' || error.message.includes('aborted'))
-
 const fetchLatestReleaseOnce = async(): Promise<string> => {
   // net.fetch uses the Chromium network stack, so the check honours the
   // system proxy and certificate store instead of failing like undici does.
@@ -133,51 +130,41 @@ const fetchLatestRelease = async(): Promise<string> => {
   throw lastError
 }
 
-// Keep downloaded packages next to the program (D:\Tools\AutumnMark+\update)
-// instead of in the system Temp directory. On macOS the app bundle is a
-// read-only package, so non-Windows builds keep using the OS temp folder.
-const updateRoot = (version: string): string =>
-  process.platform === 'win32'
-    ? path.join(path.dirname(app.getPath('exe')), 'update', version)
-    : path.join(app.getPath('temp'), 'autumnmark-update', version)
-
-// Each attempt gets a fresh directory. Reusing a fixed path means a previous
-// staging tree that is still locked (an antivirus scan or a half-finished
-// install) makes the *next* download fail with EBUSY — reported to the user as
-// a network error. Failed directories are left in place (or cleaned by the OS
-// temp sweep on non-Windows) rather than deleting a file another process may
-// still be reading.
-const freshUpdateRoot = (version: string): Promise<string> =>
-  createUpdateAttemptDirectory(updateRoot(version))
-
 const downloadRelease = async(version: string): Promise<void> => {
-  const assets = resolveReleaseAssets(version)
-  if (!assets.length) throw new Error('This platform has no release archive')
-  const [archiveAsset, sumsAsset] = assets
-  const directory = await freshUpdateRoot(version)
-
-  const archive = path.join(directory, archiveAsset.name)
-  downloadAbort = new AbortController()
+  const controller = new AbortController()
+  downloadAbort = controller
+  const { signal } = controller
   publish({ phase: 'downloading', version, progress: { transferred: 0, total: 0, bytesPerSecond: 0 } })
   try {
-    await downloadFile(archiveAsset.url, archive, progress => {
-      if (state.phase === 'downloading') publish({ ...state, progress })
-    }, downloadAbort.signal)
+    const assets = resolveReleaseAssets(version)
+    if (!assets.length) throw new Error('This platform has no release archive')
+    const [archiveAsset, sumsAsset] = assets
+    // Downloads run as the current user even for an all-users installation.
+    const directory = await createUpdateAttemptDirectory(path.join(app.getPath('temp'), 'autumnmark-update'))
+    signal.throwIfAborted()
 
+    const archive = path.join(directory, archiveAsset.name)
+    await downloadFile(archiveAsset.url, archive, progress => {
+      if (!signal.aborted && state.phase === 'downloading') publish({ ...state, progress })
+    }, signal)
+
+    signal.throwIfAborted()
     const sumsPath = path.join(directory, sumsAsset.name)
-    await downloadFile(sumsAsset.url, sumsPath, () => {}, downloadAbort.signal)
-    const sums = parseChecksums(await fs.readFile(sumsPath, 'utf8'))
+    await downloadFile(sumsAsset.url, sumsPath, () => {}, signal)
+    const sums = parseChecksums(await fs.readFile(sumsPath, { encoding: 'utf8', signal }))
     const expected = sums.get(archiveAsset.name)
     if (!expected) throw new Error('The release has no checksum for this archive')
     await verifyChecksum(archive, expected)
 
     const staging = path.join(directory, 'staging')
+    signal.throwIfAborted()
     await extractArchive(archive, staging)
+    signal.throwIfAborted()
     staged = { version, root: directory, staging, archive }
     publish({ phase: 'ready', version })
     if (announceDownload && getActiveWindow) showDialog(getActiveWindow())
   } catch (error) {
-    if (isAbortError(error)) {
+    if (signal.aborted) {
       publish({ phase: 'available', version })
       return
     }
@@ -228,12 +215,12 @@ const runCheck = async(automatic: boolean, getWindow: () => BrowserWindow | null
   const cached = previous.phase === 'ready' || (previous.phase === 'error' && previous.stage === 'install')
   if (!automatic) {
     announceDownload = false
-    if (!cached && state.phase !== 'downloading' && state.phase !== 'installing') {
+    if (!cached && !downloadAbort && state.phase !== 'installing') {
       publish({ phase: 'checking' })
     }
     showDialog(getWindow())
   }
-  if (busy || state.phase === 'installing' || (!automatic && cached)) return
+  if (busy || downloadAbort || state.phase === 'installing' || (!automatic && cached)) return
   busy = true
   announceDownload = automatic && noticesEnabled()
   try {

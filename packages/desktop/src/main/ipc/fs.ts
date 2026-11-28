@@ -2,6 +2,7 @@ import fs from 'fs-extra'
 import { constants, type Stats } from 'fs'
 import path from 'node:path'
 import { ipcMain, type WebContents } from 'electron'
+import log from 'electron-log'
 import {
   isFile as commonIsFile,
   isDirectory as commonIsDirectory,
@@ -41,7 +42,36 @@ const toBuffer = (data: unknown): unknown => {
   return data
 }
 
-async function copyNewItem(src: string, dest: string): Promise<void> {
+interface CopiedItem {
+  pathname: string
+  stats: Stats
+  children: CopiedItem[]
+  appliedMode?: number
+}
+
+// An external writer can add or replace files while the copy runs.
+async function rollBackCopy(items: CopiedItem[]): Promise<void> {
+  for (const { pathname, stats, children, appliedMode } of items) {
+    try {
+      const current = await fs.lstat(pathname)
+      if (current.dev !== stats.dev || current.ino !== stats.ino) continue
+      if (stats.isDirectory()) {
+        if (current.mode === appliedMode && current.mode !== stats.mode) {
+          await fs.chmod(pathname, stats.mode)
+        }
+        await rollBackCopy(children)
+        await fs.rmdir(pathname)
+      } else if (current.ctimeMs === stats.ctimeMs) {
+        await fs.unlink(pathname)
+      }
+    } catch (error) {
+      const { code } = error as NodeJS.ErrnoException
+      if (code !== 'ENOENT' && code !== 'ENOTEMPTY') log.warn('Could not roll back copy:', error)
+    }
+  }
+}
+
+async function copyNewItem(src: string, dest: string, items: CopiedItem[]): Promise<void> {
   const source = await fs.lstat(src)
   if (source.isDirectory()) {
     const [sourcePath, destinationParent] = await Promise.all([
@@ -52,10 +82,14 @@ async function copyNewItem(src: string, dest: string): Promise<void> {
 
     // Claim the directory exclusively before writing children; a recursive copy can merge it.
     await fs.mkdir(dest)
+    const item: CopiedItem = { pathname: dest, stats: await fs.lstat(dest), children: [] }
+    items.push(item)
     for (const name of await fs.readdir(src)) {
-      await copyNewItem(path.join(src, name), path.join(dest, name))
+      await copyNewItem(path.join(src, name), path.join(dest, name), item.children)
     }
     await fs.chmod(dest, source.mode)
+    item.appliedMode = source.mode
+    return
   } else if (source.isSymbolicLink()) {
     await fs.symlink(await fs.readlink(src), dest)
   } else if (source.isFile()) {
@@ -63,6 +97,7 @@ async function copyNewItem(src: string, dest: string): Promise<void> {
   } else {
     throw new Error(`Cannot copy "${src}".`)
   }
+  items.push({ pathname: dest, stats: await fs.lstat(dest), children: [] })
 }
 
 export interface FileOperations {
@@ -115,9 +150,11 @@ export const registerFsHandlers = (operations?: FileOperations): void => {
       await fs.copy(src, dest)
       return
     }
+    const copiedItems: CopiedItem[] = []
     try {
-      await copyNewItem(src, dest)
+      await copyNewItem(src, dest, copiedItems)
     } catch (error) {
+      await rollBackCopy(copiedItems)
       const fsError = error as NodeJS.ErrnoException
       if (fsError.code === 'EEXIST')
         throw new Error(`An item already exists at "${fsError.path ?? dest}".`, { cause: error })
@@ -129,9 +166,17 @@ export const registerFsHandlers = (operations?: FileOperations): void => {
   )
   ipcMain.handle('mt::fs::ensure-dir', (_e, p: string) => fs.ensureDir(p))
 
-  ipcMain.handle('mt::fs::output-file', (_e, p: string, data: unknown) =>
-    fs.outputFile(p, toBuffer(data) as string | NodeJS.ArrayBufferView)
-  )
+  ipcMain.handle('mt::fs::create-item', async(_e, pathname: string, type: 'file' | 'directory') => {
+    await fs.ensureDir(path.dirname(pathname))
+    try {
+      if (type === 'directory') await fs.mkdir(pathname)
+      else await fs.writeFile(pathname, '', { flag: 'wx' })
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST')
+        throw new Error(`An item already exists at "${pathname}".`, { cause: error })
+      throw error
+    }
+  })
   ipcMain.handle('mt::fs::move', (event, src: string, dest: string) => {
     const move = () => fs.move(src, dest, { overwrite: false })
     if (operations) return operations.move(event.sender, src, dest, move)

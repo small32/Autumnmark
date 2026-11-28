@@ -346,7 +346,7 @@ export class Editor {
         const state = this.jsonState.getState();
 
         this.scrollPage = ScrollPage.create(muya, state);
-        this.refreshBlockViews();
+        this.refreshBlockViews(true);
 
         this._dispatchEvents();
         // Hovering a rendered link wrapper dispatches `muya-link-tools` so the
@@ -656,7 +656,8 @@ export class Editor {
         this.selection.notify(operation !== null);
     }
 
-    refreshBlockViews(): void {
+    refreshBlockViews(rebuilt = false): void {
+        this.inlineEngine.refreshReferenceLinks(rebuilt);
         this.compactBlocks.prune();
         this.foldBlocks.refresh();
         this.contentTabs.refresh();

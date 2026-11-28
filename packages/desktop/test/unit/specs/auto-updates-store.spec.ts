@@ -51,4 +51,17 @@ describe('auto update preferences', () => {
       `${GITHUB_REPO_URL}/releases/tag/v1.2.3`
     )
   })
+
+  it('retries a failed install with notices disabled', async() => {
+    const preferences = usePreferencesStore()
+    const updates = useAutoUpdatesStore()
+    preferences.checkUpdatesOnStartup = false
+    await nextTick()
+    updates.state = { phase: 'error', stage: 'install', version: '1.2.3' }
+
+    updates.retry()
+
+    expect(send()).toHaveBeenCalledWith('mt::update-install', '1.2.3')
+    expect(send()).not.toHaveBeenCalledWith('mt::check-for-update')
+  })
 })

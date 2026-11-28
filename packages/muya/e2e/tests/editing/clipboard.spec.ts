@@ -228,6 +228,37 @@ test.describe('clipboard paste', () => {
         expect(md).not.toMatch(/[*_`|[\]]/);
     });
 
+    test('pasting a reference definition refreshes its link through undo and redo', async ({ browserName, context, page }) => {
+        test.skip(browserName !== 'chromium', 'Clipboard permissions require Chromium.');
+        await grantClipboardPermissions(context);
+        const initial = '[label][ref]\n\nIntro\n';
+        const definition = '[ref]: https://example.test';
+        const pasted = ` continued\n\n${definition}\n\nOutro`;
+        const expected = `[label][ref]\n\nIntro${pasted}\n`;
+        await page.evaluate(async ({ initial, pasted }) => {
+            const muya = window.muya!;
+            muya.setContent(initial);
+            muya.domNode.focus();
+            const intro = muya.editor.scrollPage!.lastContentInDescendant()!;
+            intro.setCursor(intro.text.length, intro.text.length, true);
+            await navigator.clipboard.writeText(pasted);
+        }, { initial, pasted });
+
+        const link = page.locator('.mu-paragraph').first().locator('a');
+        await expect(link).toHaveCount(0);
+        await page.keyboard.press(`${metaKey()}+v`);
+        await expect.poll(() => getMarkdown(page)).toBe(expected);
+        await expect(link).toHaveAttribute('href', 'https://example.test');
+
+        await page.locator('#undo').click();
+        await expect.poll(() => getMarkdown(page)).toBe(initial);
+        await expect(link).toHaveCount(0);
+
+        await page.locator('#redo').click();
+        await expect.poll(() => getMarkdown(page)).toBe(expected);
+        await expect(link).toHaveAttribute('href', 'https://example.test');
+    });
+
     test('pasting inline spaces with HTML still inserts the plain spaces', async ({ browserName, context, page }) => {
         test.skip(browserName !== 'chromium', 'ClipboardItem text/html unreliable on Firefox/WebKit headless.');
         await grantClipboardPermissions(context);

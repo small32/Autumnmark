@@ -6,6 +6,7 @@ import { minimatch } from 'minimatch'
 export const MARKDOWN_EXTENSIONS: readonly string[] = Object.freeze([
   'markdown',
   'mdown',
+  'mmd',
   'mkdn',
   'md',
   'mkd',

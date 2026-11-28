@@ -12,7 +12,7 @@ import {
 } from './treeCtrl'
 import { usePreferencesStore } from './preferences'
 import bus from '../bus'
-import { create, paste, rename, type FileCreateType, type PasteOptions } from '../util/fileSystem'
+import { paste, rename, type PasteOptions } from '../util/fileSystem'
 import { PATH_SEPARATOR } from '../config'
 import notice from '../services/notification'
 import { useLayoutStore } from './layout'
@@ -82,7 +82,7 @@ const visitFolders = (tree: TreeFolderNode, visit: (folder: TreeFolderNode) => v
 
 interface CreateCacheEntry {
   dirname: string
-  type: 'file' | 'directory' | string
+  type: 'file' | 'directory'
 }
 
 interface ClipboardEntry {
@@ -621,9 +621,10 @@ export const useProjectStore = defineStore('project', () => {
       void OPEN_CONTAINING_FOLDER(typeof documentId === 'string' ? documentId : null)
     })
     on('SIDEBAR::new', (type: unknown) => {
+      if (type !== 'file' && type !== 'directory') return
       const { pathname, isDirectory } = activeItem.value
       const dirname = isDirectory ? pathname : window.path.dirname(pathname)
-      createCache.value = { dirname, type: String(type) }
+      createCache.value = { dirname, type }
       nameInputValue.value = ''
       bus.emit('SIDEBAR::show-new-input')
     })
@@ -741,18 +742,7 @@ export const useProjectStore = defineStore('project', () => {
     const fullName = dirname + PATH_SEPARATOR + name
 
     try {
-      // Creating over an existing path would silently overwrite it (outputFile
-      // truncates). Refuse instead of destroying the existing file (#1946).
-      if (await window.fileUtils.pathExists(fullName)) {
-        notice.notify({
-          title: 'Error in Side Bar',
-          type: 'error',
-          message: `A ${type} named "${name}" already exists in this folder.`
-        })
-        return
-      }
-
-      await create(fullName, type as FileCreateType)
+      await window.fileUtils.createItem(fullName, type)
       if (type === 'file') {
         newFileNameCache.value = fullName
       }

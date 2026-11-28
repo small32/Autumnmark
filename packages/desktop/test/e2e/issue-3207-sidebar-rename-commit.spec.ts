@@ -147,7 +147,7 @@ test.describe('Sidebar name input commits on click-away (#3207)', () => {
     await expect(input).toHaveValue('renamed-three.md')
 
     // The project heading's collapse arrow calls event.stopPropagation().
-    await page.locator('.project-tree > .title .icon-arrow').first().click()
+    await page.locator('.project-root .icon-arrow').first().click()
 
     await expect
       .poll(() => fs.existsSync(path.join(projectDir, 'renamed-three.md')))
@@ -156,7 +156,7 @@ test.describe('Sidebar name input commits on click-away (#3207)', () => {
   })
 
   test('renaming during a pending preview open keeps the opened document on its new path', async() => {
-    const heading = page.locator('.project-tree > .title').first()
+    const heading = page.locator('.project-root').first()
     if (await heading.getAttribute('aria-expanded') === 'false') await heading.click()
     await delaySessionStateWrites(app, 150)
     const target = page.locator('.side-bar-file[title$="fourth.md"]').first()

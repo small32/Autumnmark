@@ -85,7 +85,7 @@
         {{ t('updates.install') }}
       </el-button>
       <el-button
-        v-else-if="state.phase === 'error'"
+        v-else-if="state.phase === 'error' && state.stage !== 'install'"
         type="primary"
         @click="updates.retry"
       >

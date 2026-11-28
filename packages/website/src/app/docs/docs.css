@@ -412,8 +412,9 @@ html[data-theme='light'] .dochdr-right .theme-icon-light {
   line-height: 1.04;
   text-wrap: balance;
 }
-.art-lead {
-  margin-top: 18px;
+.art-lead,
+.prose p.art-lead {
+  margin: 18px 0 0;
   font-size: 18.5px;
   line-height: 1.6;
   color: var(--text-2);

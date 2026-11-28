@@ -378,9 +378,6 @@ describe('codeBlock — setting lang promotes an indented block to fenced', () =
 
 describe('stateToMarkdown — frontmatter round-trip', () => {
     it('round-trips a YAML frontmatter block', () => {
-        // FRONT_REG (utils/marked/frontMatter.ts) requires two newlines
-        // after the closing `---`, so canonical YAML frontmatter has a
-        // blank line before the document body.
         const md = `---
 title: hello
 author: world
@@ -389,5 +386,33 @@ author: world
 # body
 `;
         expect(roundTrip(md)).toBe(md);
+    });
+
+    it('does not mistake a paragraph ending in --- for closing front matter', () => {
+        const md = '---\nA paragraph ending with ---\n\n## Heading\n';
+        const states = new MarkdownToState().generate(md);
+
+        expect(states.map(block => block.name)).toEqual(['thematic-break', 'paragraph', 'atx-heading']);
+        expect(roundTrip(md)).toBe('---\n\nA paragraph ending with ---\n\n## Heading\n');
+    });
+
+    it.each([
+        ['---', '---', 'title: Example'],
+        ['+++', '+++', 'title = "Example"'],
+        [';;;', ';;;', '{"title":"Example"}'],
+        ['{', '}', '"title": "Example { }",\n"nested": {\n"title": "Details"\n}'],
+    ])('round-trips %s metadata directly followed by a heading', (start, end, metadata) => {
+        const markdown = `${start}\n${metadata}\n${end}\n## Heading\n`;
+        const parser = new MarkdownToState();
+        const state = parser.generate(markdown);
+
+        expect(state.map(block => block.name)).toEqual(['frontmatter', 'atx-heading']);
+        expect(state[0]).toMatchObject({ text: metadata });
+        expect(parser.generate(roundTrip(markdown))).toEqual(state);
+    });
+
+    it('preserves the indentation and blank lines of multiline metadata', () => {
+        const markdown = '---\n\n  title: Example\n  description: |\n    extra indentation\n\n---\n\n## Heading\n';
+        expect(roundTrip(markdown)).toBe(markdown);
     });
 });

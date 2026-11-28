@@ -44,7 +44,7 @@ export default async function DocPage({ params }: { params: Promise<Params> }) {
   if (!page) notFound()
 
   const source = await readDoc(page.file)
-  const { html, toc, title, lead } = await renderMarkdown(source, page.file)
+  const { html, toc, title } = await renderMarkdown(source, page.file)
   const { prev, next } = neighborsFor(page.slug)
   const fallbackTab = firstPageOfTab(page.tab)
 
@@ -68,7 +68,6 @@ export default async function DocPage({ params }: { params: Promise<Params> }) {
             {page.tab === 'user' ? 'User documentation' : 'Developer documentation'}
           </div>
           <h1 className="art-title">{title ?? page.title}</h1>
-          {lead && <p className="art-lead">{lead}</p>}
           <DocProse key={page.href} html={html} />
           <Pager prev={prev} next={next} />
           <footer className="doc-footer">

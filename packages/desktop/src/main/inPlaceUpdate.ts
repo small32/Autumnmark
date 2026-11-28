@@ -123,7 +123,7 @@ export const downloadFile = async(
     const seconds = Math.max((now - startedAt) / 1000, 0.001)
     onProgress({ transferred, total, bytesPerSecond: Math.round(transferred / seconds) })
   })
-  await pipeline(source, createWriteStream(destination))
+  await pipeline(source, createWriteStream(destination), { signal })
   onProgress({ transferred, total: total || transferred, bytesPerSecond: 0 })
 }
 
@@ -188,12 +188,37 @@ export const resolveApplyScript = async(staging: string, bundle: string | null):
   }
 }
 
-const needsElevation = async(directory: string): Promise<boolean> => {
+const needsElevation = async(target: string): Promise<boolean> => {
+  const parent = path.dirname(target)
   try {
-    await fs.access(directory, fs.constants.W_OK)
+    if (process.platform === 'win32') {
+      // fs.access does not check Windows ACLs. The swap writes to the install
+      // directory and creates a backup beside it, so probe both locations.
+      for (const directory of [target, parent]) {
+        const probe = await fs.mkdtemp(path.join(directory, '.autumnmark-write-'))
+        await fs.rmdir(probe)
+      }
+    } else {
+      await fs.access(parent, fs.constants.W_OK)
+    }
     return false
   } catch {
     return true
+  }
+}
+
+const hasLegacyMachineAssociation = async(target: string): Promise<boolean> => {
+  const command = `"${path.join(target, 'autumnmark-editor.exe')}" "%1"`
+  const probe = [
+    "$key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('Software\\Classes\\AutumnMark.Document\\shell\\open\\command')",
+    `if ($key -and [string]::Equals($key.GetValue(''), '${quoteForPowerShell(command)}', [StringComparison]::OrdinalIgnoreCase)) { exit 0 }`,
+    'exit 1'
+  ].join('; ')
+  try {
+    await run('powershell', ['-NoProfile', '-NonInteractive', '-Command', probe])
+    return true
+  } catch {
+    return false
   }
 }
 
@@ -219,9 +244,11 @@ export interface ApplyRequest {
 }
 
 export const launchApplyScript = async(request: ApplyRequest): Promise<{ elevated: boolean }> => {
-  const elevated = await needsElevation(path.dirname(request.target))
+  const filesystemNeedsElevation = await needsElevation(request.target)
 
   if (process.platform === 'win32') {
+    // A custom install directory can be writable even when NSIS used HKLM.
+    const elevated = filesystemNeedsElevation || await hasLegacyMachineAssociation(request.target)
     const inner = [
       '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
       '-File', `"${request.script}"`,
@@ -253,12 +280,12 @@ export const launchApplyScript = async(request: ApplyRequest): Promise<{ elevate
     '--log', request.logPath,
     '--cleanup', request.cleanup
   ]
-  if (elevated) {
+  if (filesystemNeedsElevation) {
     // Return the authorization result while the helper waits for the caller to exit.
     const command = `/usr/bin/nohup /bin/bash ${[request.script, ...args].map(shellQuote).join(' ')} </dev/null >/dev/null 2>&1 &`
     await run('osascript', ['-e', `do shell script ${JSON.stringify(command)} with administrator privileges`])
-    return { elevated }
+    return { elevated: true }
   }
   await spawnDetached('/bin/bash', [request.script, ...args])
-  return { elevated }
+  return { elevated: false }
 }

@@ -1,6 +1,21 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { readDoc, renderMarkdown } from '../src/lib/markdown'
+import { search, type IndexedPage } from '../src/lib/docs-search'
+
+test('renders the page title without its permalink and retains links in the lead', async () => {
+  const file = 'end-user/INSTALLATION.md'
+  const { title, html } = await renderMarkdown(await readDoc(file), file)
+  assert.equal(title, 'Installation')
+  assert.match(html, /<p class="art-lead">[^\n]*<a href="https:\/\/github\.com\/marktext\/marktext\/releases\/latest" class="link">GitHub releases<\/a>/)
+})
+
+test('finds body matches near the end of long documents in the shipped search index', async () => {
+  const index = await readFile(new URL('../public/docs-index.json', import.meta.url), 'utf8')
+  const hits = search('French translation', JSON.parse(index) as IndexedPage[])
+  assert.ok(hits.some(hit => hit.page.slug === 'changelog' && hit.snippetHtml?.includes('<mark>French</mark> translation')))
+})
 
 test('renders emoji prose without rewriting code or unknown shortcodes', async () => {
   const { html } = await renderMarkdown(':heart_eyes: :smile: :joy: :not_an_emoji:\n\n`:smile:`\n\n```text\n:joy:\n```', 'end-user/MARKDOWN_SYNTAX.md')

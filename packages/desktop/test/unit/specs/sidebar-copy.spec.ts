@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import fs from 'fs-extra'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { registerFsHandlers } from 'main_renderer/ipc/fs'
 
@@ -18,6 +19,7 @@ beforeEach(async() => {
 })
 
 afterEach(async() => {
+  vi.restoreAllMocks()
   await rm(directory, { recursive: true, force: true })
 })
 
@@ -52,4 +54,38 @@ it('copies a directory once when two pastes claim the same destination', async()
   await expect(copy({}, source, destination, false)).rejects.toThrow('already exists')
   expect(await readdir(destination)).toEqual(['note.md'])
   expect(await readFile(join(destination, 'note.md'), 'utf8')).toBe('destination')
+})
+
+it('allows retrying a directory paste after a child copy failed', async() => {
+  const source = join(directory, 'source')
+  const destination = join(directory, 'destination')
+  await mkdir(source)
+  await writeFile(join(source, 'first.md'), 'first')
+  await writeFile(join(source, 'second.md'), 'second')
+  const copyFile = fs.copyFile
+  vi.spyOn(fs, 'copyFile')
+    .mockImplementationOnce(copyFile)
+    .mockRejectedValueOnce(new Error('Could not read source file'))
+
+  await expect(copy({}, source, destination, false)).rejects.toThrow('Could not read source file')
+  await expect(readdir(destination)).rejects.toMatchObject({ code: 'ENOENT' })
+
+  await copy({}, source, destination, false)
+  expect(await readFile(join(destination, 'first.md'), 'utf8')).toBe('first')
+  expect(await readFile(join(destination, 'second.md'), 'utf8')).toBe('second')
+})
+
+it('preserves files added by another writer before a directory paste fails', async() => {
+  const source = join(directory, 'source')
+  const destination = join(directory, 'destination')
+  await mkdir(source)
+  await writeFile(join(source, 'note.md'), 'source')
+  vi.spyOn(fs, 'copyFile').mockImplementationOnce(async() => {
+    await writeFile(join(destination, 'external.md'), 'external')
+    throw new Error('Could not read source file')
+  })
+
+  await expect(copy({}, source, destination, false)).rejects.toThrow('Could not read source file')
+  expect(await readdir(destination)).toEqual(['external.md'])
+  expect(await readFile(join(destination, 'external.md'), 'utf8')).toBe('external')
 })

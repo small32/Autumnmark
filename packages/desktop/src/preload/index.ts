@@ -201,7 +201,7 @@ const fileUtilsAPI = {
   copyWithContentHash: (src: string, outputDir: string) =>
     invoke('mt::fs::copy-with-content-hash', src, outputDir),
   ensureDir: (p: string) => invoke('mt::fs::ensure-dir', p),
-  outputFile: (p: string, data: string | Uint8Array) => invoke('mt::fs::output-file', p, data),
+  createItem: (p: string, type: 'file' | 'directory') => invoke('mt::fs::create-item', p, type),
   move: (src: string, dest: string) => invoke('mt::fs::move', src, dest),
   stat: (p: string) => invoke('mt::fs::stat', p),
   writeFile: (p: string, data: string | Uint8Array) => invoke('mt::fs::write-file', p, data),

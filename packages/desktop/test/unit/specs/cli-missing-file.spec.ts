@@ -47,6 +47,13 @@ describe('CLI missing file (#2143)', () => {
     expect(normalizeCliMarkdownPath(path.join(directory, 'missing', 'note.md'))).toBeNull()
   })
 
+  it('opens the MultiMarkdown extension registered by the installers', () => {
+    const pathname = path.join(tempDirectory(), 'note.MMD')
+    writeFileSync(pathname, 'MultiMarkdown')
+    expect(normalizeMarkdownPath(pathname)).toEqual({ path: pathname, isDir: false })
+    expect(normalizeCliMarkdownPath(pathname)).toEqual({ path: pathname, isDir: false })
+  })
+
   it('opens a named empty buffer and creates it only on explicit save', async() => {
     const pathname = path.join(tempDirectory(), 'note.md')
     const document = await loadCliMarkdownFile(pathname, 'utf8', 'crlf', false, 3)

@@ -11,7 +11,11 @@ vi.hoisted(() => {
       path?: { sep: string; dirname: (p: string) => string }
       electron?: {
         clipboard: { writeText: (s: string) => void }
-        ipcRenderer: { send: (...a: unknown[]) => void; on: (...a: unknown[]) => void }
+        ipcRenderer: {
+          send: (...args: unknown[]) => void
+          on: (...args: unknown[]) => void
+          invoke: (...args: unknown[]) => Promise<void>
+        }
       }
     }
   }
@@ -19,7 +23,7 @@ vi.hoisted(() => {
   w.window.path ??= { sep: '/', dirname: (p: string) => p }
   w.window.electron ??= {
     clipboard: { writeText: () => {} },
-    ipcRenderer: { send: () => {}, on: () => {} }
+    ipcRenderer: { send: () => {}, on: () => {}, invoke: async() => {} }
   }
 })
 
@@ -236,7 +240,7 @@ describe('useEditorStore EXPORT (title derivation from listToc)', () => {
     } as unknown as typeof store.currentFile
   }
 
-  it('picks the shallowest heading and breaks early when a lvl-1 is reached', () => {
+  it('picks the shallowest heading and breaks early when a lvl-1 is reached', async() => {
     const store = useEditorStore()
     setCurrentFile(store)
     store.listToc = [
@@ -244,14 +248,11 @@ describe('useEditorStore EXPORT (title derivation from listToc)', () => {
       { lvl: 1, content: 'Top' }
     ]
 
-    const sendSpy = vi.spyOn(window.electron.ipcRenderer, 'send')
+    const invoke = vi.spyOn(window.electron.ipcRenderer, 'invoke')
 
-    store.EXPORT({ type: 'pdf', pageOptions: {} })
+    await store.EXPORT({ type: 'pdf', pageOptions: {} })
 
-    expect(sendSpy).toHaveBeenCalledTimes(1)
-    const [channel, payload] = sendSpy.mock.calls[0]
-    expect(channel).toBe('mt::response-export')
-    expect(payload).toMatchObject({
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('mt::response-export', {
       type: 'pdf',
       title: 'Top',
       content: '',
@@ -261,7 +262,7 @@ describe('useEditorStore EXPORT (title derivation from listToc)', () => {
     })
   })
 
-  it('keeps the first lvl-1 heading and ignores later shallower entries (loop break)', () => {
+  it('keeps the first lvl-1 heading and ignores later shallower entries (loop break)', async() => {
     const store = useEditorStore()
     setCurrentFile(store)
     // headerRef starts lvl-1 -> loop breaks on first iteration, later lvl-0 ignored.
@@ -270,47 +271,47 @@ describe('useEditorStore EXPORT (title derivation from listToc)', () => {
       { lvl: 0, content: 'Shallower-but-skipped' }
     ]
 
-    const sendSpy = vi.spyOn(window.electron.ipcRenderer, 'send')
+    const invoke = vi.spyOn(window.electron.ipcRenderer, 'invoke')
 
-    store.EXPORT({ type: 'pdf', pageOptions: {} })
+    await store.EXPORT({ type: 'pdf', pageOptions: {} })
 
-    expect(sendSpy.mock.calls[0][1]).toMatchObject({ title: 'First' })
+    expect(invoke).toHaveBeenCalledWith('mt::response-export', expect.objectContaining({ title: 'First' }))
   })
 
-  it('sends an empty title when listToc is empty', () => {
+  it('sends an empty title when listToc is empty', async() => {
     const store = useEditorStore()
     setCurrentFile(store)
     store.listToc = []
 
-    const sendSpy = vi.spyOn(window.electron.ipcRenderer, 'send')
+    const invoke = vi.spyOn(window.electron.ipcRenderer, 'invoke')
 
-    store.EXPORT({ type: 'pdf', pageOptions: {} })
+    await store.EXPORT({ type: 'pdf', pageOptions: {} })
 
-    expect(sendSpy).toHaveBeenCalledTimes(1)
-    expect(sendSpy.mock.calls[0][1]).toMatchObject({ title: '' })
+    expect(invoke).toHaveBeenCalledTimes(1)
+    expect(invoke).toHaveBeenCalledWith('mt::response-export', expect.objectContaining({ title: '' }))
   })
 
-  it('sends no IPC when currentFile is null (guard)', () => {
+  it('sends no IPC when currentFile is null (guard)', async() => {
     const store = useEditorStore()
     store.currentFile = null
     store.listToc = [{ lvl: 1, content: 'Top' }]
 
-    const sendSpy = vi.spyOn(window.electron.ipcRenderer, 'send')
+    const invoke = vi.spyOn(window.electron.ipcRenderer, 'invoke')
 
-    store.EXPORT({ type: 'pdf', pageOptions: {} })
+    await store.EXPORT({ type: 'pdf', pageOptions: {} })
 
-    expect(sendSpy).not.toHaveBeenCalled()
+    expect(invoke).not.toHaveBeenCalled()
   })
 
-  it('sends the document captured at the start of an asynchronous export', () => {
+  it('sends the document captured at the start of an asynchronous export', async() => {
     const store = useEditorStore()
     setCurrentFile(store)
     store.listToc = [{ lvl: 1, content: 'Different tab' }]
-    const send = vi.spyOn(window.electron.ipcRenderer, 'send')
+    const invoke = vi.spyOn(window.electron.ipcRenderer, 'invoke')
 
     const original = { filename: 'draft.md', pathname: '/other/draft.md', title: 'Original title' }
-    store.EXPORT({ type: 'styledHtml', content: '<h1>Original title</h1>' }, original)
+    await store.EXPORT({ type: 'styledHtml', content: '<h1>Original title</h1>' }, original)
 
-    expect(send).toHaveBeenCalledWith('mt::response-export', expect.objectContaining(original))
+    expect(invoke).toHaveBeenCalledWith('mt::response-export', expect.objectContaining(original))
   })
 })

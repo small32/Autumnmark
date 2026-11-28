@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test'
 import type { ElectronApplication, Page } from 'playwright'
+import type { WebContents } from 'electron'
 import * as fs from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import {
   launchWithMarkdown,
   waitForMenuReady,
@@ -12,7 +15,7 @@ import {
 // The full path is: File › Export › Export PDF →
 //   main `exportFile()` sends `mt::show-export-dialog` →
 //   renderer export-settings dialog → confirm →
-//   renderer renders styled HTML into the hidden print webview and sends
+//   renderer renders styled HTML into the hidden print container and invokes
 //   `mt::response-export` (store/editor.ts EXPORT) →
 //   main `handleResponseForExport` → showSaveDialog → webContents.printToPDF →
 //   writeFile → `mt::export-success`.
@@ -28,6 +31,15 @@ const PDF_DOC =
   'First paragraph with **bold** and *italic* text.\n\n' +
   'Second paragraph for a multi-block document.\n\n' +
   '- list item one\n- list item two\n'
+
+type OverlapProbe = typeof globalThis & {
+  pdfOverlap: {
+    dialogs: number
+    releaseFirst: () => void
+    originalPrint: WebContents['printToPDF']
+    prints: Array<{ filePath: string | undefined; heading: string | null }>
+  }
+}
 
 // Install a main-process stub for `dialog.showSaveDialog` that returns the
 // supplied path (no native picker). Returns nothing; the renderer success
@@ -99,7 +111,7 @@ const clearExportSuccesses = async(page: Page): Promise<void> => {
 // Drive the real renderer export dialog: send the same IPC the menu item sends
 // (`mt::show-export-dialog`), wait for the export-settings dialog to render,
 // then click its primary "Export" button. That runs the renderer pipeline that
-// renders the print webview and emits `mt::response-export` to main.
+// renders the print container and awaits `mt::response-export` in main.
 const triggerPdfExportViaDialog = async(app: ElectronApplication, page: Page): Promise<void> => {
   await sendIpcToRenderer(app, 'mt::show-export-dialog', 'pdf')
   const confirm = page.locator('.print-settings-dialog .button-primary')
@@ -241,6 +253,69 @@ test.describe('PDF export to a real file (item 231)', () => {
       expect(Math.abs(Number(pageSize?.[2]) - 240 / 25.4 * 72)).toBeLessThan(2)
     } finally {
       fs.rmSync(out, { force: true })
+    }
+  })
+
+  test('binds overlapping PDF exports to their original documents', async() => {
+    const directory = fs.mkdtempSync(path.join(tmpdir(), 'marktext-pdf-overlap-'))
+    const firstPath = path.join(directory, 'first.pdf')
+    const secondPath = path.join(directory, 'second.pdf')
+    await app.evaluate(({ BrowserWindow, dialog }, outputPaths) => {
+      const webContents = BrowserWindow.getAllWindows()[0].webContents
+      const probe: OverlapProbe['pdfOverlap'] = {
+        dialogs: 0,
+        releaseFirst: () => {},
+        originalPrint: webContents.printToPDF,
+        prints: []
+      }
+      const firstSave = new Promise<void>(resolve => { probe.releaseFirst = resolve })
+      const destinations: string[] = []
+      ;(globalThis as OverlapProbe).pdfOverlap = probe
+      ;(dialog as unknown as { showSaveDialog: unknown }).showSaveDialog = async() => {
+        const index = probe.dialogs++
+        if (index === 0) await firstSave
+        const filePath = outputPaths[index]
+        if (!filePath) return { canceled: true }
+        destinations.push(filePath)
+        return { canceled: false, filePath }
+      }
+      webContents.printToPDF = async(options) => {
+        const filePath = destinations.shift()
+        const heading: string | null = await webContents.executeJavaScript(
+          'document.querySelector(".print-container .markdown-body h1")?.textContent ?? null'
+        )
+        probe.prints.push({ filePath, heading })
+        return probe.originalPrint.call(webContents, options)
+      }
+    }, [firstPath, secondPath])
+
+    const secondHeading = 'Second document in overlap'
+    try {
+      await triggerPdfExportViaDialog(app, page)
+      await expect.poll(() => app.evaluate(() => (globalThis as OverlapProbe).pdfOverlap.dialogs)).toBe(1)
+
+      await sendIpcToRenderer(app, 'mt::new-untitled-tab', true, `# ${secondHeading}\n`)
+      await expect(page.getByRole('textbox', { name: 'Document', exact: true })).toContainText(secondHeading)
+      await triggerPdfExportViaDialog(app, page)
+      await expect(page.locator('.print-settings-dialog .button-primary')).toBeHidden()
+      await expect(page.locator('.print-container .markdown-body h1')).toHaveText('Export Smoke')
+
+      await app.evaluate(() => (globalThis as OverlapProbe).pdfOverlap.releaseFirst())
+      const pdfs = await Promise.all([pollForPdfFile(firstPath), pollForPdfFile(secondPath)])
+      expect(pdfs.map(pdf => pdf.subarray(0, 5).toString('latin1'))).toEqual(['%PDF-', '%PDF-'])
+      const prints = await app.evaluate(() => (globalThis as OverlapProbe).pdfOverlap.prints)
+      expect(prints).toEqual([
+        { filePath: firstPath, heading: 'Export Smoke' },
+        { filePath: secondPath, heading: secondHeading }
+      ])
+    } finally {
+      await app.evaluate(({ BrowserWindow }) => {
+        const probe = (globalThis as OverlapProbe).pdfOverlap
+        probe.releaseFirst()
+        BrowserWindow.getAllWindows()[0].webContents.printToPDF = probe.originalPrint
+      })
+      await restoreSaveDialog(app)
+      fs.rmSync(directory, { recursive: true, force: true })
     }
   })
 })

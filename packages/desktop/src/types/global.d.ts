@@ -127,7 +127,7 @@ declare global {
     copy(src: string, dest: string, overwrite?: boolean): Promise<void>
     copyWithContentHash(src: string, outputDir: string): Promise<string>
     ensureDir(p: string): Promise<void>
-    outputFile(p: string, data: string | Uint8Array): Promise<void>
+    createItem(p: string, type: 'file' | 'directory'): Promise<void>
     move(src: string, dest: string): Promise<void>
     stat(p: string): Promise<SerializedStat>
     writeFile(p: string, data: string | Uint8Array): Promise<void>

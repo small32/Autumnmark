@@ -292,7 +292,7 @@ export class MarkdownToState {
         switch (token.type) {
             case 'frontmatter': {
                 const { lang, style, text } = token;
-                value = text.replace(/^\s+/, '').replace(/\s$/, '');
+                value = text.replace(/\r\n/g, '\n').replace(/\n$/, '');
 
                 state = {
                     name: 'frontmatter' as const,

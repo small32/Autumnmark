@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { MarkdownToState } from '../../../../state/markdownToState';
+import ExportMarkdown from '../../../../state/stateToMarkdown';
 import { lexBlock } from '../../lexBlock';
 
 interface ISimplifiedToken {
@@ -306,6 +308,31 @@ describe('marked footnote extension — multi-line bodies', () => {
         const childTypes = footnote?.children?.map(t => t.type) ?? [];
         expect(childTypes).toContain('code');
         expect(childTypes.filter(t => t === 'paragraph')).toHaveLength(2);
+    });
+
+    it('round-trips nested lists and preserves fenced code indentation', () => {
+        const markdown = 'See[^n].\n\n[^n]: Example\n\n    - Parent\n      - Child\n    - Sibling\n\n    ```python\n    if True:\n        print(1)\n    ```\n\nAfter\n';
+        const parser = new MarkdownToState({ footnote: true });
+        const states = parser.generate(markdown);
+
+        expect(states.map(block => block.name)).toEqual(['paragraph', 'footnote', 'paragraph']);
+        const footnote = states[1];
+        if (footnote.name !== 'footnote')
+            throw new Error('Expected a footnote');
+        expect(footnote.children[1]).toMatchObject({ name: 'bullet-list', children: [
+            { children: [{ text: 'Parent' }, { name: 'bullet-list', children: [{ children: [{ text: 'Child' }] }] }] },
+            { children: [{ text: 'Sibling' }] },
+        ] });
+        expect(footnote.children[2]).toMatchObject({ name: 'code-block', text: 'if True:\n    print(1)' });
+        expect(parser.generate(new ExportMarkdown().generate(states))).toEqual(states);
+    });
+
+    it('round-trips a footnote starting with indented code', () => {
+        const parser = new MarkdownToState({ footnote: true });
+        const states = parser.generate('[^n]:\n        print(1)\n');
+
+        expect(states[0]).toMatchObject({ name: 'footnote', children: [{ name: 'code-block', meta: { type: 'indented' }, text: 'print(1)' }] });
+        expect(parser.generate(new ExportMarkdown().generate(states))).toEqual(states);
     });
 });
 

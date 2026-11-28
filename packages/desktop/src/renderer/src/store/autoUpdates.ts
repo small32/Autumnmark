@@ -63,6 +63,10 @@ export const useAutoUpdatesStore = defineStore('autoUpdates', () => {
   }
 
   function retry(): void {
+    if (state.value.phase === 'error' && state.value.stage === 'install') {
+      install()
+      return
+    }
     window.electron.ipcRenderer.send('mt::check-for-update')
   }
 

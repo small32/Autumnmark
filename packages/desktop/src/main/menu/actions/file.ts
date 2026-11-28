@@ -8,6 +8,7 @@ import {
   shell,
   ipcMain,
   type IpcMainEvent,
+  type IpcMainInvokeEvent,
   type MenuItem,
   type WebContents
 } from 'electron'
@@ -38,7 +39,8 @@ import pandoc, {
   shouldMirrorMedia
 } from '../../utils/pandoc'
 import { t, getCurrentLanguage } from '../../i18n'
-import type { PandocExportPayload, TabOptions } from '@shared/types/files'
+import type { PageOptions, PandocExportPayload, TabOptions } from '@shared/types/files'
+import type { IpcInvokeChannels } from '@shared/types/ipc'
 
 export interface ManagedFileActions {
   rename(id: string, pathname: string): Promise<void>
@@ -48,13 +50,6 @@ export type ManagedFileActionsProvider = (sender: WebContents) => ManagedFileAct
 let managedFileActions: ManagedFileActionsProvider = () => undefined
 
 type Win = BrowserWindow | null | undefined
-
-interface PageOptions {
-  pageSize?: string
-  pageSizeWidth?: number
-  pageSizeHeight?: number
-  isLandscape?: boolean
-}
 
 const getExportExtensionFilter = (type: string): Electron.FileFilter[] | undefined => {
   if (type === 'pdf') {
@@ -93,19 +88,13 @@ const getPdfPageOptions = (options?: PageOptions): Record<string, unknown> => {
   }
 }
 
-interface ExportPayload {
-  type: string
-  content?: string
-  pathname?: string
-  title?: string
-  pageOptions?: PageOptions
-}
+type ExportPayload = IpcInvokeChannels['mt::response-export']['args'][0]
 
 /** A title or heading can carry a slash, a basename what the OS refuses; empty is `Untitled`. */
 const sanitizeFilename = (name?: string): string =>
   (name || '').replace(/[/\\:*?"<>|]/g, '-').trim() || 'Untitled'
 
-const handleResponseForExport = async(e: IpcMainEvent, payload: ExportPayload): Promise<void> => {
+const handleResponseForExport = async(e: IpcMainInvokeEvent, payload: ExportPayload): Promise<void> => {
   const { type, content, pathname, title, pageOptions } = payload
   const win = BrowserWindow.fromWebContents(e.sender)
   if (!win) {
@@ -116,52 +105,45 @@ const handleResponseForExport = async(e: IpcMainEvent, payload: ExportPayload): 
   const nakedFilename = sanitizeFilename(pathname ? path.basename(pathname, '.md') : title)
 
   const defaultPath = path.join(dirname, `${nakedFilename}${extension}`)
-  const { filePath, canceled } = await dialog.showSaveDialog(win, {
-    defaultPath,
-    filters: getExportExtensionFilter(type)
-  })
+  let filePath: string | undefined
+  try {
+    const result = await dialog.showSaveDialog(win, {
+      defaultPath,
+      filters: getExportExtensionFilter(type)
+    })
+    filePath = result.filePath
+    if (result.canceled || !filePath) return
 
-  if (filePath && !canceled) {
-    try {
-      await assertExportDestination(pathname, filePath)
-      if (type === 'pdf') {
-        // Generate PDF bookmarks from tagged h1–h6 structure (#2989).
-        const options: Electron.PrintToPDFOptions = {
-          printBackground: true,
-          generateTaggedPDF: true,
-          generateDocumentOutline: true
-        }
-        Object.assign(options, getPdfPageOptions(pageOptions))
-        const data = await win.webContents.printToPDF(options)
-        await writeFile(filePath, data, extension, 'binary')
-      } else {
-        if (!content) {
-          throw new Error('No HTML content found.')
-        }
-        if (diskVideoReferences().test(content)) {
-          const target = filePath.endsWith(extension) ? filePath : filePath + extension
-          await writeFileChunks(target, expandDiskVideos(content, 'utf8', false))
-        } else {
-          await writeFile(filePath, content, extension, 'utf8')
-        }
-      }
-      win.webContents.send('mt::export-success', { type, filePath })
-    } catch (err) {
-      log.error('Error while exporting:', err)
-      const ERROR_MSG =
-        (err instanceof Error && err.message) || `Error happened when export ${filePath}`
-      win.webContents.send('mt::show-notification', {
-        title: 'Export failure',
-        type: 'error',
-        message: ERROR_MSG
-      })
-    } finally {
-      if (type === 'pdf') removePrintServiceFromWindow(win)
-    }
-  } else {
+    await assertExportDestination(pathname, filePath)
     if (type === 'pdf') {
-      removePrintServiceFromWindow(win)
+      // Generate PDF bookmarks from tagged h1–h6 structure (#2989).
+      const options: Electron.PrintToPDFOptions = {
+        printBackground: true,
+        generateTaggedPDF: true,
+        generateDocumentOutline: true
+      }
+      Object.assign(options, getPdfPageOptions(pageOptions))
+      const data = await win.webContents.printToPDF(options)
+      await writeFile(filePath, data, extension, 'binary')
+    } else if (!content) {
+      throw new Error('No HTML content found.')
+    } else if (diskVideoReferences().test(content)) {
+      const target = filePath.endsWith(extension) ? filePath : filePath + extension
+      await writeFileChunks(target, expandDiskVideos(content, 'utf8', false))
+    } else {
+      await writeFile(filePath, content, extension, 'utf8')
     }
+    if (!win.isDestroyed()) win.webContents.send('mt::export-success', { type, filePath })
+  } catch (err) {
+    log.error('Error while exporting:', err)
+    if (win.isDestroyed()) return
+    const ERROR_MSG =
+      (err instanceof Error && err.message) || `Error happened when export ${filePath ?? defaultPath}`
+    win.webContents.send('mt::show-notification', {
+      title: 'Export failure',
+      type: 'error',
+      message: ERROR_MSG
+    })
   }
 }
 
@@ -282,13 +264,13 @@ const handlePandocExport = async(e: IpcMainEvent, payload: PandocExportPayload):
   }
 }
 
-const handleResponseForPrint = async(e: IpcMainEvent): Promise<void> => {
+const handleResponseForPrint = async(e: IpcMainInvokeEvent): Promise<void> => {
   const win = BrowserWindow.fromWebContents(e.sender)
   if (!win) {
     return
   }
-  win.webContents.print({ printBackground: true }, () => {
-    removePrintServiceFromWindow(win)
+  await new Promise<void>(resolve => {
+    win.webContents.print({ printBackground: true }, () => resolve())
   })
 }
 
@@ -310,15 +292,11 @@ const openPandocFile = async(windowId: number, pathname: string): Promise<void> 
   }
 }
 
-const removePrintServiceFromWindow = (win: BrowserWindow): void => {
-  win.webContents.send('mt::print-service-clearup')
-}
-
-ipcMain.on('mt::response-export', handleResponseForExport as Parameters<typeof ipcMain.on>[1])
+ipcMain.handle('mt::response-export', handleResponseForExport)
 
 ipcMain.on('mt::response-pandoc-export', handlePandocExport as Parameters<typeof ipcMain.on>[1])
 
-ipcMain.on('mt::response-print', handleResponseForPrint as Parameters<typeof ipcMain.on>[1])
+ipcMain.handle('mt::response-print', handleResponseForPrint)
 
 ipcMain.on('mt::window::drop', async(e, fileList: string[]) => {
   const win = BrowserWindow.fromWebContents(e.sender)

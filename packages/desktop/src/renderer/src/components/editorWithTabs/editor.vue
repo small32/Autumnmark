@@ -127,7 +127,7 @@ import bus from '@/bus'
 import { DEFAULT_EDITOR_FONT_FAMILY, DEFAULT_CODE_FONT_FAMILY } from '@/config'
 import notice from '@/services/notification'
 import { beforeImageDrop } from '@/services/imageDrop'
-import Printer from '@/services/printService'
+import printer from '@/services/printService'
 import { SpellcheckerLanguageCommand } from '@/commands'
 import { SpellChecker } from '@/spellchecker'
 import { isMac, animatedScrollTo } from '@/util'
@@ -367,7 +367,6 @@ const showDocumentBackgroundMenu = (event: MouseEvent): void => {
 }
 const rowInput = ref<InputNumberInstance | null>(null)
 
-let printer: Printer | null = null
 let spellchecker: SpellChecker | null = null
 let switchLanguageCommand: SpellcheckerLanguageCommand | null = null
 // The engine has no `scroll` event; we listen on the scroll container directly.
@@ -1411,7 +1410,7 @@ const handleExport = async (options: unknown) => {
           title: htmlTitle || '',
           printOptimization: false
         })
-        editorStore.EXPORT({ type, content }, document)
+        await editorStore.EXPORT({ type, content }, document)
       } catch (err) {
         log.error('Failed to export document:', err)
         notice.notify({
@@ -1442,8 +1441,7 @@ const handleExport = async (options: unknown) => {
           footer,
           headerFooterStyled: headerFooterStyled as boolean | undefined
         })
-        await printer!.renderMarkdown(html, dir)
-        editorStore.EXPORT({ type, pageOptions }, document)
+        await printer.renderAndPrint(html, dir, () => editorStore.EXPORT({ type, pageOptions }, document))
       } catch (err) {
         log.error('Failed to export document:', err)
         notice.notify({
@@ -1451,7 +1449,6 @@ const handleExport = async (options: unknown) => {
           type: 'error',
           message: t('editor.export.errorExporting', { type: htmlTitle || 'PDF' })
         })
-        handlePrintServiceClearup()
       }
       break
     }
@@ -1466,8 +1463,7 @@ const handleExport = async (options: unknown) => {
           footer,
           headerFooterStyled: headerFooterStyled as boolean | undefined
         })
-        await printer!.renderMarkdown(html, dir)
-        editorStore.PRINT_RESPONSE()
+        await printer.renderAndPrint(html, dir, () => editorStore.PRINT_RESPONSE())
       } catch (err) {
         log.error('Failed to export document:', err)
         notice.notify({
@@ -1475,15 +1471,10 @@ const handleExport = async (options: unknown) => {
           type: 'error',
           message: t('editor.print.error', { title: htmlTitle || '' })
         })
-        handlePrintServiceClearup()
       }
       break
     }
   }
-}
-
-const handlePrintServiceClearup = () => {
-  printer!.clearup()
 }
 
 // Push the current selection to the application-menu / toolbar state. Called on
@@ -1885,7 +1876,6 @@ watch(imageInsertAction, action => {
 })
 
 onMounted(() => {
-  printer = new Printer()
   const ele = editorRef.value
   if (!ele) return
 
@@ -2048,7 +2038,6 @@ onMounted(() => {
   bus.on('redo', handleRedo)
   bus.on('selectAll', handleSelectAll)
   bus.on('export', handleExport)
-  bus.on('print-service-clearup', handlePrintServiceClearup)
   bus.on('paragraph', handleEditParagraph)
   bus.on('format', handleInlineFormat)
   bus.on('searchValue', handleSearch)
@@ -2231,7 +2220,6 @@ onBeforeUnmount(() => {
   bus.off('redo', handleRedo)
   bus.off('selectAll', handleSelectAll)
   bus.off('export', handleExport)
-  bus.off('print-service-clearup', handlePrintServiceClearup)
   bus.off('paragraph', handleEditParagraph)
   bus.off('format', handleInlineFormat)
   bus.off('begin-outline-move', beginOutlineMove)

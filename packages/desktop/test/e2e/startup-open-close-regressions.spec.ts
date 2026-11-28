@@ -131,6 +131,27 @@ test('Save As writes the exact extensionless dialog path without overwriting its
   )
 })
 
+for (const { sourceMode, initial, option, expected } of [
+  { sourceMode: false, initial: 'Notes\n\n', option: 'Trim all trailing newlines', expected: 'Notes' },
+  { sourceMode: true, initial: 'Notes', option: 'Ensure single newline', expected: 'Notes\n' }
+]) {
+  test(`Save applies the final newline setting without an edit (source mode: ${sourceMode})`, async() => {
+    const pathname = join(directory, 'notes.mmd')
+    writeFileSync(pathname, initial)
+    const { app, page } = await launch([pathname])
+    await expect(page.getByRole('textbox', { name: 'Document', exact: true })).toContainText('Notes')
+    if (sourceMode) await enterSourceMode(page, app)
+
+    await sendIpcToRenderer(app, 'mt::show-command-palette')
+    const commands = page.locator('.commands > li')
+    await commands.filter({ hasText: 'Trailing Newline' }).click()
+    await commands.filter({ hasText: option }).click()
+    await sendIpcToRenderer(app, 'mt::editor-ask-file-save')
+
+    await expect.poll(() => readFileSync(pathname, 'utf8')).toBe(expected)
+  })
+}
+
 test('Save As cannot replace a file already open in another tab', async() => {
   const source = join(directory, 'first.md')
   const destination = join(directory, 'second.md')

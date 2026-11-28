@@ -22,7 +22,7 @@ import { useProjectStore } from './project'
 import { t } from '../i18n'
 import { scheduleWindowCheckpoint } from './checkpoint'
 import type { PersistResult } from '@shared/types/applicationState'
-import type { IFileState, FileNotification, FileWordCount, LineEnding, PageOptions, SourceSelection, TabOptions } from '@shared/types/files'
+import type { IFileState, ExportType, FileNotification, FileWordCount, LineEnding, PageOptions, SourceSelection, TabOptions } from '@shared/types/files'
 import type { SaveDocumentResult } from '@shared/types/ipc'
 
 export interface SessionActions {
@@ -83,7 +83,7 @@ interface FormatLinkClickPayload {
 }
 
 interface ExportPayload {
-  type: string
+  type: ExportType
   content?: string
   pageOptions?: PageOptions
 }
@@ -1243,14 +1243,14 @@ export const useEditorStore = defineStore('editor', {
       )
     },
 
-    EXPORT({ type, content, pageOptions }: ExportPayload, document?: ExportDocument): void {
+    async EXPORT({ type, content, pageOptions }: ExportPayload, document?: ExportDocument): Promise<void> {
       if (!document && this.currentFile) {
         const { filename, pathname } = this.currentFile
         document = { filename, pathname, title: this.documentTitle }
       }
       if (!document) return
-      window.electron.ipcRenderer.send('mt::response-export', {
-        type: type as ExportPayload['type'] as never,
+      return window.electron.ipcRenderer.invoke('mt::response-export', {
+        type,
         content: content ?? '',
         ...document,
         pageOptions: pageOptions ?? {}
@@ -1302,14 +1302,8 @@ export const useEditorStore = defineStore('editor', {
       })
     },
 
-    PRINT_RESPONSE(): void {
-      window.electron.ipcRenderer.send('mt::response-print')
-    },
-
-    LISTEN_FOR_PRINT_SERVICE_CLEARUP(): void {
-      window.electron.ipcRenderer.on('mt::print-service-clearup', () => {
-        bus.emit('print-service-clearup')
-      })
+    PRINT_RESPONSE(): Promise<void> {
+      return window.electron.ipcRenderer.invoke('mt::response-print')
     },
 
     SET_LINE_ENDING(lineEnding: LineEnding | string): void {
@@ -1350,14 +1344,16 @@ export const useEditorStore = defineStore('editor', {
 
     LISTEN_FOR_SET_FINAL_NEWLINE(): void {
       bus.on('mt::set-final-newline', (value) => {
-        if (this.currentFile?.readOnly || this.currentFile?.modeChanging) return
-        if (!this.currentFile) return
-        const { trimTrailingNewline } = this.currentFile
-        if (trimTrailingNewline !== value) {
-          this.currentFile.trimTrailingNewline = value as number
-          this.currentFile.isSaved = false
-          scheduleWindowCheckpoint()
-        }
+        const file = this.currentFile
+        if (!file || file.readOnly || file.modeChanging || typeof value !== 'number') return
+        this.flushActiveEditor()
+        const markdown = adjustTrailingNewlines(file.markdown, value)
+        if (file.trimTrailingNewline === value && file.markdown === markdown) return
+        file.trimTrailingNewline = value
+        file.markdown = markdown
+        file.isPreview = false
+        file.isSaved = false
+        scheduleWindowCheckpoint()
       })
     },
 

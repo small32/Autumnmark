@@ -27,6 +27,7 @@ function isStandaloneImage(tokens: Token[], isImageMarker?: (raw: string) => boo
 
 class InlineEngine {
     private _labels: Labels = new Map();
+    private _renderedLabels = this._labels;
 
     get labels(): Labels {
         return this._labels;
@@ -107,6 +108,24 @@ class InlineEngine {
     collectReferenceDefinitions(): Labels {
         this._labels = this._references.collect(this.muya.editor.transactions.candidateState, state => this.getLabelInfo(state));
         return this.labels;
+    }
+
+    refreshReferenceLinks(rebuilt = false): void {
+        const labels = this.collectReferenceDefinitions();
+        const previous = this._renderedLabels;
+        if (previous === labels)
+            return;
+        this._renderedLabels = labels;
+        if (rebuilt)
+            return;
+
+        const { scrollPage } = this.muya.editor;
+        for (const label of new Set([...previous.keys(), ...labels.keys()])) {
+            const before = previous.get(label);
+            const after = labels.get(label);
+            if (before?.href !== after?.href || before?.title !== after?.title)
+                scrollPage?.updateRefLinkAndImage(label);
+        }
     }
 
     getLabelInfo(blockOrState: Pick<IParagraphState, 'text'>) {

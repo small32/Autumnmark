@@ -33,7 +33,7 @@ win.window.fileUtils = {
     !!a && !!b && win32.normalize(a).toLowerCase() === win32.normalize(b).toLowerCase(),
   pathExists: () => Promise.resolve(false),
   move: () => Promise.resolve(),
-  outputFile: () => Promise.resolve(),
+  createItem: () => Promise.resolve(),
   ensureDir: () => Promise.resolve()
 }
 win.window.electron = {

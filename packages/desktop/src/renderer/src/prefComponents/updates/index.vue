@@ -122,7 +122,9 @@ const updateCancellable = computed(() => updates.state.phase === 'downloading')
 const updateInstallable = computed(() =>
   installable && updates.state.phase === 'ready' && updates.onlineEnabled)
 const updateReleaseAvailable = computed(() => updates.state.phase === 'available')
-const updateRetryable = computed(() => updates.state.phase === 'error')
+const updateRetryable = computed(() => updates.state.phase === 'error' && (
+  updates.state.stage !== 'install' || (installable && updates.onlineEnabled)
+))
 const updateDownloading = computed(() => updates.state.phase === 'downloading')
 const updatePercent = computed(() => updates.percent)
 const updateProgress = computed(() => updates.progress)

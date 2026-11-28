@@ -65,6 +65,23 @@ describe('completed edit transactions', () => {
         expect(muya.domNode.querySelector('a')?.getAttribute('href')).toBe('https://example.com');
     });
 
+    it('refreshes an existing reference when a pasted definition is added, undone, and redone', async () => {
+        const muya = boot('[label][ref]\n\nIntro\n');
+        const intro = muya.editor.scrollPage!.lastContentInDescendant()!;
+        intro.setCursor(intro.text.length, intro.text.length, true);
+        const clipboardData = new DataTransfer();
+        clipboardData.setData('text/plain', ' continued\n\n[ref]: https://example.com\n\nOutro');
+        const href = () => muya.domNode.querySelector('a')?.getAttribute('href');
+
+        expect(href()).toBeUndefined();
+        await muya.editor.clipboard.pasteHandler(new ClipboardEvent('paste', { clipboardData }));
+        expect(href()).toBe('https://example.com');
+        muya.undo();
+        expect(href()).toBeUndefined();
+        muya.redo();
+        expect(href()).toBe('https://example.com');
+    });
+
     it('rejects setContent inside a scope before changing the document or history', () => {
         const muya = boot();
         muya.insertParagraph('after', 'b');

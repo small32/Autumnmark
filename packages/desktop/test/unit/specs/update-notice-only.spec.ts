@@ -173,6 +173,39 @@ describe('release-only update checks', () => {
     })
   })
 
+  it('cancels a single download during staging without starting another check', async() => {
+    const version = '0.2.0'
+    const available = { phase: 'available', version }
+    let stagingReady: (directory: string) => void = () => {}
+    const directory = new Promise<string>(resolve => { stagingReady = resolve })
+    netFetch.mockImplementation(async() => release('v' + version))
+    updater.createUpdateAttemptDirectory.mockReturnValue(directory)
+    updater.resolveReleaseAssets.mockReturnValue([
+      { name: 'archive.zip', url: 'archive' }, { name: 'SHA256SUMS.txt', url: 'checksums' }
+    ])
+    updates.checkUpdates(win)
+    await vi.waitFor(() => expect(send).toHaveBeenLastCalledWith('mt::update-state', available))
+
+    ipcMain.emit('mt::update-download', { sender }, version)
+    ipcMain.emit('mt::update-download', { sender }, version)
+    updates.checkUpdates(win)
+    expect(updater.createUpdateAttemptDirectory).toHaveBeenCalledExactlyOnceWith(join(tmpdir(), 'autumnmark-update'))
+    expect(netFetch).toHaveBeenCalledOnce()
+    expect(send).toHaveBeenLastCalledWith('mt::update-state', {
+      phase: 'downloading',
+      version,
+      progress: { transferred: 0, total: 0, bytesPerSecond: 0 }
+    }, true)
+
+    ipcMain.emit('mt::update-cancel', { sender })
+    stagingReady(tmpdir())
+    await vi.waitFor(() => expect(send).toHaveBeenLastCalledWith('mt::update-state', available))
+    expect(updater.downloadFile).not.toHaveBeenCalled()
+
+    updates.checkUpdates(win)
+    await vi.waitFor(() => expect(netFetch).toHaveBeenCalledTimes(2))
+  })
+
   it('starts the staged installer only after clean shutdown is accepted', async() => {
     const directory = await mkdtemp(join(tmpdir(), 'autumnmark-update-cancel-'))
     const version = '0.2.0'
