@@ -40,7 +40,7 @@ const loadComponent = (deps: Record<string, unknown>) => {
     'exports',
     'module',
     `const { _defineComponent, ref, computed, watch, onMounted, onBeforeUnmount,
-      nextTick, bus, FindCaseIcon, FindWordIcon, FindRegexIcon, useEditorStore,
+      nextTick, useId, bus, FindCaseIcon, FindWordIcon, FindRegexIcon, useEditorStore,
       storeToRefs, useI18n, debounce, escapeRegExp, ArrowDown, ArrowUp, Close, RefreshRight, Switch, IconTooltip } = __deps
     ${js}
     return module.exports`
@@ -64,6 +64,7 @@ const makeBindings = () => {
     computed,
     watch,
     nextTick,
+    useId: () => 'test-find-jump',
     onMounted: () => {},
     onBeforeUnmount: () => {},
     bus: { on: () => {}, off: () => {}, emit: vi.fn() },

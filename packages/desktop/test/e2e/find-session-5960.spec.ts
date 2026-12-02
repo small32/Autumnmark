@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { ElectronApplication, Page } from 'playwright'
 import { launchWithMarkdown, sendIpcToRenderer, setSourceMarkdown } from './helpers'
 
-const inputSelector = '.search-bar .search input'
+const inputSelector = '.search-bar .search > .input-wrapper > input'
 const markdown = 'first apple apple\n\nmiddle apple apple\n\nlast apple apple\n'
 
 async function placeSelection(page: Page, paragraph: number, start: number, end = start): Promise<void> {
@@ -39,6 +39,65 @@ async function openFind(app: ElectronApplication, page: Page): Promise<void> {
 async function activeParagraph(page: Page): Promise<string> {
   return page.locator('.mu-highlight').evaluate(element => element.closest('.mu-paragraph')?.textContent ?? '')
 }
+
+test('jumps to a numbered Find match and preserves the current match for invalid numbers', async() => {
+  const paragraphs = Array.from({ length: 50 }, (_, index) => `Paragraph ${index + 1}: filler text.`)
+  const { app, page } = await launchWithMarkdown(paragraphs.join('\n\n'), {
+    preferences: { language: 'en' }
+  })
+  try {
+    const window = await app.browserWindow(page)
+    await window.evaluate(window => window.setContentSize(1000, 700))
+    await placeSelection(page, 0, 0)
+    await openFind(app, page)
+    const bar = page.locator('.search-bar')
+    const input = page.locator(inputSelector)
+    const counter = bar.locator('.search-result button.match-counter')
+    const panel = bar.locator('.search-result .jump-panel')
+    const jumpInput = panel.getByRole('textbox', { name: 'Jump to match' })
+
+    await input.fill('filler')
+    await expect(counter).toHaveText('1 / 50')
+    await counter.press('Enter')
+    await expect(jumpInput).toBeFocused()
+    await expect(jumpInput).toHaveValue('1')
+    await expect.poll(() => jumpInput.evaluate((element: HTMLInputElement) => [
+      element.selectionStart,
+      element.selectionEnd
+    ])).toEqual([0, 1])
+
+    await jumpInput.fill('51')
+    await panel.getByRole('button', { name: 'Jump', exact: true }).click()
+    await expect(panel.getByRole('alert')).toBeVisible()
+    await expect(jumpInput).toHaveAttribute('aria-invalid', 'true')
+    await expect(counter).toHaveText('1 / 50')
+    await expect.poll(() => activeParagraph(page)).toBe(paragraphs[0])
+
+    await jumpInput.fill('47')
+    await jumpInput.press('Enter')
+    await expect(panel).toBeHidden()
+    await expect(counter).toBeFocused()
+    await expect(counter).toHaveText('47 / 50')
+    await expect.poll(() => activeParagraph(page)).toBe(paragraphs[46])
+    await expect(page.locator('.mu-highlight')).toBeInViewport()
+
+    await input.press('Enter')
+    await expect(counter).toHaveText('48 / 50')
+    await input.press('Shift+Enter')
+    await expect(counter).toHaveText('47 / 50')
+
+    await counter.click()
+    await expect(jumpInput).toHaveValue('47')
+    await jumpInput.press('Escape')
+    await expect(panel).toBeHidden()
+    await expect(bar).toBeVisible()
+    await expect(counter).toHaveText('47 / 50')
+    await page.keyboard.press('Escape')
+    await expect(bar).toBeHidden()
+  } finally {
+    await app.close()
+  }
+})
 
 test.describe('Find session (#5960)', () => {
   let app: ElectronApplication

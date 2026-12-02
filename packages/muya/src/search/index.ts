@@ -322,17 +322,30 @@ export class Search {
         if (index >= len)
             index = 0;
 
-        const changed = new Set<Content>([matches[index].block]);
-        const prev = matches[this.index];
-        if (prev)
-            changed.add(prev.block);
+        return this.selectMatch(index);
+    }
+
+    /** Select a zero-based match in document order while keeping focus in the search controls. */
+    selectMatch(index: number): this {
+        if (this._dirty)
+            this.search(this._query, { ...this._options, selectHighlight: false });
+        const match = this.matches[index];
+        if (!match)
+            return this;
+
+        const changed = new Set<Content>([match.block]);
+        const previous = this.matches[this.index];
+        if (previous)
+            changed.add(previous.block);
 
         this.index = index;
 
         this._updating = true;
         try {
+            if (this._visible)
+                revealBlock(match.block);
             this._updateMatches(changed);
-            this._selectMatch(matches[index]);
+            this._selectMatch(match);
         }
         finally {
             this._updating = false;

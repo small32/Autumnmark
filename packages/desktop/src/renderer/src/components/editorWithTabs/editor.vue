@@ -1196,6 +1196,14 @@ const handleFindAction = (action: unknown) => {
   if (muya.editor.searchModule.matches.length) nextTick(scrollToSearchResult)
 }
 
+const handleFindJump = (index: number) => {
+  const muya = editor.value
+  if (!muya || sourceCode.value) return
+  const search = muya.editor.searchModule
+  updateSearchSelection(() => search.selectMatch(index))
+  if (search.matches[index]) nextTick(scrollToSearchResult)
+}
+
 const handleUploadedImage = (url: unknown, deletionUrl?: unknown) => {
   insertImage(url)
   editorStore.SHOW_IMAGE_DELETION_URL(deletionUrl as string)
@@ -2045,6 +2053,7 @@ onMounted(() => {
   bus.on('search-focus-editor', focusSearchEditor)
   bus.on('replaceValue', handReplace)
   bus.on('find-action', handleFindAction)
+  bus.on('find-jump', handleFindJump)
   bus.on('insert-image', insertImage)
   bus.on('image-uploaded', handleUploadedImage)
   bus.on('file-changed', handleFileChange)
@@ -2228,6 +2237,7 @@ onBeforeUnmount(() => {
   bus.off('search-focus-editor', focusSearchEditor)
   bus.off('replaceValue', handReplace)
   bus.off('find-action', handleFindAction)
+  bus.off('find-jump', handleFindJump)
   bus.off('insert-image', insertImage)
   bus.off('image-uploaded', handleUploadedImage)
   bus.off('file-changed', handleFileChange)
