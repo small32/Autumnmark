@@ -1071,15 +1071,14 @@ export class SessionHost {
           this._saveDestinations.add(target)
           reservedDestination = target
         } else {
-          const current = await this._diskBaseline(destination)
           const baseline = capture.baseline
-          const changed = baseline?.exists
-            ? current.exists &&
-              (current.rawSha256 !== baseline.rawSha256 ||
-                (resource.kind === 'file' &&
-                  createFileLocation(destination).key !== resource.location.key))
-            : current.exists
-          if (changed) {
+          let current = await this._diskBaseline(destination)
+          while (current.exists) {
+            const location = createFileLocation(destination)
+            const changed = !baseline?.exists || current.rawSha256 !== baseline.rawSha256 ||
+              (resource.kind === 'file' && location.key !== resource.location.key)
+            if (!changed) break
+
             const choice = await dialog.showMessageBox(native, {
               type: 'warning',
               buttons: [t('dialog.replace'), t('dialog.cancel')],
@@ -1088,6 +1087,12 @@ export class SessionHost {
               message: t('dialog.fileExists', { filename: destination })
             })
             if (choice.response !== 0) return null
+
+            // Approval covers the disk contents that triggered this prompt.
+            const approved = current
+            current = await this._diskBaseline(destination)
+            if (current.exists && current.rawSha256 === approved.rawSha256 &&
+                createFileLocation(destination).key === location.key) break
           }
         }
         const written = await documentWrites.write(sender.id, documentId, epoch, async() => {

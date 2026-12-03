@@ -281,17 +281,18 @@ function transformStack(stack: IOperation[], operation: JSONOpList) {
     let remoteOperation = operation;
 
     for (let i = stack.length - 1; i >= 0; i -= 1) {
-        const { operation: oldOperation } = stack[i];
-        stack[i] = Object.assign(stack[i], {
-            operation: json1.type.transform(oldOperation, remoteOperation, 'left'),
-        });
-        remoteOperation = json1.type.transform(
-            remoteOperation,
-            oldOperation,
-            'right',
-        )!;
-        if (stack[i].operation.length === 0)
+        const entry = stack[i];
+        const { operation: oldOperation } = entry;
+        const transformed = json1.type.transform(oldOperation, remoteOperation, 'left');
+        const remaining = json1.type.transform(remoteOperation, oldOperation, 'right');
+        if (transformed?.length)
+            entry.operation = transformed;
+        else
             stack.splice(i, 1);
+
+        if (!remaining)
+            break;
+        remoteOperation = remaining;
     }
 }
 

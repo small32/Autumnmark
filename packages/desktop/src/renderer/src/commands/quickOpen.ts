@@ -203,7 +203,7 @@ class QuickOpenCommand {
 
     return new Promise<QuickOpenSubcommand[]>((resolve, reject) => {
       let canceled = false
-      const promises: Promise<void> & { cancel?: () => void } = this._directorySearcher
+      const search = this._directorySearcher
         .search(rootPaths, '', {
           didMatch: (result: unknown) => {
             if (canceled || sequence !== this._sequence) return
@@ -214,14 +214,13 @@ class QuickOpenCommand {
             if (sequence === this._sequence && !canceled && (numPathsFound as number) > 30) {
               canceled = true
               notice.notify({ title: this.description, type: 'info', message: t('search.searchLimited', { count: 30 }) })
-              if (promises.cancel) {
-                promises.cancel()
-              }
+              search.cancel()
             }
           },
 
           inclusions: this._getInclusions(query)
         })
+      search
         .then(() => {
           if (sequence === this._sequence) this._cancelFn = null
           resolve(items)
@@ -238,9 +237,7 @@ class QuickOpenCommand {
       this._cancelFn = () => {
         this._cancelFn = null
         canceled = true
-        if (promises.cancel) {
-          promises.cancel()
-        }
+        search.cancel()
       }
     })
   }

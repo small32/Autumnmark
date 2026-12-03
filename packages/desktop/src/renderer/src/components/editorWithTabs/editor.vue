@@ -65,7 +65,10 @@
         </div>
       </template>
     </el-dialog>
-    <editor-search v-if="!sourceCode" />
+    <editor-search
+      v-if="!sourceCode"
+      :read-selection="readSearchSelection"
+    />
   </div>
 </template>
 
@@ -279,6 +282,14 @@ const selectionChange = shallowRef<ISelectionChangePayload | null>(null)
 // `shallowRef`: the engine instance is `markRaw`d anyway, and a deep ref
 // would map `Muya` through `UnwrapRef` and lose the class's own type.
 const editor = shallowRef<Muya | null>(null)
+
+const readSearchSelection = (): string => {
+  // Find can open before Muya publishes a selection-change event for this range.
+  const selection = editor.value?.editor.selection.getTextSelection()
+  if (!selection || selection.isCollapsed || selection.anchor.block !== selection.focus.block) return ''
+  const { anchor, focus } = selection
+  return anchor.block.text.substring(anchor.offset, focus.offset)
+}
 watch(() => commandCenterStore.activeKeybindings, () => {
   editor.value?.refreshShortcutHints()
 })

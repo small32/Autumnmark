@@ -152,6 +152,38 @@ for (const { sourceMode, initial, option, expected } of [
   })
 }
 
+test('Save asks again if the file changes during overwrite confirmation', async() => {
+  const pathname = join(directory, 'notes.md')
+  writeFileSync(pathname, 'Original document')
+  const { app, page } = await launch([pathname])
+  const editor = page.getByRole('textbox', { name: 'Document', exact: true })
+  await editor.fill('Local unsaved document')
+  await expect.poll(() => state().session.windows[0].documents[0].content.kind).toBe('recovery')
+  writeFileSync(pathname, 'First external change')
+  await app.evaluate(({ dialog }, pathname) => {
+    const runtime = globalThis as typeof globalThis & { saveConfirmations: number }
+    const filesystem = process.getBuiltinModule('fs') as { writeFileSync: typeof writeFileSync }
+    runtime.saveConfirmations = 0
+    dialog.showMessageBox = async() => {
+      runtime.saveConfirmations++
+      if (runtime.saveConfirmations === 1) {
+        filesystem.writeFileSync(pathname, 'Second external change')
+        return { response: 0, checkboxChecked: false }
+      }
+      return { response: 1, checkboxChecked: false }
+    }
+  }, pathname)
+
+  await sendIpcToRenderer(app, 'mt::editor-ask-file-save')
+
+  await expect.poll(() => app.evaluate(() =>
+    (globalThis as typeof globalThis & { saveConfirmations: number }).saveConfirmations
+  )).toBe(2)
+  expect(readFileSync(pathname, 'utf8')).toBe('Second external change')
+  expect(state().session.windows[0].documents[0].content.kind).toBe('recovery')
+  await expect(editor).toContainText('Local unsaved document')
+})
+
 test('Save As cannot replace a file already open in another tab', async() => {
   const source = join(directory, 'first.md')
   const destination = join(directory, 'second.md')

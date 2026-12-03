@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { access, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ipcMain, type BrowserWindow } from 'electron'
@@ -176,34 +176,65 @@ describe('release-only update checks', () => {
   it('cancels a single download during staging without starting another check', async() => {
     const version = '0.2.0'
     const available = { phase: 'available', version }
-    let stagingReady: (directory: string) => void = () => {}
-    const directory = new Promise<string>(resolve => { stagingReady = resolve })
-    netFetch.mockImplementation(async() => release('v' + version))
-    updater.createUpdateAttemptDirectory.mockReturnValue(directory)
-    updater.resolveReleaseAssets.mockReturnValue([
-      { name: 'archive.zip', url: 'archive' }, { name: 'SHA256SUMS.txt', url: 'checksums' }
-    ])
-    updates.checkUpdates(win)
-    await vi.waitFor(() => expect(send).toHaveBeenLastCalledWith('mt::update-state', available))
+    const directory = await mkdtemp(join(tmpdir(), 'autumnmark-download-cancel-'))
+    try {
+      let stagingReady: (directory: string) => void = () => {}
+      const staging = new Promise<string>(resolve => { stagingReady = resolve })
+      netFetch.mockImplementation(async() => release('v' + version))
+      updater.createUpdateAttemptDirectory.mockReturnValue(staging)
+      updater.resolveReleaseAssets.mockReturnValue([
+        { name: 'archive.zip', url: 'archive' }, { name: 'SHA256SUMS.txt', url: 'checksums' }
+      ])
+      updates.checkUpdates(win)
+      await vi.waitFor(() => expect(send).toHaveBeenLastCalledWith('mt::update-state', available))
 
-    ipcMain.emit('mt::update-download', { sender }, version)
-    ipcMain.emit('mt::update-download', { sender }, version)
-    updates.checkUpdates(win)
-    expect(updater.createUpdateAttemptDirectory).toHaveBeenCalledExactlyOnceWith(join(tmpdir(), 'autumnmark-update'))
-    expect(netFetch).toHaveBeenCalledOnce()
-    expect(send).toHaveBeenLastCalledWith('mt::update-state', {
-      phase: 'downloading',
-      version,
-      progress: { transferred: 0, total: 0, bytesPerSecond: 0 }
-    }, true)
+      ipcMain.emit('mt::update-download', { sender }, version)
+      ipcMain.emit('mt::update-download', { sender }, version)
+      updates.checkUpdates(win)
+      expect(updater.createUpdateAttemptDirectory).toHaveBeenCalledExactlyOnceWith(join(tmpdir(), 'autumnmark-update'))
+      expect(netFetch).toHaveBeenCalledOnce()
+      expect(send).toHaveBeenLastCalledWith('mt::update-state', {
+        phase: 'downloading',
+        version,
+        progress: { transferred: 0, total: 0, bytesPerSecond: 0 }
+      }, true)
 
-    ipcMain.emit('mt::update-cancel', { sender })
-    stagingReady(tmpdir())
-    await vi.waitFor(() => expect(send).toHaveBeenLastCalledWith('mt::update-state', available))
-    expect(updater.downloadFile).not.toHaveBeenCalled()
+      ipcMain.emit('mt::update-cancel', { sender })
+      stagingReady(directory)
+      await vi.waitFor(() => expect(send).toHaveBeenLastCalledWith('mt::update-state', available))
+      expect(updater.downloadFile).not.toHaveBeenCalled()
+      await expect(access(directory)).rejects.toHaveProperty('code', 'ENOENT')
 
-    updates.checkUpdates(win)
-    await vi.waitFor(() => expect(netFetch).toHaveBeenCalledTimes(2))
+      updates.checkUpdates(win)
+      await vi.waitFor(() => expect(netFetch).toHaveBeenCalledTimes(2))
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+
+  it('removes the partial archive after a failed download', async() => {
+    const directory = await mkdtemp(join(tmpdir(), 'autumnmark-download-failure-'))
+    const version = '0.2.0'
+    try {
+      netFetch.mockImplementation(async() => release('v' + version))
+      updater.createUpdateAttemptDirectory.mockResolvedValue(directory)
+      updater.resolveReleaseAssets.mockReturnValue([
+        { name: 'archive.zip', url: 'archive' }, { name: 'SHA256SUMS.txt', url: 'checksums' }
+      ])
+      updater.downloadFile.mockImplementation(async(_url, destination) => {
+        await writeFile(destination, 'partial download')
+        throw new Error('Connection lost')
+      })
+      updates.checkUpdates(win)
+      await vi.waitFor(() => expect(send).toHaveBeenLastCalledWith('mt::update-state', { phase: 'available', version }))
+
+      ipcMain.emit('mt::update-download', { sender }, version)
+
+      await vi.waitFor(() => expect(send).toHaveBeenLastCalledWith('mt::update-state', { phase: 'error', stage: 'download', version }))
+      await expect(access(directory)).rejects.toHaveProperty('code', 'ENOENT')
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
   })
 
   it('starts the staged installer only after clean shutdown is accepted', async() => {

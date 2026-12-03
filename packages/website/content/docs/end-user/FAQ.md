@@ -2,16 +2,16 @@
 
 ### What are the supported platforms?
 
-MarkText is a desktop application and available for:
+Published AutumnMark+ installers support:
 
-- macOS 13 (Ventura) or later, x64 and arm64 (Apple Silicon)
-- Windows x64 and arm64
+- macOS 13 (Ventura) or later on Apple Silicon
+- Windows x64
 
 The current Electron 45-based application requires macOS 13 or later. See the [Electron breaking changes removing macOS 12 support](https://www.electronjs.org/docs/latest/breaking-changes#removed-macos-12-support).
 
 ### Is MarkText open-source and free?
 
-Yes, MarkText is licensed under the [MIT](https://github.com/marktext/marktext/blob/develop/LICENSE) license and completely free for everyone. The source-code is available on [GitHub](https://github.com/marktext/marktext).
+Yes, AutumnMark+ is licensed under the [MIT](https://github.com/small32/Autumnmark/blob/develop/LICENSE) license and is free for everyone. The source code is available on [GitHub](https://github.com/small32/Autumnmark).
 
 ### Can I use MarkText as note management/taking app?
 
@@ -31,4 +31,4 @@ Yes, please see [here](PORTABLE.md) for further information.
 
 ### How can I report bugs and problems?
 
-You can report bugs and problems via our [GitHub issue tracker](https://github.com/marktext/marktext/issues). Please provide a detailed description of the problem to better solve the issue.
+Report bugs through the [AutumnMark+ issue tracker](https://github.com/small32/Autumnmark/issues). Include the steps to reproduce the problem.

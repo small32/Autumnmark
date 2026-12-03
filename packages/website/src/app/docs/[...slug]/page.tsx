@@ -1,4 +1,4 @@
-import type { Metadata } from 'next'
+import type { Metadata, ResolvingMetadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import {
@@ -24,17 +24,19 @@ export function generateStaticParams() {
 
 type Params = { slug: string[] }
 
-export async function generateMetadata({
-  params
-}: {
-  params: Promise<Params>
-}): Promise<Metadata> {
+export async function generateMetadata(
+  { params }: { params: Promise<Params> },
+  parent: ResolvingMetadata
+): Promise<Metadata> {
   const { slug } = await params
   const page = findPageBySlug(slug)
   if (!page) return {}
+  const { openGraph } = await parent
   return {
     title: page.title,
-    description: page.hint
+    description: page.hint,
+    alternates: { canonical: page.href },
+    openGraph: { ...openGraph, title: page.title, description: page.hint, url: page.href }
   }
 }
 

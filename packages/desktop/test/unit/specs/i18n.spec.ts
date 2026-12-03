@@ -195,6 +195,18 @@ describe('language notification after lazy translation loading', () => {
     vi.restoreAllMocks()
   })
 
+  it('does not broadcast a locale that is already active', async() => {
+    vi.resetModules()
+    const { getCurrentLanguage, setLanguage } = await import('../../../src/renderer/src/i18n')
+    const { default: bus } = await import('../../../src/renderer/src/bus')
+    const notify = vi.spyOn(bus, 'emit')
+
+    await setLanguage(getCurrentLanguage())
+    await setLanguage(getCurrentLanguage())
+
+    expect(notify).toHaveBeenCalledExactlyOnceWith('language-changed', getCurrentLanguage())
+  })
+
   it.each(['language-changed', 'mt::current-language'])(
     'waits for translations before broadcasting %s',
     async(channel) => {

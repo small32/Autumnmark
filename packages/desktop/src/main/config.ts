@@ -80,7 +80,7 @@ export const EXTENSION_HASN: Readonly<{ styledHtml: string; pdf: string }> = Obj
 
 export const TITLE_BAR_HEIGHT: number = isOsx ? 21 : 32
 export const LINE_ENDING_REG = /(?:\r\n|\n)/g
-export const LF_LINE_ENDING_REG = /(?:[^\r]\n)|(?:^\n$)/
+export const LF_LINE_ENDING_REG = /(?:^|[^\r])\n/
 export const CRLF_LINE_ENDING_REG = /\r\n/
 
 export const URL_REG =

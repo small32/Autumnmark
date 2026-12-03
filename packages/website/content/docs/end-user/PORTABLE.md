@@ -1,15 +1,15 @@
 # Portable Mode
 
-MarkText stores all user configuration inside the [application data directory](APPLICATION_DATA_DIRECTORY.md) that can be changed with `--user-data-dir` command-line flag.
+AutumnMark+ stores user configuration in the [application data directory](APPLICATION_DATA_DIRECTORY.md). You can change its location with `--user-data-dir`.
 
 ## Windows
 
-On Windows you can also create a directory called `marktext-user-data` to save all user data inside the directory. Like:
+On Windows, create an `autumnmark-user-data` directory next to the executable to keep your data alongside the app.
 
 ```
-marktext-portable/
- ├── marktext.exe
- ├── marktext-user-data/
+autumnmark-portable/
+ ├── AutumnMark+.exe
+ ├── autumnmark-user-data/
  ├── resources/
  ├── THIRD-PARTY-LICENSES.txt
  └── ...

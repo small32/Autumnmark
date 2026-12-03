@@ -51,9 +51,7 @@ const loadComponent = (deps: Record<string, unknown>) => {
   return factory(deps, m.exports, m).default
 }
 
-const makeBindings = () => {
-  // currentFile.searchMatches is the channel SELECTION_CHANGE writes the
-  // selected text into; storeToRefs hands the component a ref to it.
+const makeBindings = (readSelection?: () => string) => {
   const currentFile = ref<{ searchMatches: { matches: unknown[]; index: number; value: string; selectedText?: string } } | null>({
     searchMatches: { matches: [], index: -1, value: '' }
   })
@@ -83,7 +81,9 @@ const makeBindings = () => {
     debounce: (fn: (...a: unknown[]) => unknown) => Object.assign(fn, { cancel: vi.fn(), flush: vi.fn() })
   }
   const comp = loadComponent(deps)
-  const ret = comp.setup({}, { expose: () => {} })
+  const ret = comp.setup({
+    readSelection: readSelection ?? (() => currentFile.value?.searchMatches.selectedText ?? '')
+  }, { expose: () => {} })
   const setSelection = (value: string) => {
     currentFile.value = { searchMatches: { matches: [], index: -1, value: '', selectedText: value } }
   }
@@ -97,6 +97,15 @@ describe('find-bar prefill from selection', () => {
     setSelection('')
     ret.listenFind()
     expect(ret.searchValue.value).toBe(query)
+  })
+
+  it('prefers the live selection when the cached selection is from an earlier range', () => {
+    const { ret, setSelection } = makeBindings(() => 'new selection')
+    setSelection('old selection')
+
+    ret.listenFind()
+
+    expect(ret.searchValue.value).toBe('new selection')
   })
 
   it('prefills the input with the selected text when the bar opens', async() => {

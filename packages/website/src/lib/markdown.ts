@@ -94,6 +94,13 @@ function transformTree(
   return (tree: HastRoot) => {
     setTitle(pullTitle(tree))
 
+    const fragmentTargets = new Set<string>()
+    visit(tree, 'element', (node) => {
+      const { id, name } = node.properties
+      if (typeof id === 'string') fragmentTargets.add(id)
+      if (node.tagName === 'a' && typeof name === 'string') fragmentTargets.add(name)
+    })
+
     // Pass 1 — leaf rewrites. Visits every element including descendants of
     // tables, blockquotes and code blocks (pass 2 wraps those and skips, so we
     // must rewrite hrefs / img srcs / inline-code class here first).
@@ -116,7 +123,7 @@ function transformTree(
         // Skip the autolink-headings <a class="anchor">#</a> — it points at
         // its own heading's #id and does not need our prose styling.
         addClass(node, 'link')
-        rewriteHref(node, ownerDir)
+        rewriteHref(node, ownerDir, fragmentTargets)
       }
       if (node.tagName === 'img') {
         rewriteImgSrc(node, ownerDir)
@@ -197,34 +204,36 @@ function hasClass(node: ElementContent, cls: string): boolean {
   return false
 }
 
-function rewriteHref(node: Element, ownerDir: string) {
+function rewriteHref(node: Element, ownerDir: string, fragmentTargets: Set<string>) {
   const href = node.properties?.href
   if (typeof href !== 'string') return
-  if (/^[a-z]+:\/\//i.test(href) || href.startsWith('mailto:') || href.startsWith('#')) return
+  if (/^[a-z][a-z\d+.-]*:/i.test(href) || href.startsWith('/')) return
 
-  // split off the hash
-  const [pathPart, hash] = href.split('#')
-  if (!pathPart) {
-    // pure hash — leave alone
+  if (href.startsWith('#')) {
+    const target = href.slice(1)
+    // Sanitize prefixes target names, including the IDs generated for GFM footnotes.
+    const prefixed = `${SANITIZE_SCHEMA.clobberPrefix ?? ''}${target}`
+    if (!fragmentTargets.has(target) && fragmentTargets.has(prefixed)) {
+      node.properties.href = `#${prefixed}`
+    }
     return
   }
 
-  // resolve relative to ownerDir within content/docs/
+  const suffixStart = href.search(/[?#]/)
+  const pathPart = suffixStart === -1 ? href : href.slice(0, suffixStart)
+  if (!pathPart) return
+  const suffix = suffixStart === -1 ? '' : href.slice(suffixStart)
   const resolved = path.posix.normalize(path.posix.join(ownerDir, pathPart))
-  const lower = resolved.toLowerCase()
-  const mapped = FILE_TO_SLUG.get(lower)
+  const mapped = FILE_TO_SLUG.get(resolved.toLowerCase())
   if (mapped) {
-    node.properties!.href = hash ? `${mapped}#${hash}` : mapped
+    node.properties.href = mapped + suffix
     return
   }
 
   // Asset (image/file)? Surface under /docs/<path>
   if (/\.(png|jpg|jpeg|gif|svg|webp|pdf)$/i.test(resolved)) {
-    node.properties!.href = '/docs/' + resolved + (hash ? `#${hash}` : '')
-    return
+    node.properties.href = '/docs/' + resolved + suffix
   }
-
-  // Otherwise leave the link alone — the dead-link check in CI will flag it.
 }
 
 function rewriteImgSrc(node: Element, ownerDir: string) {

@@ -102,6 +102,40 @@ describe('list block boundaries', () => {
         expect(list.children[0].children).toEqual(state.children[0].children);
     });
 
+    it.each([
+        [' -    one\n\n     two\n', ' two'],
+        ['1. a\n\n  2. b\n\n    3. c\n', '3. c'],
+    ])('keeps indented code after a list outside the list when saving %j', (markdown, text) => {
+        const before = parse(markdown);
+        const saved = serialize(before);
+        const after = parse(saved);
+
+        expect(after).toEqual([before[0], expect.objectContaining({ name: 'code-block', text })]);
+        expect(serialize(after)).toBe(saved);
+    });
+
+    it('keeps an indented sibling paragraph outside a list with normalized marker spacing', () => {
+        const before = parse('-    foo\n\n  bar\n');
+        const saved = serialize(before);
+        const after = parse(saved);
+
+        expect(after).toEqual([before[0], { name: 'paragraph', text: 'bar' }]);
+        expect(serialize(after)).toBe(saved);
+    });
+
+    it.each([
+        ['blockquote', '> foo\n    - bar\n'],
+        ['nested blockquote', '> > foo\n>     - bar\n'],
+        ['list item', '- a\n - b\n  - c\n   - d\n    - e\n'],
+    ])('keeps a list marker in a lazy %s paragraph as text', (_name, markdown) => {
+        const before = parse(markdown);
+        const saved = serialize(before);
+        const after = parse(saved);
+
+        expect(after).toEqual(before);
+        expect(serialize(after)).toBe(saved);
+    });
+
     it.each(['top level', 'tight item', 'loose item'])(
         'keeps two indented code blocks distinct at %s without mutating state',
         (context) => {

@@ -126,7 +126,7 @@ export function matchString(text: string, value: string, options: ISearchOption)
     }
 
     if (isWholeWord)
-        regStr = `\\b${regStr}\\b`;
+        regStr = `\\b(?:${regStr})\\b`;
 
     const regexp = createSearchRegExp(regStr, flag, !!isRegexp);
 

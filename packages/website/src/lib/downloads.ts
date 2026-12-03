@@ -27,15 +27,15 @@ export const DOWNLOAD_PLATFORMS: {
   {
     id: 'mac',
     label: 'macOS',
-    description: 'Apple Silicon and Intel Macs',
-    architectures: ['arm64', 'x64'],
+    description: 'Apple Silicon Macs',
+    architectures: ['arm64'],
     formats: ['dmg', 'zip']
   },
   {
     id: 'windows',
     label: 'Windows',
-    description: 'Intel, AMD, and Arm PCs',
-    architectures: ['x64', 'arm64'],
+    description: 'Windows x64 PCs',
+    architectures: ['x64'],
     formats: ['exe', 'zip']
   }
 ]

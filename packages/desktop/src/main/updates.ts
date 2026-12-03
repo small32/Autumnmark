@@ -134,13 +134,14 @@ const downloadRelease = async(version: string): Promise<void> => {
   const controller = new AbortController()
   downloadAbort = controller
   const { signal } = controller
+  let directory: string | undefined
   publish({ phase: 'downloading', version, progress: { transferred: 0, total: 0, bytesPerSecond: 0 } })
   try {
     const assets = resolveReleaseAssets(version)
     if (!assets.length) throw new Error('This platform has no release archive')
     const [archiveAsset, sumsAsset] = assets
     // Downloads run as the current user even for an all-users installation.
-    const directory = await createUpdateAttemptDirectory(path.join(app.getPath('temp'), 'autumnmark-update'))
+    directory = await createUpdateAttemptDirectory(path.join(app.getPath('temp'), 'autumnmark-update'))
     signal.throwIfAborted()
 
     const archive = path.join(directory, archiveAsset.name)
@@ -164,6 +165,13 @@ const downloadRelease = async(version: string): Promise<void> => {
     publish({ phase: 'ready', version })
     if (announceDownload && getActiveWindow) showDialog(getActiveWindow())
   } catch (error) {
+    if (directory && directory !== staged?.root) {
+      try {
+        await fs.rm(directory, { recursive: true, force: true, maxRetries: 3 })
+      } catch (cleanupError) {
+        log.warn('Could not clean up the failed update download:', cleanupError)
+      }
+    }
     if (signal.aborted) {
       publish({ phase: 'available', version })
       return

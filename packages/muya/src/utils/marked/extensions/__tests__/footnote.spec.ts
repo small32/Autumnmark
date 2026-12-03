@@ -334,6 +334,15 @@ describe('marked footnote extension — multi-line bodies', () => {
         expect(states[0]).toMatchObject({ name: 'footnote', children: [{ name: 'code-block', meta: { type: 'indented' }, text: 'print(1)' }] });
         expect(parser.generate(new ExportMarkdown().generate(states))).toEqual(states);
     });
+
+    it('keeps a paragraph after an empty footnote separate when saving', () => {
+        const markdown = 'See[^n].\n\n[^n]:\n\nAfter\n';
+        const parser = new MarkdownToState({ footnote: true });
+        const states = parser.generate(markdown);
+        const saved = new ExportMarkdown().generate(states);
+
+        expect(parser.generate(saved)).toEqual(states);
+    });
 });
 
 describe('marked footnote extension — termination', () => {

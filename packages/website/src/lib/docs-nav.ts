@@ -31,7 +31,7 @@ export const DOC_TABS: DocTab[] = [
         label: 'Quick start',
         pages: [
           { slug: ['introduction'], title: 'Introduction', file: 'README.md', hint: 'Overview & getting started' },
-          { slug: ['installation'], title: 'Installation', file: 'end-user/INSTALLATION.md', hint: 'Download & install on every platform' },
+          { slug: ['installation'], title: 'Installation', file: 'end-user/INSTALLATION.md', hint: 'Install on Windows x64 or Apple Silicon Macs' },
           { slug: ['basics'], title: 'Basics', file: 'end-user/BASICS.md', hint: 'The interface, files & tabs' },
           { slug: ['editing'], title: 'Editing in depth', file: 'end-user/EDITING.md', hint: 'Shortcuts, format bar & find/replace' },
           { slug: ['spelling'], title: 'Spelling', file: 'end-user/SPELLING.md', hint: 'Spell checker & dictionaries' },
@@ -63,7 +63,7 @@ export const DOC_TABS: DocTab[] = [
       {
         label: 'More',
         pages: [
-          { slug: ['portable'], title: 'Portable mode', file: 'end-user/PORTABLE.md', hint: 'Run MarkText from a USB stick' },
+          { slug: ['portable'], title: 'Portable mode', file: 'end-user/PORTABLE.md', hint: 'Run AutumnMark+ from a USB drive' },
           { slug: ['faq'], title: 'FAQ', file: 'end-user/FAQ.md', hint: 'Frequently asked questions' }
         ]
       }

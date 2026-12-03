@@ -1,3 +1,5 @@
+import { escapeHTML } from '../index';
+
 const OPENING = /^(---|\+\+\+|;;;|\{)[ \t]*\r?\n/;
 const CLOSINGS = {
     '-': /^---[ \t]*(?:\r?\n|$)/gm,
@@ -74,5 +76,5 @@ export default function getFrontMatterInfo(text: string): { token: IFrontMatterT
 export function frontMatterRender(token: IFrontMatterToken) {
     const { text, style, lang } = token;
 
-    return `<pre class="front-matter" data-style="${style}" data-lang="${lang}">\n${text}</pre>\n`;
+    return `<pre class="front-matter" data-style="${style}" data-lang="${lang}">\n${escapeHTML(text)}</pre>\n`;
 }

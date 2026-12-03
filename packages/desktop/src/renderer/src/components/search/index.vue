@@ -244,6 +244,7 @@ import { ArrowDown, ArrowUp, Close, RefreshRight, Switch } from '@element-plus/i
 import IconTooltip from '@/components/iconTooltip/index.vue'
 
 const { t } = useI18n()
+const { readSelection } = defineProps<{ readSelection: () => string }>()
 
 const editorStore = useEditorStore()
 
@@ -275,10 +276,10 @@ watch(
   }
 )
 const searchMatches = computed(() => currentFile.value?.searchMatches)
-const singleLineSelection = computed(() => {
-  const selected = searchMatches.value?.selectedText
-  return selected && !selected.includes('\n') ? selected : ''
-})
+const readSingleLineSelection = () => {
+  const selected = readSelection()
+  return selected.includes('\n') ? '' : selected
+}
 
 watch(searchValue, () => {
   if (!showSearch.value || prefilling) return
@@ -286,10 +287,8 @@ watch(searchValue, () => {
   debouncedSearchFn()
 }, { flush: 'sync' })
 
-const prefillFromSelection = () => {
-  if (document.activeElement?.closest('.search-bar')) return
-  const selected = singleLineSelection.value
-  if (!selected) return
+const prefillFromSelection = (selected: string) => {
+  if (!selected || document.activeElement?.closest('.search-bar')) return
   prefilling = true
   searchValue.value = isRegexp.value ? escapeRegExp(selected) : selected
   prefilling = false
@@ -369,7 +368,7 @@ const listenFind = () => {
   if (currentFile.value?.readOnly) return
   debouncedSearchFn.flush()
   debouncedSearchFn.cancel()
-  prefillFromSelection()
+  prefillFromSelection(readSingleLineSelection())
   openSearch(showSearch.value ? type.value : 'search')
   nextTick(() => {
     search.value?.focus()
@@ -383,8 +382,9 @@ const listenReplace = () => {
   if (currentFile.value?.readOnly) return
   debouncedSearchFn.flush()
   debouncedSearchFn.cancel()
-  const focusReplacement = document.activeElement === search.value || !!singleLineSelection.value
-  prefillFromSelection()
+  const selected = readSingleLineSelection()
+  const focusReplacement = document.activeElement === search.value || !!selected
+  prefillFromSelection(selected)
   openSearch('replace')
   nextTick(() => {
     const input = focusReplacement ? replacement.value : search.value

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import * as win32 from '@jsr/std__path/windows'
 import { createPlatformPath } from 'common/filesystem/platformPath'
@@ -9,7 +9,6 @@ import { createPlatformPath } from 'common/filesystem/platformPath'
 // the separator-normalization patches (`isSamePath` at these sites,
 // `toNativePath`, `isPathWithinRoot` folding) are redundant and can be dropped.
 
-const ipcListeners = new Map<string, (...args: unknown[]) => void>()
 const win = globalThis as unknown as { window: Record<string, unknown> }
 win.window = win.window ?? {}
 win.window.marktext = { env: { windowId: 1 } }
@@ -40,9 +39,7 @@ win.window.electron = {
   process: { platform: 'win32', env: {} },
   clipboard: { writeText: () => {} },
   ipcRenderer: {
-    on: (channel: string, callback: (...args: unknown[]) => void) => {
-      ipcListeners.set(channel, callback)
-    },
+    on: () => {},
     send: () => {},
     invoke: () => Promise.resolve(false)
   }
@@ -54,6 +51,7 @@ vi.mock('@/services/notification', () => ({
 
 const treeCtrl = await import('@/store/treeCtrl')
 const { useProjectStore } = await import('@/store/project')
+const { default: bus } = await import('@/bus')
 const { useEditorStore } = await import('@/store/editor')
 const { isPathWithinRoot, shouldTrashSelection } = await import('@/components/sideBar/trashKey')
 
@@ -99,8 +97,9 @@ const markdownFile = (pathname: string, mtimeMs = 0): TestFile & { mtimeMs: numb
 describe('path consistency with a native win32 window.path (#5683)', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    ipcListeners.clear()
   })
+
+  afterEach(() => vi.restoreAllMocks())
 
   it('builds folder/file node paths byte-identical to the watcher paths', () => {
     const tree = makeTree()
@@ -135,28 +134,47 @@ describe('path consistency with a native win32 window.path (#5683)', () => {
     expect((tree.files[0] as TestFile & { mtimeMs: number }).mtimeMs).toBe(42)
   })
 
-  it('creates a file with the native separator and matches the watcher add', async() => {
+  it('opens each created file without waiting for a directory watcher event', async() => {
     const store = useProjectStore()
-    store.LISTEN_FOR_UPDATE_PROJECT()
-    const restoredTree = makeTree()
-    store.APPLY_ROOTS({ revision: 1, roots: [{ key: restoredTree.pathname, pathname: restoredTree.pathname, watchToken: 'root', status: 'ready' }], reason: 'restore' })
-    store.roots[0].tree = restoredTree
-    store.createCache = { dirname: ROOT, type: 'file' }
-
+    const send = vi.spyOn(window.electron.ipcRenderer, 'send')
+    const createItem = vi.spyOn(window.fileUtils, 'createItem')
+    const driveRoot = 'C:\\'
+    const first = win32.join(driveRoot, 'note.md')
+    const second = win32.join(driveRoot, 'second.md')
+    store.createCache = { dirname: driveRoot, type: 'file' }
     await store.CREATE_FILE_DIRECTORY('note')
+    store.createCache = { dirname: driveRoot, type: 'file' }
+    await store.CREATE_FILE_DIRECTORY('second')
 
-    const nativeNew = `${NATIVE_ROOT}\\note.md`
-    expect(store.newFileNameCache).toBe(nativeNew)
+    expect(createItem.mock.calls).toEqual([[first, 'file'], [second, 'file']])
+    expect(send.mock.calls).toEqual([['mt::open-file', first, {}], ['mt::open-file', second, {}]])
+  })
 
-    const handler = ipcListeners.get('mt::update-object-tree')
-    expect(handler).toBeTruthy()
-    handler!({}, {
-      rootKey: store.roots[0].key,
-      watchToken: store.roots[0].watchToken,
-      type: 'add',
-      change: { pathname: nativeNew, isMarkdown: true, data: { markdown: '# note' } }
-    })
-    expect(store.newFileNameCache).toBe('')
+  it('retains a newer clipboard entry when an earlier paste completes', async() => {
+    const store = useProjectStore()
+    let finishMove = () => {}
+    const move = vi.spyOn(window.fileUtils, 'move').mockImplementationOnce(() => new Promise<void>(resolve => {
+      finishMove = resolve
+    }))
+    const stop = store.LISTEN_FOR_SIDEBAR_CONTEXT_MENU()
+    try {
+      const first = win32.join(ROOT, 'first.md')
+      const second = win32.join(ROOT, 'second.md')
+      const target = win32.join(ROOT, 'sub')
+      store.CHANGE_CLIPBOARD({ type: 'cut', src: first })
+      store.CHANGE_ACTIVE_ITEM({ pathname: target, isDirectory: true })
+      bus.emit('SIDEBAR::paste')
+      expect(move).toHaveBeenCalledWith(first, win32.join(target, 'first.md'))
+
+      store.CHANGE_CLIPBOARD({ type: 'copy', src: second })
+      finishMove()
+      await new Promise(resolve => setTimeout(resolve, 0))
+
+      expect(store.clipboard).toEqual({ type: 'copy', src: second })
+    } finally {
+      finishMove()
+      stop()
+    }
   })
 
   it('renames tabs and tracks save status by native path', () => {

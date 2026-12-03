@@ -15,6 +15,7 @@ interface ActiveSearch {
 }
 
 const activeSearches = new Map<string, ActiveSearch>()
+const searchKey = (sender: WebContents, searchId: string): string => `${sender.id}:${searchId}`
 
 const sendIfAlive = (
   sender: WebContents | null | undefined,
@@ -36,10 +37,9 @@ const cleanupAtSenderDestroy = (sender: WebContents | null | undefined): void =>
   if (!sender || senderCleanupHandlers.has(sender)) return
   const handler = (): void => {
     senderCleanupHandlers.delete(sender)
-    for (const [id, entry] of activeSearches.entries()) {
+    for (const entry of activeSearches.values()) {
       if (entry.sender === sender) {
         entry.cancel()
-        activeSearches.delete(id)
       }
     }
   }
@@ -186,6 +186,7 @@ const startTextSearch = (
   options: SearchOptions
 ): void => {
   const rgPath = resolveRgPath()
+  const key = searchKey(sender, searchId)
   const children: ChildProcess[] = []
   let cancelled = false
   let pendingPaths = 0
@@ -198,7 +199,7 @@ const startTextSearch = (
     if (err) errors.push(err instanceof Error ? err.message : String(err))
     if (pendingDirs === 0) {
       finished = true
-      activeSearches.delete(searchId)
+      activeSearches.delete(key)
       if (errors.length) {
         sendIfAlive(sender, 'mt::rg::error', {
           searchId,
@@ -221,11 +222,11 @@ const startTextSearch = (
     }
     if (!finished) {
       finished = true
-      activeSearches.delete(searchId)
+      activeSearches.delete(key)
       sendIfAlive(sender, 'mt::rg::cancelled', { searchId })
     }
   }
-  activeSearches.set(searchId, { sender, cancel })
+  activeSearches.set(key, { sender, cancel })
 
   finishIfDone()
   for (const directoryPath of directories) {
@@ -352,6 +353,7 @@ const startFileSearch = (
   options: SearchOptions
 ): void => {
   const rgPath = resolveRgPath()
+  const key = searchKey(sender, searchId)
   const children: ChildProcess[] = []
   let cancelled = false
   let pendingPaths = 0
@@ -364,7 +366,7 @@ const startFileSearch = (
     if (err) errors.push(err instanceof Error ? err.message : String(err))
     if (pendingDirs === 0) {
       finished = true
-      activeSearches.delete(searchId)
+      activeSearches.delete(key)
       if (errors.length) {
         sendIfAlive(sender, 'mt::rg::error', {
           searchId,
@@ -387,15 +389,15 @@ const startFileSearch = (
     }
     if (!finished) {
       finished = true
-      activeSearches.delete(searchId)
+      activeSearches.delete(key)
       sendIfAlive(sender, 'mt::rg::cancelled', { searchId })
     }
   }
-  activeSearches.set(searchId, { sender, cancel })
+  activeSearches.set(key, { sender, cancel })
 
   finishIfDone()
   for (const directoryPath of directories) {
-    const args = ['--files']
+    const args = ['--files', '--null']
     if (options.followSymlinks) args.push('--follow')
     if (options.includeHidden) args.push('--hidden')
     if (options.noIgnore) args.push('--no-ignore')
@@ -432,12 +434,12 @@ const startFileSearch = (
     child.stdout?.setEncoding('utf8').on('data', (chunk: string) => {
       if (cancelled || finished) return
       buffer += chunk
-      const lines = buffer.split('\n')
-      buffer = lines.pop() ?? ''
-      for (const line of lines) {
+      const paths = buffer.split('\0')
+      buffer = paths.pop() ?? ''
+      for (const pathname of paths) {
         pendingPaths++
         sendIfAlive(sender, 'mt::rg::progress', { searchId, num: pendingPaths })
-        sendIfAlive(sender, 'mt::rg::match', { searchId, payload: line })
+        sendIfAlive(sender, 'mt::rg::match', { searchId, payload: pathname })
       }
     })
   }
@@ -459,8 +461,8 @@ export const registerRipgrepHandlers = (): void => {
     else startTextSearch(event.sender, searchId, directories, pattern, options || {})
     return { searchId }
   })
-  ipcMain.on('mt::rg::cancel', (_event, searchId: string) => {
-    const entry = activeSearches.get(searchId)
+  ipcMain.on('mt::rg::cancel', ({ sender }, searchId: string) => {
+    const entry = activeSearches.get(searchKey(sender, searchId))
     if (entry) entry.cancel()
   })
 }

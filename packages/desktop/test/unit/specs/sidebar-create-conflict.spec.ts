@@ -44,6 +44,7 @@ describe('CREATE_FILE_DIRECTORY — name conflict guard (#1946)', () => {
     const handler = handle.mock.calls.find(([channel]) => channel === 'mt::fs::create-item')?.[1]
     create = (pathname, type) => handler({}, pathname, type)
     window.fileUtils.createItem = create
+    Object.assign(window.path, { join: path.join })
     directory = await mkdtemp(path.join(tmpdir(), 'autumnmark-sidebar-create-'))
   })
 

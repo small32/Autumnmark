@@ -153,6 +153,18 @@ describe('matchString — search option matrix', () => {
             expect(matches[0].index).toBe(4);
             expect(matches[0].match).toBe('cat');
         });
+
+        it('applies both word boundaries to every regex alternative without shifting captures', () => {
+            const matches = matchString('cat category dog hotdog', '(cat)|(dog)', {
+                isWholeWord: true,
+                isRegexp: true,
+            });
+
+            expect(matches.map(({ match, subMatches }) => [match, subMatches])).toEqual([
+                ['cat', ['cat', undefined]],
+                ['dog', [undefined, 'dog']],
+            ]);
+        });
     });
 
     describe('isRegexp', () => {

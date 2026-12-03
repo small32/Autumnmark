@@ -178,6 +178,14 @@ describe('renderToStaticHTML', () => {
             expect(on).toContain('<h1>Body</h1>');
         });
 
+        it('preserves literal angle brackets and entities in front matter', () => {
+            const metadata = 'title: "<Draft> &amp; final"';
+            const html = renderToStaticHTML(`---\n${metadata}\n---\n\n# Body`, { frontMatter: true });
+            const rendered = new DOMParser().parseFromString(html, 'text/html');
+
+            expect(rendered.querySelector('.front-matter')?.textContent?.trim()).toBe(metadata);
+        });
+
         it('honours footnote option (off by default)', () => {
             const off = renderToStaticHTML(
                 'See [^1].\n\n[^1]: footnote body',

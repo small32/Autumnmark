@@ -2,12 +2,12 @@
 
 The per-user application data directory is located in the following directory:
 
-- `%APPDATA%\marktext` on Windows
-- `~/Library/Application Support/marktext` on macOS
+- `%APPDATA%\autumnmark` on Windows
+- `~/Library/Application Support/autumnmark` on macOS
 
-When [portable mode](PORTABLE.md) is enabled, the directory location is either the `--user-data-dir` parameter or `marktext-user-data` directory.
+When [portable mode](PORTABLE.md) is enabled, the directory location is either the `--user-data-dir` parameter or the `autumnmark-user-data` directory.
 
-In the 0.24.0 development version, this directory includes:
+This directory includes:
 
 | Path                                      | Purpose                                                                   |
 | ----------------------------------------- | ------------------------------------------------------------------------- |
@@ -17,5 +17,5 @@ In the 0.24.0 development version, this directory includes:
 | `recovery/<window-id>/<document-id>.json` | Recovery records for unsaved document content.                            |
 
 Startup and restoration options are described in [Preferences](PREFERENCES.md).
-A development run uses the separate `marktext-dev` directory under the system's
+A development run uses the separate `autumnmark-dev` directory under the system's
 application-data location.

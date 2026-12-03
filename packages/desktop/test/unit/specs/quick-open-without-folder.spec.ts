@@ -142,6 +142,24 @@ describe('QuickOpenCommand recent files', () => {
     expect((await pathQuery).map((item) => item.id)).toEqual([RECENT])
   })
 
+  it('cancels the active file search when the query is cleared', async() => {
+    vi.useFakeTimers()
+    let complete = () => {}
+    const cancel = vi.fn(() => complete())
+    const pending = Object.assign(new Promise<void>(resolve => { complete = resolve }), { cancel })
+    fileSearchMock.mockReturnValue(pending)
+
+    const command = makeCommand({ projectTree: { pathname: FOLDER } })
+    const staleSearch = command.search('todo')
+    const finished = staleSearch.catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(fileSearchMock).toHaveBeenCalledTimes(1)
+
+    await command.search('')
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(await finished).toBeInstanceOf(Error)
+  })
+
   it('puts recent matches before folder search results and removes duplicates', async() => {
     vi.useFakeTimers()
     recentDocuments = [{ pathname: RECENT, isDirectory: false }]

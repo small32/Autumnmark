@@ -3,9 +3,9 @@ import { PassThrough } from 'node:stream'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { registerRipgrepHandlers } from 'main_renderer/ipc/ripgrep'
 
-const { handle, spawn } = vi.hoisted(() => ({ handle: vi.fn(), spawn: vi.fn() }))
+const { handle, on, spawn } = vi.hoisted(() => ({ handle: vi.fn(), on: vi.fn(), spawn: vi.fn() }))
 vi.mock('child_process', () => ({ spawn }))
-vi.mock('electron', () => ({ ipcMain: { handle, on: vi.fn() } }))
+vi.mock('electron', () => ({ ipcMain: { handle, on } }))
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -18,7 +18,7 @@ async function runSearch(mode: 'text' | 'files', output: string) {
     stderr: new PassThrough()
   })
   spawn.mockReturnValue(child)
-  const sender = Object.assign(new EventEmitter(), { send: vi.fn(), isDestroyed: () => false })
+  const sender = Object.assign(new EventEmitter(), { id: 1, send: vi.fn(), isDestroyed: () => false })
   const start = handle.mock.calls.find(([channel]) => channel === 'mt::rg::start')?.[1]
   start({ sender }, { searchId: mode, mode, pattern: 'match', directories: ['/project'], options: {} })
 
@@ -57,5 +57,39 @@ it('decodes split UTF-8 search snippets before calculating their match range', a
 
 it('keeps a UTF-8 filename intact when its output arrives across chunks', async() => {
   const pathname = '/project/前🙂.md'
-  expect(await runSearch('files', pathname + '\n')).toEqual([pathname])
+  expect(await runSearch('files', pathname + '\0')).toEqual([pathname])
+  expect(spawn.mock.calls[0][1]).toContain('--null')
+})
+
+it('keeps a newline in a filename distinct from the next path', async() => {
+  const paths = ['/project/前🙂\nnotes.md', '/project/next.md']
+  expect(await runSearch('files', paths.join('\0') + '\0')).toEqual(paths)
+})
+
+it('keeps searches with the same ID independent in different windows', () => {
+  const firstChild = Object.assign(new EventEmitter(), { kill: vi.fn() })
+  const secondChild = Object.assign(new EventEmitter(), { kill: vi.fn() })
+  spawn.mockReturnValueOnce(firstChild).mockReturnValueOnce(secondChild)
+  const first = Object.assign(new EventEmitter(), { id: 1, send: vi.fn(), isDestroyed: () => false })
+  const second = Object.assign(new EventEmitter(), { id: 2, send: vi.fn(), isDestroyed: () => false })
+  const start = handle.mock.calls.find(([channel]) => channel === 'mt::rg::start')?.[1]
+  const cancel = on.mock.calls.find(([channel]) => channel === 'mt::rg::cancel')?.[1]
+  const request = { searchId: 'shared-id', mode: 'files', pattern: '', directories: ['/project'], options: {} }
+
+  start({ sender: first }, request)
+  start({ sender: second }, request)
+  try {
+    cancel({ sender: first }, request.searchId)
+    expect(firstChild.kill).toHaveBeenCalledOnce()
+    expect(secondChild.kill).not.toHaveBeenCalled()
+    expect(first.send).toHaveBeenCalledWith('mt::rg::cancelled', { searchId: request.searchId })
+
+    firstChild.emit('close', 0)
+    cancel({ sender: second }, request.searchId)
+    expect(secondChild.kill).toHaveBeenCalledOnce()
+    expect(second.send).toHaveBeenCalledWith('mt::rg::cancelled', { searchId: request.searchId })
+  } finally {
+    firstChild.emit('close', 0)
+    secondChild.emit('close', 0)
+  }
 })

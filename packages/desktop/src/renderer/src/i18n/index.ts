@@ -64,6 +64,7 @@ export const t = (key: string, ...args: unknown[]): string => {
 // don't fire duplicate IPCs for the same locale.
 const inflightLoads = new Map<string, Promise<Record<string, unknown> | undefined>>()
 let languageRequest = 0
+let announcedLocale: string | undefined
 
 // An open desktop process can serve an older catalog to a newly opened renderer.
 const bundledLocales = import.meta.glob<Record<string, unknown>>(
@@ -103,7 +104,9 @@ export const setLanguage = async(locale: string): Promise<void> => {
     }
   }
   if (request !== languageRequest) return
+  if (announcedLocale === locale && globalI18n.locale.value === locale) return
   globalI18n.locale.value = locale
+  announcedLocale = locale
   bus.emit('language-changed', locale)
 }
 

@@ -3,7 +3,7 @@ import { tmpdir } from 'os'
 import path from 'path'
 import iconv from 'iconv-lite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { writeMarkdownFile } from 'main_renderer/filesystem/markdown'
+import { loadMarkdownFile, writeMarkdownFile } from 'main_renderer/filesystem/markdown'
 
 vi.mock('ced', () => ({ default: () => 'UTF-8' }))
 vi.mock('electron-log', () => ({ default: { error: vi.fn() } }))
@@ -117,6 +117,17 @@ describe('markdown saves preserve characters (#5614)', () => {
     })
 
     expect(readFileSync(pathname)).toEqual(iconv.encode('Café\r\nnext\r\n', 'cp1252'))
+  })
+
+  it('detects a leading LF in an otherwise CRLF document', async() => {
+    writeFileSync(pathname, '\nfirst\r\nsecond\r\n')
+
+    await expect(loadMarkdownFile(pathname, 'lf', false)).resolves.toMatchObject({
+      markdown: '\nfirst\nsecond\n',
+      lineEnding: 'lf',
+      adjustLineEndingOnSave: false,
+      isMixedLineEndings: true
+    })
   })
 
   it('can retry a rejected save as UTF-8 without losing any characters', async() => {

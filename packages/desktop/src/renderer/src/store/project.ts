@@ -101,7 +101,6 @@ export const useProjectStore = defineStore('project', () => {
   // selection survives tree rebuilds; the last clicked item stays `activeItem`.
   const selectedPaths = ref<string[]>([])
   const createCache = ref<CreateCacheEntry | Record<string, never>>({})
-  const newFileNameCache = ref<string>('')
   const renameCache = ref<string | null>(null)
   // Text of whichever inline rename/create input is open. It lives here (not in
   // the row components) so the click-away handler can commit the edit.
@@ -316,20 +315,14 @@ export const useProjectStore = defineStore('project', () => {
   function _processTreeEvent(root: RootView, type: string, change: TreeChange): void {
     const editorStore = useEditorStore()
     switch (type) {
-      case 'add': {
-        const { pathname, isMarkdown } = change
+      case 'add':
         addFile(
           root.tree,
           change as Parameters<typeof addFile>[1],
           String(preferencesStore.fileSortBy),
           String(preferencesStore.fileSortOrder)
         )
-        if (isMarkdown && newFileNameCache.value && pathname === newFileNameCache.value) {
-          window.electron.ipcRenderer.send('mt::open-file', pathname, {})
-          newFileNameCache.value = ''
-        }
         break
-      }
       case 'unlink':
         unlinkFile(root.tree, change)
         // Relocation preserves the save state; its old-path unlink is not an external deletion.
@@ -702,7 +695,7 @@ export const useProjectStore = defineStore('project', () => {
             // A cut is a move: carry hidden state to the new location.
             if (cb.type === 'cut' && cb.src)
               await usePreferencesStore().RENAME_HIDDEN_SIDEBAR_ITEM(cb.src, dest)
-            clipboard.value = null
+            if (clipboard.value === cb) clipboard.value = null
           })
           .catch((err) => {
             notice.notify({
@@ -739,13 +732,11 @@ export const useProjectStore = defineStore('project', () => {
       name += '.md'
     }
 
-    const fullName = dirname + PATH_SEPARATOR + name
+    const fullName = window.path.join(dirname, name)
 
     try {
       await window.fileUtils.createItem(fullName, type)
-      if (type === 'file') {
-        newFileNameCache.value = fullName
-      }
+      if (type === 'file') window.electron.ipcRenderer.send('mt::open-file', fullName, {})
     } catch (err) {
       notice.notify({
         title: 'Error in Side Bar',
@@ -808,7 +799,6 @@ export const useProjectStore = defineStore('project', () => {
     activeItem,
     selectedPaths,
     createCache,
-    newFileNameCache,
     renameCache,
     nameInputValue,
     clipboard,

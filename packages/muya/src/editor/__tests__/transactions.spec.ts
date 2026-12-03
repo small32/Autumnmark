@@ -108,6 +108,18 @@ describe('completed edit transactions', () => {
         expect(userHistory.getHistory().stack.undo).toHaveLength(0);
     });
 
+    it('drops a user-only undo step when an API operation already removed its block', () => {
+        const muya = boot('seed\n');
+        const userHistory = new History(muya, { userOnly: true, maxStack: 100, delay: 1000 });
+        muya.insertParagraph('after', 'temporary');
+        expect(userHistory.canUndo()).toBe(true);
+
+        muya.editor.updateContents(json1.removeOp([1]), null, ChangeSource.Api);
+
+        expect(userHistory.canUndo()).toBe(false);
+        expect(muya.getMarkdown()).toBe('seed\n');
+    });
+
     it.each([false, true])('treats mixed API and Block edits as a user command (API first: %s)', (apiFirst) => {
         const muya = boot('seed\n');
         const before = muya.getState();

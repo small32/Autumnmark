@@ -10,6 +10,10 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import matter from 'gray-matter'
+import remarkGfm from 'remark-gfm'
+import remarkParse from 'remark-parse'
+import { unified } from 'unified'
+import { visit } from 'unist-util-visit'
 import { ALL_PAGES } from '../src/lib/docs-nav'
 import type { IndexedPage } from '../src/lib/docs-search'
 import { renderMarkdown } from '../src/lib/markdown'
@@ -18,24 +22,22 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CONTENT_ROOT = path.join(ROOT, 'content', 'docs')
 const OUT_PATH = path.join(ROOT, 'public', 'docs-index.json')
 
-const FENCE_RE = /```[\s\S]*?```/g
-const INLINE_RE = /`[^`\n]*`/g
-const HTML_TAG_RE = /<[^>]+>/g
-const IMG_RE = /!\[[^\]]*\]\([^)]*\)/g
-const LINK_RE = /\[([^\]]+)\]\([^)]+\)/g
 const URL_RE = /https?:\/\/\S+/g
 const WS_RE = /\s+/g
+const parser = unified().use(remarkParse).use(remarkGfm)
 
 function stripToText(md: string): string {
-  return md
-    .replace(FENCE_RE, ' ')
-    .replace(IMG_RE, ' ')
-    .replace(LINK_RE, '$1')
+  const blocks: string[] = []
+  visit(parser.parse(md), ['heading', 'paragraph', 'tableCell'], (block) => {
+    const phrases: string[] = []
+    visit(block, (phrase) => {
+      if (phrase.type === 'text' || phrase.type === 'inlineCode') phrases.push(phrase.value)
+      if (phrase.type === 'break') phrases.push(' ')
+    })
+    blocks.push(phrases.join(''))
+  })
+  return blocks.join(' ')
     .replace(URL_RE, ' ')
-    .replace(INLINE_RE, ' ')
-    .replace(HTML_TAG_RE, ' ')
-    .replace(/^\s*>\s?\[![A-Z]+\]/gm, ' ')
-    .replace(/^[*_\-+#>|]+/gm, ' ')
     .replace(WS_RE, ' ')
     .trim()
 }

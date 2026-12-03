@@ -20,7 +20,7 @@ export default function DownloadButton() {
   return (
     <a className="btn btn-primary btn-lg hero-download" href={href}>
       <DownloadIcon aria-hidden="true" />
-      {platform ? `Download for ${platform.label}` : 'Download MarkText'}
+      {platform ? `Download for ${platform.label}` : 'Download AutumnMark+'}
     </a>
   )
 }

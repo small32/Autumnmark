@@ -121,6 +121,10 @@ test('download URLs include only published installers from the displayed version
   assert.equal(x64Only.length, 1)
   assert.equal(x64Only[0].architecture, 'x64')
   assert.deepEqual(
+    getReleaseDownloads('v1.0.0', ['autumnmark-win-arm64-1.0.0-setup.exe', 'autumnmark-mac-x64-1.0.0.dmg']),
+    []
+  )
+  assert.deepEqual(
     getReleaseDownloads('v1.0.0', ['autumnmark-mac-arm64-0.23.0.dmg', 'latest.yml']),
     []
   )
@@ -134,11 +138,11 @@ test('initial HTML offers all direct downloads and an honest generic hero button
       <Download />
     </>
   )
-  assert.ok(html.includes('Download MarkText'))
+  assert.ok(html.includes('Download AutumnMark+'))
   assert.ok(html.includes('href="#download"'))
   assert.ok(html.includes('Apple Silicon'))
-  assert.ok(html.includes('Arm64'))
-  assert.ok(html.includes('Not available'))
+  assert.ok(html.includes('Windows x64 PCs'))
+  assert.doesNotMatch(html, /brew install|Arm64|Intel Macs/)
   for (const item of RELEASE_DOWNLOADS) assert.ok(html.includes(`href="${item.url}"`))
 })
 

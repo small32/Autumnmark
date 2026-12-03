@@ -12,12 +12,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: 'monthly',
       priority: 1
     },
-    {
-      url: SITE + '/docs',
-      lastModified: now,
-      changeFrequency: 'weekly',
-      priority: 0.9
-    },
     { url: SITE + '/sponsors', lastModified: now, changeFrequency: 'monthly', priority: 0.8 },
     ...ALL_PAGES.map((page) => ({
       url: SITE + page.href,

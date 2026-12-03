@@ -25,7 +25,7 @@ export default function Download() {
         <div className="download-heading reveal">
           <span className="kicker kicker--center">Made for your desktop</span>
           <h2 id="download-title">
-            Download <span className="grad-text">MarkText</span>
+            Download <span className="grad-text">AutumnMark+</span>
           </h2>
           <p>Free and open source. Your Markdown editor, on macOS and Windows.</p>
           <div className="download-version">
@@ -66,7 +66,7 @@ export default function Download() {
                           className={`download-choice${recommended ? ' download-choice--recommended' : ''}`}
                           href={item.url}
                           key={item.architecture}
-                          aria-label={`Download MarkText for ${platform.label}, ${architectureLabel(platform.id, item.architecture)}, ${item.format}${recommended ? ', recommended for your device' : ''}`}
+                          aria-label={`Download AutumnMark+ for ${platform.label}, ${architectureLabel(platform.id, item.architecture)}, ${item.format}${recommended ? ', recommended for your device' : ''}`}
                         >
                           <DownloadIcon aria-hidden="true" />
                           {architectureLabel(platform.id, item.architecture)}
@@ -124,13 +124,6 @@ export default function Download() {
                     </tbody>
                   </table>
                 </div>
-                {platform.id === 'mac' && (
-                  <p className="download-homebrew">
-                    Or install with Homebrew:
-                    <br />
-                    <code className="inline">brew install --cask mark-text</code>
-                  </p>
-                )}
               </article>
             )
           })}
@@ -141,12 +134,12 @@ export default function Download() {
             <summary>Not sure which chip you have?</summary>
             <div>
               <p>
-                <strong>macOS:</strong> Open the Apple menu → About This Mac. Choose Apple Silicon
-                for an Apple M-series chip, or Intel for an Intel processor.
+                <strong>macOS:</strong> Open the Apple menu → About This Mac. The installer is for
+                Macs with an Apple M-series chip.
               </p>
               <p>
-                <strong>Windows:</strong> Open Settings → System → About → System type. Choose Arm64
-                for an ARM-based processor, or x64 for an Intel or AMD processor.
+                <strong>Windows:</strong> Open Settings → System → About → System type. The
+                installer is for x64-based PCs.
               </p>
             </div>
           </details>

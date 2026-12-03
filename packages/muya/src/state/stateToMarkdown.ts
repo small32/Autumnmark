@@ -31,6 +31,7 @@ import { BlockBoundaryResolver } from './blockBoundary';
 import { isAnyListState, isAtxHeadingState, isSetextHeadingState } from './types';
 
 const debug = logger('export markdown: ');
+const LIST_CONTINUATION_MARKER = /^ {0,3}(?:[-+*](?:[ \t]|$)|1[.)][ \t])/;
 
 function startsWithIndentedHeading(state: TState): boolean {
     return (isAtxHeadingState(state) || isSetextHeadingState(state)) && /^[ \t]/.test(state.text);
@@ -179,9 +180,14 @@ export default class ExportMarkdown {
         let separation: TBlockSeparation = previous
             ? this._blockBoundary.resolve(previous, state, { tightListItem })
             : 'adjacent';
+
+        // Normalized markers can shorten a list's continuation indent enough to absorb the next paragraph.
+        if (previous && isAnyListState(previous) && state.name === 'paragraph' && /^ {2,3}\S/.test(state.text))
+            state = { ...state, text: state.text.replace(/^ {2,3}/, '') };
+
         if (separation === 'rewrite-required' && state.name === 'code-block') {
-            // Blank lines remain part of indented code. Fence the next
-            // block on output to keep two code blocks without mutating state.
+            // Blank lines cannot separate indented code from the previous
+            // code block or a list whose normalized marker accepts its indent.
             state = { ...state, meta: { ...state.meta, type: 'fenced' } };
             separation = tightListItem ? 'adjacent' : 'blank-line';
         }
@@ -416,6 +422,14 @@ export default class ExportMarkdown {
     ) {
         const { text } = state;
         const lines = text.split('\n');
+        if (state.name === 'paragraph' && indent && lines.length > 1) {
+            // A lazy quote line must stay outside the innermost quote prefix. Four extra
+            // columns keep the same text from starting a nested list inside a list item.
+            const lazyIndent = indent.endsWith('> ') ? indent.slice(0, -2) : indent;
+            return `${lines.map((line, index) => index > 0 && LIST_CONTINUATION_MARKER.test(line)
+                ? `${lazyIndent}    ${line}`
+                : `${indent}${line}`).join('\n')}\n`;
+        }
 
         return `${lines.map(line => `${indent}${line}`).join('\n')}\n`;
     }
@@ -545,11 +559,13 @@ export default class ExportMarkdown {
         const { meta, children } = state;
         const innerIndent = `${indent}    `;
         const inner = this._convertStatesToMarkdown(children, innerIndent);
-        const prefix = `${indent}[^${meta.identifier}]: `;
+        const prefix = `${indent}[^${meta.identifier}]:`;
+        if (!inner)
+            return `${prefix}\n`;
         // Strip the inner indent off the first non-empty line so the prefix
         // sits flush, leaving subsequent lines at the four-space indent.
         const stripped = inner.replace(innerIndent, '');
-        return `${prefix}${stripped}`;
+        return `${prefix} ${stripped}`;
     }
 
     private _serializeTable(state: ITableState, indent: string) {
