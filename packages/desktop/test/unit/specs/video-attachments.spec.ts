@@ -8,6 +8,19 @@ const second = 'data:video/webm;charset=utf-8;base64,' + payload.replaceAll('A',
 const video = (src: string) => '<video src="' + src + '"></video>'
 
 describe('embedded video attachments', () => {
+  it('reuses the unchanged text of a large ordinary checkpoint', () => {
+    const videos = new VideoAttachments()
+    const before = 'x'.repeat(1000000) + '😀' + 'z'.repeat(1500000)
+    const next = before.replace('😀', '下一份')
+    const payload = videos.checkpoint(next, { revision: 7, markdown: before })
+    expect(payload).toEqual({
+      markdown: '下一份',
+      reuse: { revision: 7, spans: [
+        { at: 0, from: 0, length: 1000000 },
+        { at: 3, from: 1000002, length: 1500000 }
+      ] }
+    })
+  })
   it('round trips tag spelling, nested sources, repeated videos and unquoted attributes', () => {
     const videos = new VideoAttachments()
     const original = ['中文😀', video(first), '<VIDEO controls>\n<SOURCE src=' + second + '>\n</VIDEO>', video(first)].join('\n')

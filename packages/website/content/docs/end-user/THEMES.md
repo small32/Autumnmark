@@ -1,8 +1,10 @@
 # Themes
 
-AutumnMark+ includes 33 built-in themes organized into Light and Dark categories. Each theme provides a color scheme for the editor interface.
+AutumnMark+ includes 35 built-in themes organized into Light and Dark categories. Each theme provides a color scheme for the editor interface.
 
-The names below match the labels shown in the **Theme** menu. The default light theme, _GitBook Teal_, uses the id `light` in `preferences.json`. The full list of theme names and ids lives in `packages/desktop/src/main/menu/templates/theme.ts`.
+The names below match the labels shown in the **Theme** menu. The default light theme, _松风明月_, uses the id `pine-ink` in `preferences.json`, and the default dark theme, _暮紫日记_, uses `violet-diary`. GitBook Teal uses `light`.
+
+On upgrade, the previous system light and dark defaults switch once to 松风明月 and 暮紫日记. You can choose GitBook Teal or Cadmium Dark again in Theme settings.
 
 ## Light Themes
 
@@ -11,6 +13,7 @@ The names below match the labels shown in the **Theme** menu. The default light 
 | **Ayu Light**         | Warm, comfortable light theme with soft colors |
 | **Catppuccin Latte**  | Soothing pastel theme with warm tones          |
 | **Everforest Light**  | Nature-inspired green-tinted light theme       |
+| **松风明月**          | Warm paper, pine-green headings and brass accents |
 | **GitBook Teal**      | Centered titles, teal headings and list markers |
 | **Graphite Light**    | Cool gray-toned light theme                    |
 | **Gruvbox Light**     | Retro groove with warm, earthy colors          |
@@ -23,6 +26,7 @@ The names below match the labels shown in the **Theme** menu. The default light 
 
 | Theme                 | Description                                 |
 | --------------------- | ------------------------------------------- |
+| **暮紫日记**          | Dusky purple with rose chapter accents and diamond subsection markers |
 | **Ayu Dark**          | Deep, comfortable dark theme                |
 | **Ayu Mirage**        | Softer dark variant of Ayu                  |
 | **Cadmium Dark**      | Clean, minimal dark theme                   |

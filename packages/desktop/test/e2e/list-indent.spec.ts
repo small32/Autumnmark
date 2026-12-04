@@ -1,32 +1,12 @@
 import { expect, test } from '@playwright/test'
 import type { ElectronApplication, Page } from 'playwright'
-import {
-  launchWithMarkdown,
-  setSourceMarkdown,
-  getMarkdownContent
-} from './helpers'
+import { readFile } from 'node:fs/promises'
+import { clickMenuById, launchWithMarkdown } from './helpers'
 
-// ---------------------------------------------------------------------------
-// Coverage backfill (checklist items 30, 42). No e2e anywhere drives
-// Tab/Shift-Tab list nesting through the real engine (only table-drag-bar.spec
-// mentions Tab). The @muyajs/core engine routes a `Tab` keydown on the active
-// list-item paragraph to ParagraphContent.tabHandler
-// (packages/muya/src/block/content/paragraphContent/index.ts): with a previous
-// sibling list-item it indents (_indentListItem -> appends the item into a
-// nested ul inside the previous li); Shift-Tab unindents (_unindentListItem).
-// The keydown reaches the block via Editor's keydown dispatch
-// (packages/muya/src/editor/index.ts -> content.keydownHandler -> tabHandler).
-//
-// This spec locks the desktop WYSIWYG behavior end to end: a 2-item bullet list
-// nests on Tab (DOM gains `ul li ul li`, markdown gains the indented child) and
-// flattens on Shift-Tab. It also confirms the same for an ordered list and that
-// the markdown indent width tracks the marker column.
-//
-// The companion per-mode `listIndentation` (1/dfm/number/tab) serialization is
-// a pure-serializer concern and is covered as a muya-unit slice (see `blocked`)
-// — it is not exercisable from the desktop e2e without mutating the user's
-// preference store, so it is intentionally not duplicated here.
-// ---------------------------------------------------------------------------
+const expectSavedMarkdown = async(app: ElectronApplication, filePath: string, markdown: string): Promise<void> => {
+  await clickMenuById(app, 'fileSaveMenuItem')
+  await expect.poll(async() => (await readFile(filePath, 'utf8')).replace(/\r\n/g, '\n').trimEnd()).toBe(markdown)
+}
 
 const placeCaretAtContentStart = async(page: Page, index: number): Promise<void> => {
   await page.evaluate((idx) => {
@@ -50,6 +30,23 @@ const placeCaretAtContentStart = async(page: Page, index: number): Promise<void>
     )
   }, index)
   await page.waitForTimeout(150)
+}
+
+const selectItemText = async(page: Page, first: string, last = first): Promise<void> => {
+  await page.locator('.editor-component').evaluate((root, { first, last }) => {
+    root.focus()
+    const spans = Array.from(root.querySelectorAll('.mu-paragraph-content'))
+    const start = spans.find(span => span.textContent === first)
+    const end = spans.find(span => span.textContent === last)
+    const selection = window.getSelection()
+    if (!start || !end || !selection) throw new Error('Could not select the list item text')
+
+    const range = document.createRange()
+    range.setStart(start, 0)
+    range.setEnd(end, end.childNodes.length)
+    selection.removeAllRanges()
+    selection.addRange(range)
+  }, { first, last })
 }
 
 // Count how many top-level list items exist (li that are NOT inside a nested
@@ -77,19 +74,14 @@ const listShape = async(page: Page): Promise<{ topLevelItems: number; nestedItem
 test.describe('List Tab/Shift-Tab nesting (items 30, 42)', () => {
   let app: ElectronApplication
   let page: Page
+  let filePath: string
 
-  test.beforeAll(async() => {
-    const launched = await launchWithMarkdown('seed\n')
-    app = launched.app
-    page = launched.page
-  })
-
-  test.afterAll(async() => {
+  test.afterEach(async() => {
     if (app) await app.close()
   })
 
   test('Tab nests the second bullet item under the first; Shift-Tab flattens it', async() => {
-    await setSourceMarkdown(page, app, '- item one\n- item two\n')
+    ({ app, page, filePath } = await launchWithMarkdown('- item one\n- item two\n'))
     await page.waitForFunction(
       () => {
         const root = document.querySelector('.editor-component')
@@ -117,8 +109,7 @@ test.describe('List Tab/Shift-Tab nesting (items 30, 42)', () => {
     // The serialized markdown shows item two nested under item one. With the
     // default `listIndentation: 1` (number mode, count 1) the child list sits at
     // the parent's content column, i.e. the `- ` marker width (2 spaces).
-    const nestedMd = (await getMarkdownContent(page, app)).replace(/\n+$/, '')
-    expect(nestedMd).toBe('- item one\n  - item two')
+    await expectSavedMarkdown(app, filePath, '- item one\n  - item two')
 
     await placeCaretAtContentStart(page, 1)
     await page.keyboard.press('Shift+Tab')
@@ -133,12 +124,11 @@ test.describe('List Tab/Shift-Tab nesting (items 30, 42)', () => {
     )
     await expect.poll(() => listShape(page)).toEqual({ topLevelItems: 2, nestedItems: 0 })
 
-    const flatMd = (await getMarkdownContent(page, app)).replace(/\n+$/, '')
-    expect(flatMd).toBe('- item one\n- item two')
+    await expectSavedMarkdown(app, filePath, '- item one\n- item two')
   })
 
-  test('Tab cannot nest the FIRST item (no previous sibling) — it stays flat', async() => {
-    await setSourceMarkdown(page, app, '- only first\n- only second\n')
+  test('Tab leaves the first item flat when there is no preceding item', async() => {
+    ({ app, page } = await launchWithMarkdown('- only first\n- only second\n'))
     await page.waitForFunction(
       () => {
         const root = document.querySelector('.editor-component')
@@ -148,8 +138,6 @@ test.describe('List Tab/Shift-Tab nesting (items 30, 42)', () => {
       { timeout: 5000 }
     )
 
-    // Caret in the FIRST item; Tab must NOT create a nested list (the engine's
-    // _canIndentListItem requires a previous sibling list-item).
     await placeCaretAtContentStart(page, 0)
     await page.keyboard.press('Tab')
     await page.waitForTimeout(300)
@@ -159,7 +147,7 @@ test.describe('List Tab/Shift-Tab nesting (items 30, 42)', () => {
   })
 
   test('Ordered list nests on Tab with the marker-width indent (3 spaces)', async() => {
-    await setSourceMarkdown(page, app, '1. alpha\n2. beta\n')
+    ({ app, page, filePath } = await launchWithMarkdown('1. alpha\n2. beta\n'))
     await page.waitForFunction(
       () => {
         const root = document.querySelector('.editor-component')
@@ -180,7 +168,67 @@ test.describe('List Tab/Shift-Tab nesting (items 30, 42)', () => {
 
     // Ordered marker `1. ` is 3 chars wide, so the nested item indents by 3
     // spaces and the nested list restarts its numbering at 1.
-    const md = (await getMarkdownContent(page, app)).replace(/\n+$/, '')
-    expect(md).toBe('1. alpha\n   1. beta')
+    await expectSavedMarkdown(app, filePath, '1. alpha\n   1. beta')
+  })
+})
+
+test.describe('Issue #6 list indentation', () => {
+  let app: ElectronApplication
+  let page: Page
+  let filePath: string
+
+  test.beforeEach(async() => {
+    ({ app, page, filePath } = await launchWithMarkdown(''))
+    await page.locator('.editor-component .mu-paragraph-content').click()
+  })
+
+  test.afterEach(async() => {
+    if (app) await app.close()
+  })
+
+  for (const { kind, count } of [
+    { kind: 'bullet', count: 1 },
+    { kind: 'bullet', count: 2 },
+    { kind: 'ordered', count: 2 }
+  ]) {
+    test(`Tab nests ${count} ${kind} list items under the preceding list item`, async() => {
+      const ordered = kind === 'ordered'
+      const items = ['first item', 'second item']
+      const list = ordered ? 'ol' : 'ul'
+      const parentList = ordered ? 'ul' : 'ol'
+      const container = page.locator('.editor-component .mu-container')
+      const topLevelItems = container.locator(`:scope > ${list} > li`)
+
+      await page.keyboard.type(ordered ? '- bullet parent' : '1. ordered parent')
+      await page.keyboard.press('Enter')
+      await page.keyboard.press('Enter')
+      await page.keyboard.type(`${ordered ? '2.' : '-'} ${items[0]}`)
+      await page.keyboard.press('Enter')
+      await page.keyboard.type(items[1])
+      await expect(topLevelItems).toHaveText(items)
+
+      await selectItemText(page, items[0], items[count - 1])
+      await page.keyboard.press('Tab')
+
+      const sublist = container.locator(`:scope > ${parentList} > li > ${list}`)
+      await expect(sublist.locator(':scope > li')).toHaveText(items.slice(0, count))
+      await expect(topLevelItems).toHaveCount(items.length - count)
+      if (ordered) await expect(sublist).toHaveAttribute('start', '1')
+    })
+  }
+
+  test('a new ordered sublist starts at 1 under a list that starts at 2', async() => {
+    await page.keyboard.type('2. parent')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('child')
+    await expect(page.locator('.editor-component ol[start="2"] > li')).toHaveText(['parent', 'child'])
+
+    await selectItemText(page, 'child')
+    await page.keyboard.press('Tab')
+
+    const sublist = page.locator('.editor-component ol[start="2"] > li > ol')
+    await expect(sublist).toHaveAttribute('start', '1')
+    await expect(sublist.locator('li')).toHaveText('child')
+    await expectSavedMarkdown(app, filePath, '2. parent\n   1. child')
   })
 })

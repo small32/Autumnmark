@@ -10,9 +10,15 @@ import type { BrowserWindow } from 'electron'
 import type { LineEnding } from '@shared/types/files'
 import type Preference from '../preferences'
 import type { ProjectRootWatch } from '@shared/types/project'
+import { LARGE_FILE_PAGE_BYTES } from '@shared/largeFile'
+import { probeLargeMarkdown } from './largeFile'
 export interface FileWatchChange {
   type: string
-  change: { pathname: string; data?: Awaited<ReturnType<typeof loadMarkdownFile>> }
+  change: {
+    pathname: string
+    data?: Awaited<ReturnType<typeof loadMarkdownFile>>
+    buffer?: NonNullable<Awaited<ReturnType<typeof probeLargeMarkdown>>>
+  }
 }
 
 type WatchEmit = (channel: string, payload: unknown) => void
@@ -84,6 +90,7 @@ const add = async(
     mtimeMs: number
     isMarkdown: boolean
     data?: Awaited<ReturnType<typeof loadMarkdownFile>>
+    buffer?: NonNullable<Awaited<ReturnType<typeof probeLargeMarkdown>>>
   } = {
     pathname,
     name: path.basename(pathname),
@@ -93,34 +100,22 @@ const add = async(
     mtimeMs,
     isMarkdown
   }
-  if (isMarkdown || type === 'file') {
-    // HACK: But this should be removed completely in #1034/#1035.
+  if (type === 'file') {
     try {
-      const data = await loadMarkdownFile(
-        pathname,
-        endOfLine,
-        autoGuessEncoding,
-        trimTrailingNewline,
-        autoNormalizeLineEndings
-      )
-      file.data = data
+      file.buffer = isMarkdown ? (await probeLargeMarkdown(pathname, false, autoGuessEncoding, LARGE_FILE_PAGE_BYTES)) ?? undefined : undefined
+      if (!file.buffer)
+        file.data = await loadMarkdownFile(pathname, endOfLine, autoGuessEncoding, trimTrailingNewline, autoNormalizeLineEndings)
     } catch (err) {
-      // Only notify user about opened files.
-      if (type === 'file') {
-        emit('mt::show-notification', {
-          title: 'Watcher I/O error',
-          type: 'error',
-          message: err instanceof Error ? err.message : String(err)
-        })
-        return
-      }
+      emit('mt::show-notification', {
+        title: 'Watcher I/O error',
+        type: 'error',
+        message: err instanceof Error ? err.message : String(err)
+      })
+      return
     }
-    if (!isLatestRead(win, pathname, type, sequence)) return
-    emit(EVENT_NAME[type], {
-      type: 'add',
-      change: file
-    })
   }
+  if (!isLatestRead(win, pathname, type, sequence)) return
+  emit(EVENT_NAME[type], { type: 'add', change: file })
 }
 
 const unlink = (win: BrowserWindow, pathname: string, type: WatchType, emit: WatchEmit): void => {
@@ -157,29 +152,29 @@ const change = async(
     return
   }
 
-  try {
-    const [data, stats] = await Promise.all([
-      loadMarkdownFile(
-        pathname,
-        endOfLine,
-        autoGuessEncoding,
-        trimTrailingNewline,
-        autoNormalizeLineEndings
-      ),
-      fsPromises.stat(pathname)
-    ])
-    const file = { pathname, data, mtimeMs: stats.mtimeMs }
-    if (!isLatestRead(win, pathname, type, sequence)) return
-    emit('mt::update-file', {
-      type: 'change',
-      change: file
-    })
-  } catch (err) {
-    emit('mt::show-notification', {
-      title: 'Watcher I/O error',
-      type: 'error',
-      message: err instanceof Error ? err.message : String(err)
-    })
+  const isMarkdown = hasMarkdownExtension(pathname)
+  if (type === 'file' || isMarkdown) {
+    try {
+      const stats = await fsPromises.stat(pathname)
+      const buffer = isMarkdown ? (await probeLargeMarkdown(pathname, false, autoGuessEncoding, LARGE_FILE_PAGE_BYTES)) ?? undefined : undefined
+      const data = buffer
+        ? undefined
+        : await loadMarkdownFile(pathname, endOfLine, autoGuessEncoding, trimTrailingNewline, autoNormalizeLineEndings)
+      const file = { pathname, data, buffer, mtimeMs: stats.mtimeMs }
+      if (!isLatestRead(win, pathname, type, sequence)) return
+      emit('mt::update-file', {
+        type: 'change',
+        change: file
+      })
+    } catch (err) {
+      if (type === 'file') {
+        emit('mt::show-notification', {
+          title: 'Watcher I/O error',
+          type: 'error',
+          message: err instanceof Error ? err.message : String(err)
+        })
+      }
+    }
   }
 }
 

@@ -29,8 +29,9 @@ async function makeTwoByTwoTable(page: import('@playwright/test').Page) {
 }
 
 test.describe('table', () => {
-    test('ArrowUp from the blank line after a table enters its last cell and Backspace removes the table', async ({ page }) => {
+    test('Backspace removes the blank paragraph, then the table, with a separate undo step for each', async ({ page }) => {
         const table = await makeTwoByTwoTable(page);
+        const original = await page.evaluate(() => window.muya!.getState());
         const lastCell = table.locator('.mu-table-cell-content').last();
         await lastCell.click();
         await page.keyboard.press('ArrowDown');
@@ -40,6 +41,23 @@ test.describe('table', () => {
         await page.keyboard.press('ArrowUp');
         expect(await lastCell.evaluate(el => el.contains(window.getSelection()?.focusNode ?? null))).toBe(true);
         await page.keyboard.press('ArrowDown');
+        await page.keyboard.down('Backspace');
+        await expect(paragraph).toHaveCount(0);
+        expect(await page.evaluate(() => window.muya!.getState())).toEqual(original);
+        const caretAfterTable = () => table.evaluate((grid) => {
+            const caret = window.getSelection();
+            return caret?.isCollapsed && caret.anchorNode === grid.parentNode
+                && caret.anchorNode?.childNodes[caret.anchorOffset - 1] === grid;
+        });
+        expect(await caretAfterTable()).toBe(true);
+        const caretBox = await page.locator('.mu-table-end-caret').boundingBox();
+        const gridBox = await table.boundingBox();
+        expect(caretBox!.height).toBeGreaterThan(0);
+        expect(caretBox!.x + caretBox!.width).toBeCloseTo(gridBox!.x + gridBox!.width, 0);
+        expect(caretBox!.y + caretBox!.height).toBeCloseTo(gridBox!.y + gridBox!.height, 0);
+        await page.keyboard.down('Backspace');
+        await page.keyboard.up('Backspace');
+        expect(await caretAfterTable()).toBe(true);
         await page.keyboard.press('Backspace');
         await expect(table).toHaveCount(0);
         expect(await paragraph.evaluate(el => el.contains(window.getSelection()?.focusNode ?? null))).toBe(true);
@@ -49,11 +67,18 @@ test.describe('table', () => {
         await expect(paragraph).toHaveText('');
         await expect(table).toHaveCount(0);
         await page.evaluate(() => window.muya!.undo());
+        expect(await page.evaluate(() => window.muya!.getState())).toEqual(original);
+        expect(await caretAfterTable()).toBe(true);
+        await page.evaluate(() => window.muya!.undo());
         expect(await getMarkdown(page)).toBe(before);
         expect(await paragraph.evaluate(el => el.contains(window.getSelection()?.focusNode ?? null))).toBe(true);
+        await page.evaluate(() => window.muya!.redo());
+        expect(await caretAfterTable()).toBe(true);
+        await page.evaluate(() => window.muya!.redo());
+        await expect(table).toHaveCount(0);
     });
 
-    test('Backspace within the following paragraph edits text and at its start removes only the table', async ({ page }) => {
+    test('Backspace at the start of the following text keeps it intact while moving to the table edge', async ({ page }) => {
         await loadMarkdown(page, 'Before\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\nAfter\n\nEnd');
         const paragraph = page.locator(editor.paragraph).nth(1);
         await paragraph.click();
@@ -63,9 +88,63 @@ test.describe('table', () => {
         await expect(paragraph).toHaveText('fter');
         await expect(page.locator(editor.table)).toHaveCount(1);
         await page.keyboard.press('Backspace');
+        await expect(page.locator(editor.table)).toHaveCount(1);
+        await expect(paragraph).toHaveText('fter');
+        await page.keyboard.press('Backspace');
         await expect.poll(() => getMarkdown(page)).toBe('Before\n\nfter\n\nEnd\n');
         await page.keyboard.type('A');
         await expect(paragraph).toHaveText('After');
+    });
+
+    test('typing or pressing Enter at the table edge starts a paragraph after the grid', async ({ page }) => {
+        const table = await makeTwoByTwoTable(page);
+        const lastCell = table.locator('.mu-table-cell-content').last();
+        const paragraph = page.locator(editor.paragraph);
+        await lastCell.click();
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Backspace');
+        await page.keyboard.insertText('正文');
+        await expect(paragraph).toHaveText('正文');
+        await expect(lastCell).toHaveText('b');
+        await page.keyboard.press(lineStartKey());
+        await page.keyboard.press('Backspace');
+        await page.keyboard.press('Enter');
+        await expect(paragraph).toHaveCount(2);
+        await expect(paragraph.first()).toHaveText('');
+        await expect(paragraph.last()).toHaveText('正文');
+    });
+
+    test('moving back into the last cell disarms table deletion', async ({ page }) => {
+        const table = await makeTwoByTwoTable(page);
+        const lastCell = table.locator('.mu-table-cell-content').last();
+        await lastCell.click();
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Backspace');
+        await page.keyboard.press('ArrowLeft');
+        await page.keyboard.press('Backspace');
+        await expect(lastCell).toHaveText('');
+        await expect(table.locator('td')).toHaveCount(4);
+        await expect(page.locator('.mu-table-end-caret')).toHaveCount(0);
+    });
+
+    test('pasting at a nested table edge keeps the pasted paragraph in the quote', async ({ page }) => {
+        await loadMarkdown(page, '> | Header |\n> | --- |\n> | Body |\n>\n> Tail\n\nOutside');
+        const quote = page.locator('blockquote');
+        const tail = quote.locator(editor.paragraph).last();
+        await tail.click();
+        await page.keyboard.press(lineStartKey());
+        await page.keyboard.press('Enter');
+        await quote.locator(editor.paragraph).first().click();
+        await page.keyboard.press('Backspace');
+        await expect(quote.locator(editor.paragraph)).toHaveCount(1);
+        await page.evaluate(() => {
+            const clipboardData = new DataTransfer();
+            clipboardData.setData('text/plain', 'Pasted ');
+            window.muya!.domNode.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+        });
+        await expect(tail).toHaveText('Pasted Tail');
+        await expect(quote.locator('td').last()).toHaveText('Body');
+        await expect(page.locator(editor.paragraph).last()).toHaveText('Outside');
     });
 
     test('typing `| a | b |` + Enter converts paragraph to a table', async ({ page }) => {

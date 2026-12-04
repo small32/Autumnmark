@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures/muya';
 import { getMarkdown, getState } from '../helpers/api';
-import { slowType } from '../helpers/keyboard';
+import { lineStartKey, loadMarkdown, slowType } from '../helpers/keyboard';
 import { editor } from '../helpers/selectors';
 
 /** A muya state node as returned by `muya.getState()`. */
@@ -16,6 +16,60 @@ interface IStateNode {
 async function getBlocks(page: Page): Promise<IStateNode[]> {
     return (await getState(page)) as IStateNode[];
 }
+
+test.describe('input box arrow navigation', () => {
+    test('ArrowDown leaves a single line in an input box at the end of the document', async ({ page }) => {
+        await loadMarkdown(page, '```input\n```\n');
+        await page.locator(editor.codeContent).click();
+        await page.keyboard.insertText('One line');
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.insertText('Outside');
+
+        await expect.poll(() => getMarkdown(page)).toBe('```input\nOne line\n```\n\nOutside\n');
+    });
+
+    test('ArrowDown visits the trailing blank line before leaving the box', async ({ page }) => {
+        await loadMarkdown(page, '```input\n```\n');
+        await page.locator(editor.codeContent).click();
+        await page.keyboard.insertText('First line');
+        await page.keyboard.press('Enter');
+        await page.keyboard.press('ArrowUp');
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.insertText('Second line');
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.insertText('Outside');
+
+        await expect.poll(() => getMarkdown(page)).toBe('```input\nFirst line\nSecond line\n```\n\nOutside\n');
+    });
+
+    test('ArrowDown follows wrapped lines and exits from the middle of the last one', async ({ page }) => {
+        await page.setViewportSize({ width: 500, height: 700 });
+        const text = '0123456789'.repeat(10);
+        await loadMarkdown(page, `\`\`\`input\n${text}\n\`\`\`\n\nBelow\n`);
+        await page.locator(editor.codeContent).click();
+        await page.evaluate(() => {
+            window.muya!.editor.activeContentBlock!.setCursor(2, 2);
+        });
+        const caret = () => page.evaluate(() => {
+            const selection = window.muya!.editor.selection;
+            return { block: selection.anchorBlock?.blockName, offset: selection.anchor?.offset ?? -1 };
+        });
+
+        await page.keyboard.press('ArrowDown');
+        const wrappedLine = await caret();
+        expect(wrappedLine.block).toBe('codeblock.content');
+        expect(wrappedLine.offset).toBeGreaterThan(2);
+
+        await page.evaluate((offset) => {
+            window.muya!.editor.activeContentBlock!.setCursor(offset, offset);
+        }, text.length);
+        await page.keyboard.press(lineStartKey());
+        await page.keyboard.press('ArrowRight');
+        expect((await caret()).offset).toBeLessThan(text.length);
+        await page.keyboard.press('ArrowDown');
+        expect((await caret()).block).toBe('paragraph.content');
+    });
+});
 
 test.describe('code block', () => {
     test('typing ``` + Enter converts paragraph to a fenced code block', async ({ page }) => {

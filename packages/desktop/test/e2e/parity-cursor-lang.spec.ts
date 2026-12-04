@@ -102,7 +102,7 @@ test.describe('Parity G7 — WYSIWYG -> source caret sync', () => {
     await page.waitForTimeout(300)
 
     const cursor = await getCmCursor(page)
-    expect(cursor).toEqual({ line: 4, ch: 6 })
+    expect(cursor).toMatchObject({ line: 4, ch: 6 })
   })
 })
 

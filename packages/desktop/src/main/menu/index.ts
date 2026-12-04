@@ -87,8 +87,9 @@ class AppMenu {
     this._listenForIpcMain()
   }
 
-  addRecentlyUsedDocument(filePath: string): void {
-    if (this.isOsxOrWindows) app.addRecentDocument(filePath)
+  addRecentlyUsedDocument(filePath: string, { buffered = false }: { buffered?: boolean } = {}): void {
+    // Windows Shell can change the NTFS timestamp used to verify an open buffer's disk version.
+    if (this.isOsxOrWindows && !(isWindows && buffered)) app.addRecentDocument(filePath)
 
     const documents = this._recentDocuments.add(filePath)
     this.updateAppMenu(documents.map((document) => document.pathname))
@@ -133,7 +134,7 @@ class AppMenu {
   }
 
   addEditorMenu(window: BrowserWindow, options: AddEditorMenuOptions = {}): void {
-    const isSourceMode = !!options.sourceCodeModeEnabled
+    const isSourceMode = !!options.sourceCodeModeEnabled || this._preferences.getItem('editorLayout') === 'split'
     const { windowMenus } = this
     const entry = this._buildEditorMenu()
     windowMenus.set(window.id, entry)
@@ -194,9 +195,7 @@ class AppMenu {
   setActiveWindow(windowId: number): void {
     this._applyDocumentMode(windowId)
     if (this.activeWindowId !== windowId) {
-      // Off macOS the application menu is every window's menu bar, so a window
-      // without a menu of its own must not be pushed there — it would strip the
-      // menu bar off the editor windows behind it (#2245).
+      // Off macOS, keep the last editor's application menu while Preferences is focused.
       const menu = this.getWindowMenuById(windowId)
       if (menu) {
         this._setApplicationMenu(menu)
@@ -505,6 +504,9 @@ class AppMenu {
         this.updateAppMenu()
       }
       if (prefs.showPandocConvert !== undefined) {
+        this.updateAppMenu()
+      }
+      if (prefs.copyParagraphNewlines !== undefined) {
         this.updateAppMenu()
       }
       if (prefs.language) {

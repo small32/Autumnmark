@@ -3,7 +3,7 @@ import * as actions from '../actions/view'
 import { t } from '../../i18n'
 import type Keybindings from '../../keyboard/shortcutHandler'
 
-export default function(keybindings: Keybindings): MenuItemConstructorOptions {
+export default function(keybindings: Keybindings, splitEditor = false): MenuItemConstructorOptions {
   const submenu: MenuItemConstructorOptions[] = [
     {
       label: t('menu.view.commandPalette'),
@@ -29,6 +29,7 @@ export default function(keybindings: Keybindings): MenuItemConstructorOptions {
       label: t('menu.view.sourceCodeMode'),
       accelerator: keybindings.getAccelerator('view.source-code-mode') ?? undefined,
       type: 'checkbox',
+      enabled: !splitEditor,
       checked: false,
       click(_item, focusedWindow) {
         actions.toggleSourceCodeMode(focusedWindow as BrowserWindow | undefined)
@@ -39,6 +40,7 @@ export default function(keybindings: Keybindings): MenuItemConstructorOptions {
       label: t('menu.view.typewriterMode'),
       accelerator: keybindings.getAccelerator('view.typewriter-mode') ?? undefined,
       type: 'checkbox',
+      enabled: !splitEditor,
       checked: false,
       click(_item, focusedWindow) {
         actions.toggleTypewriterMode(focusedWindow as BrowserWindow | undefined)
@@ -49,6 +51,7 @@ export default function(keybindings: Keybindings): MenuItemConstructorOptions {
       label: t('menu.view.focusMode'),
       accelerator: keybindings.getAccelerator('view.focus-mode') ?? undefined,
       type: 'checkbox',
+      enabled: !splitEditor,
       checked: false,
       click(_item, focusedWindow) {
         actions.toggleFocusMode(focusedWindow as BrowserWindow | undefined)

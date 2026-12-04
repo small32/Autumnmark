@@ -22,6 +22,7 @@ import { deepClone } from '@/util'
 import { documentVideos } from '@/util/videoAttachments'
 import {
   captureDocumentView,
+  evictDocumentViewHash,
   restoreDocumentView,
   isDocumentViewReady,
   onDocumentViewChange
@@ -39,6 +40,8 @@ interface ObservedContent {
   pending: boolean
 }
 
+const sessionText = (file: IFileState): string => file.largeFileEdits ?? file.markdown
+
 class WindowSession {
   private _lastManagedDocumentId: string | null = null
   private readonly _editor = useEditorStore()
@@ -50,6 +53,7 @@ class WindowSession {
   private _workspace: WindowInitialization['snapshot']['workspace'] = null
   private _sequence = 0
   private _initializing = true
+  private _closing = false
   private _interactionEpoch = 0
   private _deferredSelection: string | null = null
   private _queue: Promise<unknown> = Promise.resolve()
@@ -58,6 +62,9 @@ class WindowSession {
   private readonly _serverRevision = new Map<string, number>()
   private readonly _stops: Array<WatchStopHandle | (() => void)> = []
   private _pendingRestore: { id: string; capture: Promise<void> | null } | null = null
+  // Tabs hydrated from a persisted session snapshot still need one initial view restore;
+  // subsequent in-session tab switches restore scroll/caret directly via the editor.
+  private readonly _needsInitialViewRestore = new Set<string>()
   private readonly _pendingOpens: ManagedDocumentPayload[] = []
   private readonly _schedule = debounce(() => {
     void this._flush().catch((error) => this._failure(error))
@@ -102,10 +109,39 @@ class WindowSession {
           const file = this._editor.tabs.find((file) => file.id === id)
           if (file) this._editor.FORCE_CLOSE_TAB(file)
           this._observed.delete(id)
+          this._needsInitialViewRestore.delete(id)
+          evictDocumentViewHash(id)
         }
       })
     )
     this._stops.push(ipc.on('mt::state::document-saved', (_event, result) => this._saved(result)))
+    this._stops.push(ipc.on('mt::state::buffer-reloaded', (_event, document) => {
+      const file = this._editor.tabs.find(tab => tab.id === document.id)
+      if (!file) return
+      if (file.largeFileEdits) {
+        file.diskConflict = true
+        return
+      }
+      this._applyBufferReload(file, document)
+    }))
+    this._stops.push(ipc.on('mt::state::buffer-conflict', (_event, id, version) => {
+      const file = this._editor.tabs.find(tab => tab.id === id)
+      if (!file) return
+      file.diskConflict = true
+      this._editor.pushTabNotification({
+        tabId: id,
+        msg: t('store.editor.fileChangedOnDisk', { name: file.filename }),
+        showConfirm: true,
+        exclusiveType: 'file_changed',
+        action: (accepted) => {
+          if (accepted) void this._reloadBuffer(file, version).catch(error => this._failure(error))
+        }
+      })
+    }))
+    this._stops.push(ipc.on('mt::large-file::saving', (_event, id, saving) => {
+      const file = this._editor.tabs.find(tab => tab.id === id)
+      if (file?.largeFileEdits !== undefined) file.largeFileSaving = saving
+    }))
     this._stops.push(ipc.on('mt::tab-save-failure', (_event, id, message) => {
       this._editor.pushTabNotification({
         tabId: id,
@@ -143,7 +179,7 @@ class WindowSession {
         void this._captureActiveView().catch((error) => this._failure(error))
       },
       cancelViewRestore: interacted,
-      save: (id, saveAs = false) => this._save(id, saveAs),
+      save: (id, saveAs = false, preserveDiskChanges = false) => this._save(id, saveAs, preserveDiskChanges),
       create: async(markdown, selected, title = '') => {
         if (!this._context) return
         const result = await ipc.invoke('mt::state::register-untitled', {
@@ -178,7 +214,7 @@ class WindowSession {
         () =>
           this._editor.tabs.map((file) => [
             file.id,
-            file.markdown,
+            sessionText(file),
             JSON.stringify(getOptionsFromState(file)),
             file.readOnly
           ]),
@@ -200,7 +236,7 @@ class WindowSession {
       watch(
         () => [
           this._editor.currentFile?.id,
-          this._preferences.sourceCode && !this._editor.currentFile?.readOnly
+          this._preferences.isSourceMode && !this._editor.currentFile?.readOnly
         ] as const,
         ([id, source], [previousId, previousSource]) => {
           if (this._initializing || id !== previousId || source === previousSource) return
@@ -210,7 +246,17 @@ class WindowSession {
         { flush: 'sync' }
       )
     )
+    this._stops.push(watch(() => this._preferences.editorLayout, (layout) => {
+      this._preferences.DISPATCH_EDITOR_VIEW_STATE({
+        sourceCode: this._preferences.isSourceMode,
+        splitEditor: layout === 'split'
+      })
+    }))
     await this._flush()
+  }
+
+  private _syncAutoTabBar(): void {
+    this._layout.SET_AUTO_TAB_BAR_VISIBLE(this._editor.tabs.length > 1)
   }
 
   private _file(payload: ManagedDocumentPayload): IFileState {
@@ -219,7 +265,7 @@ class WindowSession {
       {
         filename: document.title,
         pathname: document.resource.kind === 'file' ? document.resource.location.path : '',
-        markdown,
+        markdown: document.largeFile ? '' : markdown,
         readOnly: document.readOnly,
         isPendingCreation: document.resource.kind === 'file' && document.resource.pendingCreation,
         isSaved: document.content.kind !== 'recovery',
@@ -230,11 +276,33 @@ class WindowSession {
       },
       document.id
     )
+    if (document.largeFile) {
+      file.largeFileEdits = markdown
+      if (document.content.kind === 'disk' && document.content.baseline.exists) {
+        file.largeFileVersion = document.content.baseline.fileVersion
+        file.largeFileSizeBytes = document.content.baseline.sizeBytes
+      } else if (document.bufferedBase) {
+        file.largeFileVersion = document.bufferedBase.baseline.fileVersion
+        file.largeFileSizeBytes = document.bufferedBase.baseline.sizeBytes
+      } else if (markdown && document.content.kind === 'recovery') {
+        try {
+          const draft = JSON.parse(markdown) as { version?: unknown } | null
+          if (typeof draft?.version === 'string') file.largeFileVersion = draft.version
+        } catch {
+          // The viewport reports malformed recovery data when it opens the document.
+        }
+      }
+    } else {
+      file.bufferedMemory = true
+    }
     file.viewState = deepClone(document.view)
+    if (this._preferences.rememberDocumentScrollPosition && document.scrollPosition) {
+      file.scrollPosition = { ...document.scrollPosition }
+    }
     file.tocCollapsedKeys = [...(document.view?.collapsedOutlineKeys ?? [])]
     this._observed.set(document.id, {
-      base: { markdown: file.markdown, revision: payload.contentRevision },
-      markdown: file.markdown,
+      base: { markdown: sessionText(file), revision: payload.contentRevision },
+      markdown: sessionText(file),
       format: JSON.stringify(getOptionsFromState(file)),
       revision: payload.contentRevision,
       pending: false
@@ -274,6 +342,7 @@ class WindowSession {
         contentRevision: body.contentRevision,
         selected: false
       })
+      if (file.viewState) this._needsInitialViewRestore.add(file.id)
       const status = initialized.documentStatuses?.find(
         (status) => status.documentId === document.id
       )
@@ -300,12 +369,14 @@ class WindowSession {
     this._editor.updateTabIdToIndex()
     const active = files.find((file) => file.id === activeId) ?? files[0]
     if (active) this._editor.UPDATE_CURRENT_FILE(active)
+    this._syncAutoTabBar()
     this._main.SET_INITIALIZED()
     window.electron.ipcRenderer.send('mt::window-initialized')
     window.electron.ipcRenderer.send('mt::project-renderer-ready')
     this._layout.DISPATCH_LAYOUT_MENU_ITEMS()
     this._preferences.DISPATCH_EDITOR_VIEW_STATE({
-      sourceCode: this._preferences.sourceCode,
+      sourceCode: this._preferences.isSourceMode,
+      splitEditor: this._preferences.editorLayout === 'split',
       focus: this._preferences.focus,
       typewriter: this._preferences.typewriter
     })
@@ -315,9 +386,8 @@ class WindowSession {
     await this._restoreActiveView()
     if (initialized.startupWarning)
       notice.notify({
-        title: t('sideBar.tree.unavailableFolder'),
-        type: 'warning',
-        message: initialized.startupWarning
+        title: initialized.startupWarning,
+        type: 'warning'
       })
     if (initialized.persistenceAvailable === false)
       this._failure(new Error('Recovery storage unavailable'))
@@ -334,11 +404,6 @@ class WindowSession {
     const nameInput = document.activeElement instanceof HTMLInputElement &&
       document.activeElement.matches('input.rename') ? document.activeElement : null
     const selection = nameInput ? [nameInput.selectionStart, nameInput.selectionEnd] as const : null
-    for (const id of payload.replacedDocumentIds ?? []) {
-      const replaced = this._editor.tabs.find((file) => file.id === id)
-      if (replaced) this._editor.FORCE_CLOSE_TAB(replaced)
-      this._observed.delete(id)
-    }
     const file = this._file(payload)
     const options = payload.options ?? {}
     const intent = this._editor.PEEK_OPEN_INTENT(file.pathname)
@@ -346,13 +411,20 @@ class WindowSession {
       (intent?.preview ?? options.preview ?? false) && this._preferences.openFilesInPreviewMode
     if (typeof options.requestId === 'number')
       this._editor.SETTLE_SIDEBAR_OPEN(options.requestId, file.pathname)
-    if (payload.selected && !renaming)
-      this._editor.UPDATE_CURRENT_FILE(file)
-    else {
+    const select = payload.selected && !renaming
+    // Closing the active preview first would render a neighboring tab before switching to this one.
+    if (select) this._editor.UPDATE_CURRENT_FILE(file)
+    for (const id of payload.replacedDocumentIds ?? []) {
+      const replaced = this._editor.tabs.find((file) => file.id === id)
+      if (replaced) this._editor.FORCE_CLOSE_TAB(replaced)
+      this._observed.delete(id)
+    }
+    if (!select) {
       if (payload.selected) this._deferredSelection = file.id
       this._editor.tabs.push(file)
       this._editor.updateTabIdToIndex()
     }
+    this._syncAutoTabBar()
     const focus = this._editor.TAKE_OPEN_INTENT(file.pathname)
     if (focus === true && !renaming) bus.emit('editor-focus')
     else if (focus === false && !renaming)
@@ -369,10 +441,13 @@ class WindowSession {
   }
 
   private _prepareViewRestore(id: string | undefined, capture: Promise<void> | null = null): void {
-    this._pendingRestore = id ? { id, capture } : null
-    void nextTick()
-      .then(() => this._restoreActiveView())
-      .catch((error) => this._failure(error))
+    const shouldRestore = !!id && (capture !== null || this._needsInitialViewRestore.has(id))
+    this._pendingRestore = shouldRestore ? { id, capture } : null
+    if (shouldRestore) {
+      void nextTick()
+        .then(() => this._restoreActiveView())
+        .catch((error) => this._failure(error))
+    }
     this._schedule()
   }
 
@@ -403,7 +478,7 @@ class WindowSession {
     )
       return
     if (pending.capture) {
-      const selection = this._preferences.sourceCode && !file.readOnly
+      const selection = this._preferences.isSourceMode && !file.readOnly
         ? file.viewState?.sourceSelection
         : file.viewState?.muyaSelection
       if (!selection) {
@@ -420,7 +495,12 @@ class WindowSession {
       this._editor.currentFile.markdown === markdown &&
       this._interactionEpoch === epoch
     this._pendingRestore = null
-    const keys = await restoreDocumentView(id, markdown, file.viewState ?? null, isCurrent, pending.capture !== null)
+    this._needsInitialViewRestore.delete(id)
+    const keys = await restoreDocumentView(id, markdown, file.viewState ?? null, {
+      isCurrent,
+      preserveCaret: pending.capture !== null,
+      preserveScroll: pending.capture === null && !!file.scrollPosition
+    })
     // Mode handoffs retain live fold edits; only document restoration reapplies saved keys.
     if (isCurrent() && !pending.capture) file.tocCollapsedKeys = keys
   }
@@ -450,9 +530,10 @@ class WindowSession {
       const formatKey = JSON.stringify(saveFormat)
       const observed = this._observed.get(file.id)
       if (!observed) throw new Error('Unknown document identity')
-      if (file.markdown !== observed.markdown || formatKey !== observed.format) {
+      const markdown = sessionText(file)
+      if (markdown !== observed.markdown || formatKey !== observed.format) {
         observed.revision++
-        observed.markdown = file.markdown
+        observed.markdown = markdown
         observed.format = formatKey
         observed.pending = true
       }
@@ -460,13 +541,13 @@ class WindowSession {
         contents.push({
           documentId: file.id,
           contentRevision: observed.revision,
-          ...documentVideos(file.id).checkpoint(file.markdown, observed.base)
+          ...(file.largeFileEdits === undefined ? documentVideos(file.id).checkpoint(markdown, observed.base) : { markdown })
         })
         // A failed write or lost reply can still advance native memory. Retry with a complete body.
         observed.base = null
       }
       captured.set(file.id, {
-        markdown: file.markdown,
+        markdown,
         format: formatKey,
         revision: observed.revision
       })
@@ -476,6 +557,8 @@ class WindowSession {
         content: { kind: 'recovery' as const, contentRevision: observed.revision },
         saveFormat,
         readOnly: file.readOnly,
+        scrollPosition: this._preferences.rememberDocumentScrollPosition && file.scrollPosition
+          ? { ...file.scrollPosition } : undefined,
         view: deepClone(file.viewState ?? null)
       }
     })
@@ -517,7 +600,7 @@ class WindowSession {
       if ((this._serverRevision.get(document.id) ?? -1) > result.receipt.metadataRevision) continue
       this._serverRevision.set(document.id, result.receipt.metadataRevision)
       this._applyResource(file, document)
-      if (file.markdown === sent.markdown && JSON.stringify(getOptionsFromState(file)) === sent.format) {
+      if (sessionText(file) === sent.markdown && JSON.stringify(getOptionsFromState(file)) === sent.format) {
         file.isSaved = document.content.kind !== 'recovery'
       }
     }
@@ -532,6 +615,39 @@ class WindowSession {
       window.DIRNAME = file.pathname ? window.path.dirname(file.pathname) : ''
   }
 
+  private _applyBufferReload(file: IFileState, document: DocumentSnapshot): void {
+    if (document.content.kind !== 'disk' || !document.content.baseline.exists) return
+    const observed = this._observed.get(file.id)
+    if (observed) {
+      observed.markdown = ''
+      observed.base = { markdown: '', revision: observed.revision }
+      observed.pending = false
+    }
+    file.encoding = document.saveFormat.encoding
+    file.viewState = null
+    file.diskMissing = false
+    file.diskConflict = false
+    file.isSaved = true
+    file.largeFileEdits = ''
+    file.bufferedSaveProjection = undefined
+    file.largeFileVersion = document.content.baseline.fileVersion
+    file.largeFileSizeBytes = document.content.baseline.sizeBytes
+  }
+
+  private async _reloadBuffer(file: IFileState, version: string): Promise<void> {
+    this._editor.flushActiveEditor()
+    file.largeFileSaving = true
+    try {
+      const checkpoint = await this._flush()
+      if (checkpoint.status !== 'persisted') throw new Error('Could not checkpoint the document before reloading')
+      const document = await window.electron.ipcRenderer.invoke('mt::large-file::reload', file.id, version)
+      if (document) this._applyBufferReload(file, document)
+      else throw new Error('The disk version is no longer available')
+    } finally {
+      file.largeFileSaving = false
+    }
+  }
+
   private _saved(result: Extract<ManagedSaveResult, { status: 'saved' }>): void {
     const file = this._editor.tabs.find((file) => file.id === result.document.id)
     if (!file || result.document.resource.kind !== 'file') return
@@ -542,6 +658,29 @@ class WindowSession {
     file.isPendingCreation = false
     file.diskConflict = false
     file.diskMissing = false
+    const disk = result.document.content
+    if (result.document.largeFile && disk.kind === 'disk' && disk.baseline.exists) {
+      file.largeFileSizeBytes = disk.baseline.sizeBytes
+      const changedVersion = file.largeFileVersion !== disk.baseline.fileVersion
+      if (!changedVersion && file.largeFileEdits) return
+      file.largeFileEdits = ''
+      if (changedVersion) {
+        file.bufferedSaveProjection = result.bufferProjection
+        file.largeFileVersion = disk.baseline.fileVersion
+        bus.emit('buffered-file-saved', file)
+      }
+      file.isSaved = true
+      const observed = this._observed.get(file.id)
+      if (observed) {
+        observed.markdown = ''
+        observed.base = { markdown: '', revision: observed.revision }
+        observed.pending = false
+      }
+      if (this._editor.currentFile?.id === file.id) window.DIRNAME = window.path.dirname(file.pathname)
+      this._schedule()
+      return
+    }
+    if (disk.kind === 'disk' && disk.baseline.exists) file.acceptedDiskSha256 = disk.baseline.rawSha256
     const baseline = { markdown: result.savedMarkdown, format: JSON.stringify(result.savedFormat) }
     file.isSaved =
       documentVideos(file.id).expand(file.markdown) === baseline.markdown && JSON.stringify(getOptionsFromState(file)) === baseline.format
@@ -549,7 +688,19 @@ class WindowSession {
     this._schedule()
   }
 
-  private async _save(id: string, saveAs = false): Promise<SaveDocumentResult> {
+  private async _save(id: string, saveAs = false, preserveDiskChanges = false): Promise<SaveDocumentResult> {
+    const file = this._editor.tabs.find(tab => tab.id === id)
+    if (file?.largeFileEdits === undefined) return this._saveManaged(id, saveAs, preserveDiskChanges)
+    if (file.largeFileSaving) return { status: 'canceled' }
+    file.largeFileSaving = true
+    try {
+      return await this._saveManaged(id, saveAs, preserveDiskChanges)
+    } finally {
+      file.largeFileSaving = false
+    }
+  }
+
+  private async _saveManaged(id: string, saveAs: boolean, preserveDiskChanges: boolean): Promise<SaveDocumentResult> {
     const checkpoint = await this._flush()
     if (
       !this._context ||
@@ -560,7 +711,8 @@ class WindowSession {
       'mt::state::save-document',
       this._context.contextToken,
       id,
-      saveAs
+      saveAs,
+      preserveDiskChanges
     )
     if (result.status !== 'saved') return result
     this._saved(result)
@@ -574,9 +726,13 @@ class WindowSession {
   }
 
   private async _close(ids: string[]): Promise<void> {
-    if (!ids.length || !this._context) return
-    const result = await window.electron.ipcRenderer.invoke('mt::state::close-documents', this._context.contextToken, ids)
-    if (result.status !== 'closed') return
+    if (!ids.length || !this._context || this._closing) return
+    this._closing = true
+    try {
+      await window.electron.ipcRenderer.invoke('mt::state::close-documents', this._context.contextToken, ids)
+    } finally {
+      this._closing = false
+    }
   }
 
   private _failure(error: unknown): void {

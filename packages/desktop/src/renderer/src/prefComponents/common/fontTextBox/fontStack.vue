@@ -69,7 +69,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowDown } from '@element-plus/icons-vue'
-import { parseFontFamilies, serializeFontFamilies } from './fontFamilies'
+import { parseFontFamilies, serializeFontFamilies } from '@/util/fontFamilies'
 
 const props = defineProps<{
   value: string

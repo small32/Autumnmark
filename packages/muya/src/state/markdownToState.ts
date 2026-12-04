@@ -1,5 +1,5 @@
 import type { ISizedTableCell } from '../utils/marked/extensions/tableLayout';
-import type { ListItemToken, TBlockToken } from '../utils/marked/types';
+import type { ListItemToken, TBlockToken, TLexedToken } from '../utils/marked/types';
 import type {
     IAtxHeadingState,
     IBulletListState,
@@ -11,16 +11,17 @@ import type {
     ITaskListState,
     TState,
 } from './types';
-import { parseFenceLine } from '../utils';
 import { codeFenceLanguage, parseCodeFenceAnnotations } from '../utils/codeFenceAnnotations';
 import { createDiagramState, diagramTypeOfLang } from '../utils/diagram/fence';
+import { isInputFence } from '../utils/documentFields';
+import { parseFenceLine } from '../utils/fenceLine';
 import { toListDelimiter } from '../utils/listMarker';
 import logger from '../utils/logger';
-import { lexBlock } from '../utils/marked';
+import { lexBlock } from '../utils/marked/lexBlock';
 
 const debug = logger('import markdown: ');
 
-interface IMarkdownToStateOptions {
+export interface IMarkdownToStateOptions {
     footnote: boolean;
     texMathDollars: boolean;
     texMathGfm: boolean;
@@ -28,12 +29,12 @@ interface IMarkdownToStateOptions {
     texMathDoubleBackslash: boolean;
     trimUnnecessaryCodeBlockEmptyLines: boolean;
     frontMatter: boolean;
-    multilineBlockquote?: boolean;
-    githubAlerts?: boolean;
-    fancyLists?: boolean;
+    multilineBlockquote: boolean;
+    githubAlerts: boolean;
+    fancyLists: boolean;
 };
 
-const DEFAULT_OPTIONS = {
+const DEFAULT_OPTIONS: IMarkdownToStateOptions = {
     footnote: false,
     texMathDollars: true,
     texMathGfm: false,
@@ -42,7 +43,53 @@ const DEFAULT_OPTIONS = {
     trimUnnecessaryCodeBlockEmptyLines: false,
     frontMatter: true,
     multilineBlockquote: false,
+    githubAlerts: false,
+    fancyLists: false,
 };
+
+export function getMarkdownToStateOptions(options: Partial<IMarkdownToStateOptions>): IMarkdownToStateOptions {
+    const result = { ...DEFAULT_OPTIONS };
+    for (const key of Object.keys(result) as (keyof IMarkdownToStateOptions)[]) {
+        const value = options[key];
+        if (value !== undefined)
+            result[key] = value;
+    }
+    return result;
+}
+
+export interface IParsedMarkdown {
+    markdown: string;
+    options: IMarkdownToStateOptions;
+    state: TState[];
+}
+
+/** Pair each root state with its UTF-16 offset in the LF-normalized input. */
+export function parseMarkdownWithSourceOffsets(markdown: string, options: Partial<IMarkdownToStateOptions>) {
+    const offsets: Array<number | null> = [];
+    const state = new MarkdownToState(options).generate(markdown.replace(/\r\n?/g, '\n'), offsets);
+    return { state, offsets };
+}
+
+function sourceTokenOffsets(tokens: TLexedToken[], markdown: string): Map<TBlockToken, number> {
+    const offsets = new Map<TBlockToken, number>();
+    let end = 0;
+    for (const token of tokens) {
+        // A mixed list can produce several root blocks that share the original token's raw text.
+        const parts = token.type === 'list' ? token.items : [token];
+        for (const part of parts) {
+            const raw = part.raw.trimEnd();
+            if (!raw)
+                continue;
+            const start = markdown.indexOf(raw, end);
+            if (start < 0)
+                continue;
+            if (!offsets.has(token))
+                offsets.set(token, start);
+            end = start + raw.length;
+        }
+    }
+    return offsets;
+}
 
 // Container tokens push the parent stack; synthetic block-end tokens pop it.
 const CONTAINER_TOKEN_TYPES = new Set([
@@ -58,57 +105,51 @@ const CONTAINER_TOKEN_TYPES = new Set([
 export class MarkdownToState {
     constructor(private _options: Partial<IMarkdownToStateOptions> = DEFAULT_OPTIONS) {}
 
-    generate(markdown: string): TState[] {
-        return this._convertMarkdownToState(markdown);
+    generate(markdown: string, offsets?: Array<number | null>): TState[] {
+        return this._convertMarkdownToState(markdown, offsets);
     }
 
-    private _convertMarkdownToState(markdown: string): TState[] {
-        const {
-            footnote = false,
-            texMathDollars = true,
-            texMathGfm = false,
-            texMathSingleBackslash = false,
-            texMathDoubleBackslash = false,
-            trimUnnecessaryCodeBlockEmptyLines = false,
-            frontMatter = true,
-            multilineBlockquote = false,
-            githubAlerts = false,
-            fancyLists = false,
-        } = this._options;
+    private _convertMarkdownToState(markdown: string, offsets?: Array<number | null>): TState[] {
+        const { trimUnnecessaryCodeBlockEmptyLines, ...lexOptions } = getMarkdownToStateOptions(this._options);
 
         // Synthetic block-end markers make this stream wider than the lexer output.
-        const tokens: TBlockToken[] = lexBlock(markdown, {
-            footnote,
-            texMathDollars,
-            frontMatter,
-            texMathGfm,
-            texMathSingleBackslash,
-            texMathDoubleBackslash,
-            multilineBlockquote,
-            githubAlerts,
-            fancyLists,
-        });
+        const tokens = lexBlock(markdown, lexOptions);
+        const tokenOffsets = offsets && sourceTokenOffsets(tokens, markdown);
 
         const states: TState[] = [];
-        let token: TBlockToken | undefined;
-        const parentList: TState[][] = [states];
+        // Reversed work stack replaces O(N^2) Array.shift()/unshift() on nested documents.
+        const stack: TBlockToken[] = [];
+        for (let i = tokens.length - 1; i >= 0; i--)
+            stack.push(tokens[i]!);
+        const parentStack: TState[][] = [states];
 
-        // eslint-disable-next-line no-cond-assign
-        while ((token = tokens.shift())) {
+        while (stack.length > 0) {
+            const token = stack.pop()!;
+            const before = states.length;
             if (CONTAINER_TOKEN_TYPES.has(token.type))
-                this._handleContainerToken(token, parentList, tokens);
+                this._handleContainerToken(token, parentStack, stack);
             else
-                this._handleLeafToken(token, parentList, tokens, trimUnnecessaryCodeBlockEmptyLines);
+                this._handleLeafToken(token, parentStack, stack, trimUnnecessaryCodeBlockEmptyLines);
+            if (offsets && states.length > before)
+                offsets.push(tokenOffsets?.get(token) ?? null);
         }
 
+        if (states.length === 0)
+            offsets?.push(0);
         return states.length ? states : [{ name: 'paragraph', text: '' }];
+    }
+
+    private _pushReversed(stack: TBlockToken[], items: readonly TBlockToken[]) {
+        for (let i = items.length - 1; i >= 0; i--)
+            stack.push(items[i]!);
     }
 
     private _handleContainerToken(
         token: TBlockToken,
-        parentList: TState[][],
-        tokens: TBlockToken[],
+        parentStack: TState[][],
+        stack: TBlockToken[],
     ) {
+        const currentParent = parentStack[parentStack.length - 1]!;
         let state: TState;
         switch (token.type) {
             case 'block-end': {
@@ -116,7 +157,7 @@ export class MarkdownToState {
                 // >
                 // bar
                 if (
-                    parentList[0].length === 0
+                    currentParent.length === 0
                     && (
                         token.tokenType === 'blockquote'
                         || token.tokenType === 'multilineBlockquote'
@@ -127,18 +168,18 @@ export class MarkdownToState {
                         name: 'paragraph' as const,
                         text: '',
                     };
-                    parentList[0].push(state);
+                    currentParent.push(state);
                 }
-                parentList.shift();
+                parentStack.pop();
                 break;
             }
 
             case 'githubAlert': {
                 state = { name: 'github-alert', meta: token.meta, children: [] };
-                parentList[0].push(state);
-                parentList.unshift(state.children);
-                tokens.unshift({ type: 'block-end', tokenType: 'githubAlert' });
-                tokens.unshift(...token.tokens as TBlockToken[]);
+                currentParent.push(state);
+                parentStack.push(state.children);
+                stack.push({ type: 'block-end', tokenType: 'githubAlert' });
+                this._pushReversed(stack, token.tokens as TBlockToken[]);
                 break;
             }
 
@@ -147,10 +188,10 @@ export class MarkdownToState {
                     name: 'block-quote' as const,
                     children: [],
                 };
-                parentList[0].push(state);
-                parentList.unshift(state.children);
-                tokens.unshift({ type: 'block-end', tokenType: 'blockquote' });
-                tokens.unshift(...(token.tokens as TBlockToken[]));
+                currentParent.push(state);
+                parentStack.push(state.children);
+                stack.push({ type: 'block-end', tokenType: 'blockquote' });
+                this._pushReversed(stack, token.tokens as TBlockToken[]);
                 break;
             }
 
@@ -160,19 +201,19 @@ export class MarkdownToState {
                     meta: { style: 'fenced' as const },
                     children: [],
                 };
-                parentList[0].push(state);
-                parentList.unshift(state.children);
-                tokens.unshift({ type: 'block-end', tokenType: 'multilineBlockquote' });
-                tokens.unshift(...(token.tokens as TBlockToken[]));
+                currentParent.push(state);
+                parentStack.push(state.children);
+                stack.push({ type: 'block-end', tokenType: 'multilineBlockquote' });
+                this._pushReversed(stack, token.tokens as TBlockToken[]);
                 break;
             }
 
             case 'list': {
                 state = this._buildListState(token);
-                parentList[0].push(state);
-                parentList.unshift(state.children);
-                tokens.unshift({ type: 'block-end', tokenType: 'list' });
-                tokens.unshift(...(token.items as TBlockToken[]));
+                currentParent.push(state);
+                parentStack.push(state.children);
+                stack.push({ type: 'block-end', tokenType: 'list' });
+                this._pushReversed(stack, token.items as TBlockToken[]);
                 break;
             }
 
@@ -198,10 +239,10 @@ export class MarkdownToState {
                 }
 
                 state = itemState;
-                parentList[0].push(state);
-                parentList.unshift(state.children);
-                tokens.unshift({ type: 'block-end', tokenType: 'list-item' });
-                tokens.unshift(...(token.tokens as TBlockToken[]));
+                currentParent.push(state);
+                parentStack.push(state.children);
+                stack.push({ type: 'block-end', tokenType: 'list-item' });
+                this._pushReversed(stack, token.tokens as TBlockToken[]);
                 break;
             }
 
@@ -213,10 +254,10 @@ export class MarkdownToState {
                     meta: { identifier },
                     children: [],
                 };
-                parentList[0].push(state);
-                parentList.unshift(state.children);
-                tokens.unshift({ type: 'block-end', tokenType: 'footnote' });
-                tokens.unshift(...(token.tokens as TBlockToken[]));
+                currentParent.push(state);
+                parentStack.push(state.children);
+                stack.push({ type: 'block-end', tokenType: 'footnote' });
+                this._pushReversed(stack, token.tokens as TBlockToken[]);
                 break;
             }
         }
@@ -283,10 +324,11 @@ export class MarkdownToState {
 
     private _handleLeafToken(
         token: TBlockToken,
-        parentList: TState[][],
-        tokens: TBlockToken[],
+        parentStack: TState[][],
+        stack: TBlockToken[],
         trimUnnecessaryCodeBlockEmptyLines: boolean,
     ) {
+        const currentParent = parentStack[parentStack.length - 1]!;
         let state: TState;
         let value: string;
         switch (token.type) {
@@ -303,7 +345,7 @@ export class MarkdownToState {
                     text: value,
                 };
 
-                parentList[0].push(state);
+                currentParent.push(state);
                 break;
             }
 
@@ -313,22 +355,22 @@ export class MarkdownToState {
                     text: token.raw.replace(/\n+$/, ''),
                 };
 
-                parentList[0].push(state);
+                currentParent.push(state);
                 break;
             }
 
             case 'heading': {
-                parentList[0].push(this._buildHeadingState(token));
+                currentParent.push(this._buildHeadingState(token));
                 break;
             }
 
             case 'code': {
-                parentList[0].push(this._buildCodeState(token, trimUnnecessaryCodeBlockEmptyLines));
+                currentParent.push(this._buildCodeState(token, trimUnnecessaryCodeBlockEmptyLines));
                 break;
             }
 
             case 'table': {
-                parentList[0].push(this._buildTableState(token));
+                currentParent.push(this._buildTableState(token));
                 break;
             }
 
@@ -340,14 +382,14 @@ export class MarkdownToState {
                         name: 'paragraph' as const,
                         text,
                     };
-                    parentList[0].push(state);
+                    currentParent.push(state);
                 }
                 else {
                     state = {
                         name: 'html-block' as const,
                         text,
                     };
-                    parentList[0].push(state);
+                    currentParent.push(state);
                 }
                 break;
             }
@@ -360,21 +402,21 @@ export class MarkdownToState {
                     text,
                     meta: { mathStyle },
                 };
-                parentList[0].push(state);
+                currentParent.push(state);
                 break;
             }
 
             case 'text': {
                 value = token.text;
-                while (tokens[0]?.type === 'text') {
-                    const next = tokens.shift() as Extract<TBlockToken, { type: 'text' }>;
+                while (stack[stack.length - 1]?.type === 'text') {
+                    const next = stack.pop() as Extract<TBlockToken, { type: 'text' }>;
                     value += `\n${next.text}`;
                 }
                 state = {
                     name: 'paragraph',
                     text: value,
                 };
-                parentList[0].push(state);
+                currentParent.push(state);
                 break;
             }
 
@@ -384,7 +426,7 @@ export class MarkdownToState {
                     name: 'paragraph' as const,
                     text: value,
                 };
-                parentList[0].push(state);
+                currentParent.push(state);
                 break;
             }
 
@@ -398,7 +440,7 @@ export class MarkdownToState {
                     name: 'paragraph' as const,
                     text: token.raw.replace(/\n+$/, ''),
                 };
-                parentList[0].push(state);
+                currentParent.push(state);
                 break;
             }
 
@@ -470,11 +512,14 @@ export class MarkdownToState {
         // Preserve info-string attributes; diagram detection uses only the first word.
         const info = (fence?.info ?? infoString).trim();
         const lang = codeFenceLanguage(info);
+        // walkTokens adds 'fenced', which marked's declared codeBlockStyle type omits.
+        const isFenced = (codeBlockStyle as 'indented' | 'fenced' | undefined) === 'fenced';
+        const input = isFenced && isInputFence(info);
 
-        let value = codeText;
+        let value = input ? text : codeText;
         // Fix: #1265.
         if (
-            trimUnnecessaryCodeBlockEmptyLines
+            !input && trimUnnecessaryCodeBlockEmptyLines
             && (value.endsWith('\n') || value.startsWith('\n'))
             && !parseCodeFenceAnnotations(info).ranges.length
         ) {
@@ -485,8 +530,6 @@ export class MarkdownToState {
         if (diagramType)
             return createDiagramState(diagramType, value);
 
-        // walkTokens adds 'fenced', which marked's declared codeBlockStyle type omits.
-        const isFenced = (codeBlockStyle as 'indented' | 'fenced' | undefined) === 'fenced';
         return {
             name: 'code-block' as const,
             meta: {

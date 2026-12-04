@@ -1,11 +1,13 @@
 import type { Muya } from '../muya';
 import type { IAtxHeadingState, IFrontmatterMeta } from '../state/types';
+import type Content from './base/content';
 import type Parent from './base/parent';
 import emptyStates from '../config/emptyStates';
 import { getCursorReference } from '../selection';
 import { changeAtxHeadingLevel } from '../state/headings';
 import { isParagraphState } from '../state/types';
 import { deepClone } from '../utils';
+import { BLANK_OPENING, EMPTY_BLANK, INPUT_FENCE } from '../utils/documentFields';
 import { toListDelimiter } from '../utils/listMarker';
 import logger from '../utils/logger';
 import { canConvertGithubAlert, convertGithubAlert } from './githubAlerts';
@@ -169,6 +171,12 @@ export function buildReplacementBlock(label: string, muya: Muya, text: string, s
         return buildDiagramBlock(label, muya);
 
     switch (label) {
+        case 'input-box': {
+            const state = deepClone(emptyStates['code-block']);
+            state.meta.lang = INPUT_FENCE;
+            state.text = text;
+            return ScrollPage.loadBlock('code-block').create(muya, state);
+        }
         case 'paragraph':
             // fall through
         case 'thematic-break':
@@ -244,6 +252,16 @@ export function replaceBlockByLabel({ block, muya, label, text = '' }: {
     finishInsertedBlock(newBlock, muya, label);
 }
 
+export function insertInlineBlank(content: Content, start: number, end: number): void {
+    const { muya } = content;
+    if (!muya.canMutate || !muya.isBlockInDocument(content))
+        return;
+    content.replaceTextRange(start, end, EMPTY_BLANK);
+    const caret = start + EMPTY_BLANK.length;
+    content.setCursor(caret, caret, true);
+    queueMicrotask(() => muya.editor.inlineEngine.blankEditor.openAt(content, start + BLANK_OPENING.length));
+}
+
 function insertContentTabs(block: Parent, muya: Muya, text: string): void {
     if (!block.parent?.isScrollPage)
         return;
@@ -289,7 +307,7 @@ function finishInsertedBlock(newBlock: Parent, muya: Muya, label: string) {
 
 // HTML-block carets start between the opening and closing tags.
 function placeCaretInNewBlock(newBlock: Parent, label: string) {
-    const cursorBlock = newBlock.firstContentInDescendant();
+    const cursorBlock = label === 'input-box' ? newBlock.lastContentInDescendant() : newBlock.firstContentInDescendant();
     if (!cursorBlock)
         return;
 
@@ -324,12 +342,13 @@ export function canTurnInto(block: Parent, label: string): boolean {
         case 'paragraph': {
             const paragraphIsEmpty = /^\s*$/.test(block.firstContentInDescendant()!.text);
             if (paragraphIsEmpty)
-                return label !== 'frontmatter';
+                return label !== 'frontmatter' && label !== 'inline-blank';
 
             return /paragraph|atx-heading|block-quote|order-list|bullet-list|task-list/.test(label);
         }
 
         case 'atx-heading':
+        case 'setext-heading':
             return /atx-heading|paragraph/.test(label);
 
         case 'order-list':

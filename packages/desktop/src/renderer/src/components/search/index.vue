@@ -5,23 +5,21 @@
   >
     <button
       type="button"
-      class="plain-button left-arrow"
+      class="plain-button search-icon-button left-arrow"
       :aria-label="t('menu.edit.replace')"
       :aria-expanded="type === 'replace'"
       @click="toggleSearchType"
     >
-      <el-icon
-        :size="14"
+      <ArrowDown
         :class="{ 'arrow-right': type === 'search' }"
-      >
-        <ArrowDown />
-      </el-icon>
+        aria-hidden="true"
+      />
     </button>
     <div class="right-controls">
       <section class="search">
         <div
           class="input-wrapper input-focus-border"
-          :class="{ error: !!searchErrorMsg }"
+          :class="{ error: !!displayError }"
         >
           <input
             ref="search"
@@ -31,98 +29,33 @@
             @keydown="handleSearchKey"
           >
           <div class="controls">
-            <div
-              ref="jumpControls"
-              class="search-result"
-              @focusout="handleJumpFocusOut"
-            >
-              <button
-                ref="jumpButton"
-                type="button"
-                class="plain-button match-counter"
-                :aria-label="canJump ? t('search.jumpCurrent', { current: highlightIndex + 1, count: highlightCount }) : undefined"
-                :aria-expanded="jumpOpen"
-                :aria-controls="jumpOpen ? jumpId : undefined"
-                :disabled="!canJump"
-                @click="toggleJump"
-              >
-                {{ highlightIndex + 1 }} / {{ highlightCount }}
-                <ArrowDown
-                  v-if="canJump"
-                  aria-hidden="true"
-                />
-              </button>
-              <form
-                v-if="jumpOpen"
-                :id="jumpId"
-                class="jump-panel"
-                role="dialog"
-                :aria-labelledby="`${jumpId}-label`"
-                @submit.prevent="submitJump"
-              >
-                <label
-                  :id="`${jumpId}-label`"
-                  :for="`${jumpId}-input`"
-                >{{ t('search.jumpToMatch') }}</label>
-                <div class="jump-fields">
-                  <input
-                    :id="`${jumpId}-input`"
-                    ref="jumpInput"
-                    v-model="jumpValue"
-                    type="text"
-                    inputmode="numeric"
-                    autocomplete="off"
-                    :aria-describedby="`${jumpId}-help`"
-                    :aria-invalid="jumpInvalid || undefined"
-                    @input="jumpInvalid = false"
-                    @keydown.enter="handleJumpEnter"
-                  >
-                  <button
-                    type="submit"
-                    class="plain-button jump-submit"
-                  >
-                    {{ t('search.jump') }}
-                  </button>
-                </div>
-                <p
-                  :id="`${jumpId}-help`"
-                  class="jump-help"
-                  :role="jumpInvalid ? 'alert' : undefined"
-                >
-                  {{ t(jumpInvalid ? 'search.jumpInvalid' : 'search.jumpRange', { count: highlightCount }) }}
-                </p>
-              </form>
-            </div>
             <icon-tooltip :content="t('search.caseSensitive')">
               <button
                 type="button"
                 class="plain-button is-case-sensitive"
-                :class="{ active: isCaseSensitive }"
                 :aria-label="t('search.caseSensitive')"
                 :aria-pressed="isCaseSensitive"
                 @click="toggleCtrl('isCaseSensitive')"
               >
-                <FindCaseIcon aria-hidden="true" />
+                <span aria-hidden="true">Aa</span>
               </button>
             </icon-tooltip>
             <icon-tooltip :content="t('search.wholeWord')">
               <button
                 type="button"
                 class="plain-button is-whole-word"
-                :class="{ active: isWholeWord }"
                 :aria-label="t('search.wholeWord')"
                 :aria-pressed="isWholeWord"
                 @click="toggleCtrl('isWholeWord')"
               >
-                <FindWordIcon aria-hidden="true" />
+                <span aria-hidden="true">ab</span>
               </button>
             </icon-tooltip>
-            <icon-tooltip :content="t('search.useRegex')">
+            <icon-tooltip :content="regexLabel">
               <button
                 type="button"
                 class="plain-button is-regex"
-                :class="{ active: isRegexp }"
-                :aria-label="t('search.useRegex')"
+                :aria-label="regexLabel"
                 :aria-pressed="isRegexp"
                 @click="toggleCtrl('isRegexp')"
               >
@@ -130,42 +63,138 @@
               </button>
             </icon-tooltip>
           </div>
-          <div
-            v-if="searchErrorMsg"
-            class="error-msg"
-          >
-            {{ searchErrorMsg }}
-          </div>
         </div>
-        <div class="button-group">
-          <icon-tooltip :content="t('menu.edit.findPrevious')">
+        <div class="search-navigation">
+          <div
+            ref="jumpControls"
+            class="search-result"
+            @focusout="handleJumpFocusOut"
+          >
             <button
+              ref="jumpButton"
               type="button"
-              class="button right"
-              :aria-label="t('menu.edit.findPrevious')"
-              :disabled="!canNavigate"
-              @click="find('previous')"
+              class="plain-button match-counter"
+              :aria-label="t('search.jumpCurrent', { current: currentMatch + ' / ' + matchTotal })"
+              aria-haspopup="dialog"
+              :aria-expanded="jumpOpen"
+              :aria-controls="jumpOpen ? `${jumpId}-panel` : undefined"
+              :disabled="!canJump"
+              @click="toggleJump"
             >
-              <el-icon :size="14">
-                <ArrowUp />
-              </el-icon>
+              <span>
+                <span class="match-current">{{ currentMatch }}</span>
+                <span class="match-total">{{ ' / ' + matchTotal }}</span>
+              </span>
+              <ArrowDown aria-hidden="true" />
             </button>
-          </icon-tooltip>
-          <icon-tooltip :content="t('menu.edit.findNext')">
+            <form
+              v-if="jumpOpen"
+              :id="`${jumpId}-panel`"
+              class="jump-panel"
+              role="dialog"
+              :aria-labelledby="`${jumpId}-label`"
+              @submit.prevent="submitJump"
+            >
+              <label
+                :id="`${jumpId}-label`"
+                :for="`${jumpId}-input`"
+              >{{ t('search.jumpToMatch') }}</label>
+              <div class="jump-fields">
+                <input
+                  :id="`${jumpId}-input`"
+                  ref="jumpInput"
+                  v-model="jumpValue"
+                  type="text"
+                  inputmode="numeric"
+                  autocomplete="off"
+                  maxlength="24"
+                  :aria-describedby="`${jumpId}-help`"
+                  :aria-invalid="jumpInvalid || undefined"
+                  @input="jumpInvalid = false"
+                  @keydown="handleJumpKey"
+                >
+                <button
+                  type="submit"
+                  class="plain-button jump-submit"
+                >
+                  {{ t('search.jump') }}
+                </button>
+              </div>
+              <p
+                :id="`${jumpId}-help`"
+                class="jump-help"
+                :class="{ 'error-msg': jumpInvalid }"
+                :role="jumpInvalid ? 'alert' : undefined"
+              >
+                {{ jumpHelp }}
+              </p>
+            </form>
+          </div>
+          <div class="match-arrows">
+            <icon-tooltip :content="t('menu.edit.findPrevious')">
+              <button
+                type="button"
+                class="plain-button search-icon-button"
+                :aria-label="t('menu.edit.findPrevious')"
+                :disabled="!canNavigate"
+                @click="find('previous')"
+              >
+                <ArrowUp aria-hidden="true" />
+              </button>
+            </icon-tooltip>
+            <icon-tooltip :content="t('menu.edit.findNext')">
+              <button
+                type="button"
+                class="plain-button search-icon-button"
+                :aria-label="t('menu.edit.findNext')"
+                :disabled="!canNavigate"
+                @click="find('next')"
+              >
+                <ArrowDown aria-hidden="true" />
+              </button>
+            </icon-tooltip>
+          </div>
+          <icon-tooltip :content="`${t('dialog.close')} (Escape)`">
             <button
               type="button"
-              class="button"
-              :aria-label="t('menu.edit.findNext')"
-              :disabled="!canNavigate"
-              @click="find('next')"
+              class="plain-button search-icon-button close-search"
+              :aria-label="`${t('dialog.close')} (Escape)`"
+              aria-keyshortcuts="Escape"
+              @click="hideSearch"
             >
-              <el-icon :size="14">
-                <ArrowDown />
-              </el-icon>
+              <Close aria-hidden="true" />
             </button>
           </icon-tooltip>
         </div>
       </section>
+      <div
+        v-if="searchStatus"
+        class="search-status"
+      >
+        <span
+          v-if="!searchStatusError && (isScanning || jumpInProgress)"
+          class="search-activity"
+          aria-hidden="true"
+        />
+        <span
+          :class="{ 'error-msg': searchStatusError }"
+          :role="searchStatusError ? 'alert' : undefined"
+        >
+          {{ searchStatus }}
+        </span>
+        <button
+          v-if="jumpInProgress"
+          type="button"
+          class="plain-button jump-cancel"
+          @click="cancelJump"
+        >
+          {{ t('search.jumpCancel') }}
+        </button>
+      </div>
+      <span
+        class="search-announcement"
+        role="status"
+      >{{ searchAnnouncement }}</span>
       <section
         v-if="type === 'replace'"
         class="replace"
@@ -180,12 +209,15 @@
           >
         </div>
         <div class="button-group">
-          <icon-tooltip :content="t('search.replaceAll')">
+          <icon-tooltip
+            :content="t('search.replaceAll')"
+            :disabled="!!replacementProgress"
+          >
             <button
               type="button"
               class="button right"
               :aria-label="t('search.replaceAll')"
-              :disabled="!canNavigate"
+              :disabled="!!replacementProgress || !canReplaceAll"
               @click="replace(false)"
             >
               <el-icon :size="14">
@@ -193,12 +225,15 @@
               </el-icon>
             </button>
           </icon-tooltip>
-          <icon-tooltip :content="t('search.replaceSingle')">
+          <icon-tooltip
+            :content="t('search.replaceSingle')"
+            :disabled="!!replacementProgress"
+          >
             <button
               type="button"
               class="button"
               :aria-label="t('search.replaceSingle')"
-              :disabled="!canNavigate"
+              :disabled="!!replacementProgress || !canReplaceSingle"
               @click="replace(true)"
             >
               <el-icon :size="14">
@@ -208,32 +243,34 @@
           </icon-tooltip>
         </div>
       </section>
-      <span
-        class="jump-announcement"
-        role="status"
-      >{{ jumpAnnouncement }}</span>
-    </div>
-    <icon-tooltip :content="`${t('dialog.close')} (Escape)`">
-      <button
-        type="button"
-        class="plain-button close-search"
-        :aria-label="`${t('dialog.close')} (Escape)`"
-        aria-keyshortcuts="Escape"
-        @click="hideSearch"
+      <div
+        v-if="replacementProgress"
+        class="replacement-progress"
       >
-        <el-icon :size="14">
-          <Close />
-        </el-icon>
-      </button>
-    </icon-tooltip>
+        <span role="status">
+          {{ replacementProgress.phase === 'scan' ? t('largeFile.replacementScan', { percent: replacementProgress.percent }) : t('largeFile.replacementApply') }}
+        </span>
+        <progress
+          :value="replacementProgress.phase === 'scan' ? replacementProgress.percent : undefined"
+          :aria-label="t('search.replaceAll')"
+          max="100"
+        />
+        <button
+          type="button"
+          class="plain-button replacement-cancel"
+          :disabled="replacementProgress.phase === 'commit'"
+          @click="emit('cancelReplacement')"
+        >
+          {{ t('common.cancel') }}
+        </button>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, watch, computed, onMounted, onBeforeUnmount, nextTick, useId } from 'vue'
 import bus from '../../bus'
-import FindCaseIcon from '@/assets/icons/searchIcons/iconCase.svg'
-import FindWordIcon from '@/assets/icons/searchIcons/iconWord.svg'
 import FindRegexIcon from '@/assets/icons/searchIcons/iconRegex.svg'
 import { useEditorStore } from '@/store/editor'
 import { storeToRefs } from 'pinia'
@@ -242,13 +279,22 @@ import debounce from 'lodash/debounce'
 import escapeRegExp from 'lodash/escapeRegExp'
 import { ArrowDown, ArrowUp, Close, RefreshRight, Switch } from '@element-plus/icons-vue'
 import IconTooltip from '@/components/iconTooltip/index.vue'
+import type { BufferedReplacementProgress } from '@/components/editorWithTabs/largeFileViewport'
+import type { DocumentSearchStatus } from '@/services/documentSearch'
+const props = defineProps<{
+  readSelection: () => string
+  replacementProgress?: BufferedReplacementProgress
+  fullDocument: boolean
+  documentSearch?: DocumentSearchStatus
+}>()
+const emit = defineEmits<{ cancelReplacement: []; jumpToMatch: [index: number]; cancelJump: [] }>()
 
-const { t } = useI18n()
-const { readSelection } = defineProps<{ readSelection: () => string }>()
+const { t, locale } = useI18n()
 
 const editorStore = useEditorStore()
 
 const showSearch = ref(false)
+defineExpose({ isOpen: showSearch })
 const isCaseSensitive = ref(false)
 const isWholeWord = ref(false)
 const isRegexp = ref(false)
@@ -258,6 +304,7 @@ const replaceValue = ref('')
 const searchErrorMsg = ref('')
 const search = ref<HTMLInputElement | null>(null)
 const replacement = ref<HTMLInputElement | null>(null)
+const searchedValue = ref('')
 const jumpId = useId()
 const jumpOpen = ref(false)
 const jumpValue = ref('')
@@ -265,7 +312,7 @@ const jumpInvalid = ref(false)
 const jumpControls = ref<HTMLElement | null>(null)
 const jumpButton = ref<HTMLButtonElement | null>(null)
 const jumpInput = ref<HTMLInputElement | null>(null)
-const jumpAnnouncement = ref('')
+const searchAnnouncement = ref('')
 let prefilling = false
 
 const { currentFile } = storeToRefs(editorStore)
@@ -276,19 +323,23 @@ watch(
   }
 )
 const searchMatches = computed(() => currentFile.value?.searchMatches)
-const readSingleLineSelection = () => {
-  const selected = readSelection()
-  return selected.includes('\n') ? '' : selected
+const singleLineSelection = () => {
+  const selected = props.readSelection()
+  return selected && !selected.includes('\n') ? selected : ''
 }
 
 watch(searchValue, () => {
   if (!showSearch.value || prefilling) return
   closeJump()
+  if (props.fullDocument) emit('cancelJump')
   debouncedSearchFn()
 }, { flush: 'sync' })
+watch(() => props.fullDocument, () => refreshSearch())
 
-const prefillFromSelection = (selected: string) => {
-  if (!selected || document.activeElement?.closest('.search-bar')) return
+const prefillFromSelection = () => {
+  if (document.activeElement?.closest('.search-bar')) return
+  const selected = singleLineSelection()
+  if (!selected) return
   prefilling = true
   searchValue.value = isRegexp.value ? escapeRegExp(selected) : selected
   prefilling = false
@@ -297,25 +348,57 @@ const prefillFromSelection = (selected: string) => {
 const refreshSearch = () => {
   closeJump()
   debouncedSearchFn.cancel()
+  // Closed search bar does not highlight on tab switches; reopening triggers a fresh search.
+  if (!showSearch.value) return
   nextTick(() => {
-    if (!currentFile.value) return
-    bus.emit('search-visibility', showSearch.value)
+    if (!currentFile.value || !showSearch.value) return
+    bus.emit('search-visibility', true)
     searchFn(false)
   })
 }
 
-const highlightIndex = computed(() => {
-  return searchMatches.value ? searchMatches.value.index : -1
+const highlightIndex = computed(() => props.fullDocument ? props.documentSearch?.index ?? -1 : searchMatches.value?.index ?? -1)
+const highlightCount = computed(() => props.fullDocument ? props.documentSearch?.count ?? 0 : searchMatches.value?.matches.length ?? 0)
+const isScanning = computed(() => props.fullDocument && !!props.documentSearch?.scanning)
+const regexLabel = computed(() => t(props.fullDocument ? 'largeFile.searchRegexScope' : 'search.useRegex'))
+const displayError = computed(() => searchErrorMsg.value || (props.fullDocument && props.documentSearch?.error
+  ? t(props.documentSearch.error === 'lineTooLong' ? 'largeFile.searchLongLine' : 'largeFile.searchFailed') : ''))
+const canNavigate = computed(() => !displayError.value && (highlightCount.value > 0 || isScanning.value))
+const canJump = computed(() => !displayError.value && highlightCount.value > 0 && searchValue.value === searchedValue.value)
+const canReplaceSingle = computed(() => !displayError.value && (props.fullDocument ? highlightIndex.value >= 0 : highlightCount.value > 0))
+const canReplaceAll = computed(() => props.fullDocument ? !!searchValue.value && !searchErrorMsg.value : canNavigate.value)
+const numberFormat = computed(() => new Intl.NumberFormat(locale.value))
+const formatNumber = (value: number) => numberFormat.value.format(value)
+const currentMatch = computed(() => formatNumber(highlightIndex.value + 1))
+const matchTotal = computed(() => {
+  const total = props.fullDocument && props.documentSearch?.error ? '—' : formatNumber(highlightCount.value)
+  return isScanning.value ? total + '…' : total
 })
-
-const highlightCount = computed(() => {
-  return searchMatches.value ? searchMatches.value.matches.length : 0
+const jumpState = computed(() => props.fullDocument ? props.documentSearch?.jump : undefined)
+const jumpInProgress = computed(() => jumpState.value?.phase === 'waiting' || jumpState.value?.phase === 'locating')
+const jumpHelp = computed(() => {
+  const count = formatNumber(highlightCount.value)
+  if (jumpInvalid.value) return t(isScanning.value ? 'search.jumpPositiveInteger' : 'search.jumpInvalid', { count })
+  return t(isScanning.value ? 'search.jumpScanningHint' : 'search.jumpRange', { count })
 })
-const canNavigate = computed(() => !searchErrorMsg.value && highlightCount.value > 0)
-const canJump = computed(() => canNavigate.value && searchValue.value === searchMatches.value?.value)
+const jumpStatus = computed(() => {
+  const jump = jumpState.value
+  if (!jump) return ''
+  const key = jump.phase === 'waiting' ? 'search.jumpWaiting' : jump.phase === 'locating' ? 'search.jumpLocating' : 'search.jumpMissing'
+  return t(key, { target: formatNumber(jump.index + 1), count: formatNumber(highlightCount.value) })
+})
+const searchStatus = computed(() => displayError.value || jumpStatus.value || (isScanning.value
+  ? t('search.scanCount', { count: formatNumber(highlightCount.value) })
+  : ''))
+const searchStatusError = computed(() => !!displayError.value || jumpState.value?.phase === 'outOfRange')
 
 watch(canJump, available => {
   if (!available) closeJump()
+})
+watch(jumpState, (jump, previous) => {
+  if (jumpInProgress.value) searchAnnouncement.value = jumpStatus.value
+  else if (!jump && previous?.phase === 'locating' && previous.index === highlightIndex.value) announceJump(previous.index)
+  else searchAnnouncement.value = ''
 })
 
 onMounted(() => {
@@ -323,6 +406,7 @@ onMounted(() => {
   bus.on('replace', listenReplace)
   bus.on('findNext', listenFindNext)
   bus.on('findPrev', listenFindPrev)
+  bus.on('file-loaded', refreshSearch)
   bus.on('file-changed', refreshSearch)
   document.addEventListener('keyup', docKeyup)
   document.addEventListener('pointerdown', dismissJumpOnOutsidePointer)
@@ -334,6 +418,7 @@ onBeforeUnmount(() => {
   bus.off('replace', listenReplace)
   bus.off('findNext', listenFindNext)
   bus.off('findPrev', listenFindPrev)
+  bus.off('file-loaded', refreshSearch)
   bus.off('file-changed', refreshSearch)
   debouncedSearchFn.cancel()
   document.removeEventListener('keyup', docKeyup)
@@ -368,7 +453,7 @@ const listenFind = () => {
   if (currentFile.value?.readOnly) return
   debouncedSearchFn.flush()
   debouncedSearchFn.cancel()
-  prefillFromSelection(readSingleLineSelection())
+  prefillFromSelection()
   openSearch(showSearch.value ? type.value : 'search')
   nextTick(() => {
     search.value?.focus()
@@ -382,9 +467,8 @@ const listenReplace = () => {
   if (currentFile.value?.readOnly) return
   debouncedSearchFn.flush()
   debouncedSearchFn.cancel()
-  const selected = readSingleLineSelection()
-  const focusReplacement = document.activeElement === search.value || !!selected
-  prefillFromSelection(selected)
+  const focusReplacement = document.activeElement === search.value || !!singleLineSelection()
+  prefillFromSelection()
   openSearch('replace')
   nextTick(() => {
     const input = focusReplacement ? replacement.value : search.value
@@ -419,6 +503,7 @@ const blurSearch = () => hideSearch()
 
 const hideSearch = () => {
   if (!showSearch.value) return
+  closeJump()
   debouncedSearchFn.flush()
   debouncedSearchFn.cancel()
   searchFn(false)
@@ -435,7 +520,7 @@ const toggleSearchType = () => {
 const find = (action: 'previous' | 'next') => {
   closeJump()
   debouncedSearchFn.flush()
-  if (!searchValue.value || searchErrorMsg.value) return
+  if (!searchValue.value || displayError.value) return
   bus.emit('find-action', action)
 }
 
@@ -451,9 +536,8 @@ const toggleJump = async() => {
     return
   }
   if (!canJump.value) return
-  jumpValue.value = String(Math.max(1, highlightIndex.value + 1))
   jumpInvalid.value = false
-  jumpAnnouncement.value = ''
+  jumpValue.value = String((jumpState.value?.index ?? Math.max(0, highlightIndex.value)) + 1)
   jumpOpen.value = true
   await nextTick()
   jumpInput.value?.focus({ preventScroll: true })
@@ -461,35 +545,39 @@ const toggleJump = async() => {
 }
 
 const dismissJumpOnOutsidePointer = (event: PointerEvent) => {
-  if (jumpOpen.value && event.target instanceof Node && !jumpControls.value?.contains(event.target)) {
-    closeJump()
-  }
+  if (jumpOpen.value && event.target instanceof Node && !jumpControls.value?.contains(event.target)) closeJump()
 }
 
 const handleJumpFocusOut = (event: FocusEvent) => {
-  if (event.relatedTarget instanceof Node && !jumpControls.value?.contains(event.relatedTarget)) {
-    closeJump()
-  }
+  if (event.relatedTarget instanceof Node && !jumpControls.value?.contains(event.relatedTarget)) closeJump()
 }
 
-const handleJumpEnter = (event: KeyboardEvent) => {
-  if (event.isComposing || event.keyCode === 229) event.preventDefault()
+const handleJumpKey = (event: KeyboardEvent) => {
+  if (event.key === 'Enter' && (event.isComposing || event.keyCode === 229)) event.preventDefault()
+}
+
+const announceJump = (index: number) => {
+  searchAnnouncement.value = t('search.jumpCompleted', { target: formatNumber(index + 1) })
 }
 
 const submitJump = () => {
   if (!canJump.value) return
   const value = jumpValue.value.trim().normalize('NFKC')
-  const ordinal = Number(value)
-  if (!/^\d+$/.test(value) || !Number.isSafeInteger(ordinal) || ordinal < 1 || ordinal > highlightCount.value) {
+  const ordinal = Number(value.replace(/[,.\p{Zs}]/gu, ''))
+  const validFormat = /^\d+$|^\d{1,3}(,\d{3})+$/.test(value) || value === formatNumber(ordinal).normalize('NFKC')
+  if (!validFormat || !Number.isSafeInteger(ordinal) || ordinal < 1 || (!isScanning.value && ordinal > highlightCount.value)) {
     jumpInvalid.value = true
     jumpInput.value?.focus({ preventScroll: true })
     return
   }
   closeJump(true)
-  bus.emit('find-jump', ordinal - 1)
-  if (highlightIndex.value === ordinal - 1) {
-    jumpAnnouncement.value = t('search.jumpCompleted', { target: ordinal })
-  }
+  emit('jumpToMatch', ordinal - 1)
+  if (!props.fullDocument) announceJump(ordinal - 1)
+}
+
+const cancelJump = () => {
+  emit('cancelJump')
+  if (canJump.value) jumpButton.value?.focus({ preventScroll: true })
 }
 
 const focusEditorFromInput = (event: KeyboardEvent) => {
@@ -539,7 +627,8 @@ const getSearchOptions = () => ({
 
 const searchFn = (selectHighlight = true) => {
   closeJump()
-  jumpAnnouncement.value = ''
+  searchedValue.value = searchValue.value
+  searchAnnouncement.value = ''
   searchErrorMsg.value = ''
   if (isRegexp.value) {
     try {
@@ -568,10 +657,12 @@ const searchFn = (selectHighlight = true) => {
 const debouncedSearchFn = debounce(() => searchFn(), 150)
 
 const replace = (isSingle = true) => {
+  if (props.replacementProgress) return
   debouncedSearchFn.flush()
-  if (!canNavigate.value) return
+  if (isSingle ? !canReplaceSingle.value : !canReplaceAll.value) return
   bus.emit('replaceValue', {
     value: replaceValue.value,
+    query: searchValue.value,
     opt: {
       isSingle,
       ...getSearchOptions()
@@ -582,12 +673,16 @@ const replace = (isSingle = true) => {
 
 <style scoped>
 .search-bar {
+  --search-rule: color-mix(in srgb, var(--sideBarTitleColor) 12%, var(--floatBgColor));
+
   position: absolute;
-  width: 432px;
+  box-sizing: border-box;
+  width: min(510px, calc(100% - 24px));
   padding: 0;
   top: 0;
-  right: 20px;
-  border-radius: 3px;
+  right: 12px;
+  border: 1px solid var(--search-rule);
+  border-radius: 8px;
   z-index: 999;
   box-shadow: var(--floatShadow);
   background: var(--floatBgColor);
@@ -599,46 +694,99 @@ const replace = (isSingle = true) => {
   cursor: default;
 }
 
-.search-bar .left-arrow {
-  width: 20px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.search-icon-button {
+  width: 26px;
+  height: 28px;
+  border-radius: 5px;
+  color: var(--sideBarIconColor);
 }
-.search-bar .left-arrow:hover {
+.search-icon-button:hover:enabled,
+.controls > button:hover,
+.match-counter:hover:enabled,
+.match-counter[aria-expanded='true'] {
   background: var(--floatHoverColor);
 }
-.search-bar .left-arrow svg {
+.search-icon-button > svg {
+  height: 14px;
+  width: 14px;
+}
+.search-bar .left-arrow {
+  width: 22px;
+  flex: none;
+  margin: 6px 0 0 2px;
+}
+.left-arrow > svg {
   height: 12px;
   width: 12px;
 }
-.search-bar .left-arrow .arrow-right {
+.left-arrow .arrow-right {
   transform: rotate(-90deg);
 }
 
 .search-bar .right-controls {
   flex: 1;
+  min-width: 0;
+  container-type: inline-size;
 }
-.search-bar .close-search {
-  flex: 0 0 24px;
-  height: 28px;
-  margin: 4px 4px 0 0;
-  display: flex;
+.replacement-progress {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
   align-items: center;
-  justify-content: center;
-  border-radius: 3px;
-  color: var(--sideBarIconColor);
+  gap: 8px;
+  margin: 8px 8px 6px 4px;
+  color: var(--editorColor);
+  font-size: 12px;
 }
-.search-bar .close-search:hover {
+.replacement-progress progress {
+  width: 100%;
+  min-width: 28px;
+  height: 8px;
+  accent-color: var(--themeColor);
+}
+.replacement-cancel {
+  padding: 3px 6px;
+  color: var(--editorColor);
+}
+.replacement-cancel:hover:enabled {
   background: var(--floatHoverColor);
 }
 .search,
 .replace {
-  height: 28px;
   display: flex;
-  padding: 4px 10px 0 4px;
-  margin-bottom: 5px;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 0;
+  margin-bottom: 4px;
+}
+.search {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.search .input-wrapper {
+  flex: 1 1 156px;
+  padding: 2px;
+  align-items: center;
+}
+.search-navigation {
+  display: flex;
+  flex: none;
+  position: relative;
+  align-items: center;
+  gap: 5px;
+}
+.match-arrows {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.match-arrows::after {
+  content: '';
+  height: 20px;
+  margin-inline-start: 4px;
+  border-inline-start: 1px solid var(--search-rule);
+}
+.replace .button-group {
+  flex: none;
 }
 
 .search-bar .button {
@@ -655,9 +803,6 @@ const replace = (isSingle = true) => {
   &.left {
     margin-right: 10px;
   }
-  &.right {
-    margin-left: 10px;
-  }
 }
 .button.active {
   color: var(--themeColor);
@@ -672,133 +817,51 @@ const replace = (isSingle = true) => {
 .input-wrapper {
   display: flex;
   flex: 1;
+  min-width: 0;
   position: relative;
-  border: 1px solid var(--inputBgColor);
-  background: var(--inputBgColor);
-  border-radius: 3px;
+  border: 1px solid var(--search-rule);
+  background: color-mix(in srgb, var(--editorBgColor) 60%, var(--inputBgColor));
+  border-radius: 6px;
   overflow: visible;
 }
 .input-wrapper.error {
-  border: 1px solid var(--notificationErrorBg);
-  border-bottom-right-radius: 0;
-  border-bottom-left-radius: 0;
-}
-/* The toggles are 24px targets (WCAG 2.5.8) laid edge to edge, which keeps
-   the icons where the 20px boxes with 2px margins put them. */
-.input-wrapper .controls {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  padding-inline-end: 10px;
-  color: var(--sideBarTitleColor);
-  font-size: 12px;
-  & > button {
-    width: 24px;
-    height: 24px;
-    &:hover {
-      color: var(--sideBarIconColor);
-    }
-    & > svg {
-      fill: var(--sideBarIconColor);
-      &:hover {
-        fill: var(--highlightThemeColor);
-      }
-    }
-    &.active svg {
-      fill: var(--highlightThemeColor);
-    }
-  }
-}
-
-.input-wrapper .error-msg {
-  position: absolute;
-  top: 27px;
-  width: calc(100% + 2px);
-  height: 28px;
-  left: -1px;
-  padding: 0 8px;
-  box-sizing: border-box;
-  border-bottom-left-radius: 3px;
-  border-bottom-right-radius: 3px;
-  background: var(--notificationErrorBg);
-  line-height: 28px;
-  color: #ffffff;
-  font-size: 14px;
-  z-index: 1;
-}
-
-.input-wrapper > input {
-  flex: 1;
-  min-width: 0;
-  padding: 0 8px;
-  height: 26px;
-  outline: none;
-  border: none;
-  box-sizing: border-box;
-  font-size: 14px;
-  color: var(--editorColor);
-  padding: 0 8px;
-  background: transparent;
-}
-.match-counter {
-  min-height: 24px;
-  gap: 4px;
-  padding-inline: 5px;
-  border-radius: 3px;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.match-counter:hover:enabled,
-.match-counter[aria-expanded='true'] {
-  background: var(--floatHoverColor);
-}
-.match-counter svg {
-  width: 10px;
-  height: 10px;
-}
-.jump-panel {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 2;
-  box-sizing: border-box;
-  width: min(240px, 100%);
-  padding: 10px;
-  border-radius: 4px;
-  background: var(--floatBgColor);
-  box-shadow: var(--floatShadow);
-  color: var(--editorColor);
-}
-.jump-panel label {
-  display: block;
-  margin-bottom: 6px;
-  font-weight: 600;
-}
-.jump-fields {
-  display: flex;
-  gap: 6px;
-}
-.jump-fields input {
-  flex: 1;
-  min-width: 0;
-  min-height: 26px;
-  padding-inline: 6px;
-  border: 1px solid var(--sideBarTitleColor);
-  border-radius: 3px;
-  background: var(--inputBgColor);
-  color: inherit;
-  font: inherit;
-}
-.jump-fields input:focus-visible {
-  outline: 2px solid var(--sideBarTitleColor);
-  outline-offset: -2px;
-}
-.jump-fields input[aria-invalid='true'] {
   border-color: var(--notificationErrorBg);
 }
+.controls {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+}
+.controls > button {
+  width: 28px;
+  height: 24px;
+  border-radius: 5px;
+  color: var(--sideBarIconColor);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+}
+.controls > button > svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+  transform: translateY(2px);
+}
+.is-whole-word > span {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+.controls > button[aria-pressed='true'] {
+  border: 1px solid color-mix(in srgb, var(--themeColor) 30%, var(--floatBgColor));
+  background: color-mix(in srgb, var(--themeColor) 20%, var(--floatBgColor));
+  color: color-mix(in srgb, var(--editorColor) 80%, var(--themeColor));
+}
+.controls > button[aria-pressed='true']:hover {
+  background: color-mix(in srgb, var(--themeColor) 27%, var(--floatBgColor));
+}
 .jump-submit {
-  padding-inline: 8px;
-  border-radius: 3px;
   background: var(--buttonPrimaryBgColor);
   color: var(--buttonPrimaryFontColor);
 }
@@ -807,17 +870,144 @@ const replace = (isSingle = true) => {
   color: var(--buttonPrimaryFontColorHover);
 }
 .jump-submit:focus-visible {
-  outline-color: currentColor;
+  outline-color: var(--buttonPrimaryFontColor);
+}
+.input-wrapper input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 9px;
+  height: 26px;
+  outline: none;
+  border: none;
+  box-sizing: border-box;
+  font-size: 14px;
+  color: var(--editorColor);
+  background: transparent;
+}
+.search-result {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.match-counter {
+  min-height: 28px;
+  padding-inline: 6px;
+  gap: 5px;
+  border-radius: 5px;
+  color: var(--sideBarIconColor);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.match-current {
+  color: var(--sideBarTitleColor);
+  font-weight: 600;
+}
+.match-counter svg {
+  width: 10px;
+  height: 10px;
+}
+.search-bar .match-counter:disabled {
+  opacity: 1;
+}
+.match-counter:disabled .match-current {
+  color: inherit;
+}
+.match-counter:disabled svg {
+  opacity: 0.4;
+}
+.jump-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  inset-inline-end: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  width: min(250px, calc(100cqw - 12px));
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, var(--sideBarTitleColor) 20%, var(--floatBgColor));
+  border-radius: 6px;
+  background: var(--floatBgColor);
+  box-shadow: var(--floatShadow);
+  color: var(--editorColor);
+  font-size: 12px;
+  white-space: normal;
+}
+.jump-panel label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.jump-fields {
+  display: flex;
+  gap: 6px;
+}
+.jump-fields input {
+  flex: 1;
+  width: 0;
+  min-height: 28px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--sideBarTitleColor) 20%, var(--inputBgColor));
+  border-radius: 4px;
+  background: var(--inputBgColor);
+  color: var(--editorColor);
+  font: inherit;
+}
+.jump-fields input:focus-visible {
+  outline: 1px solid var(--sideBarTitleColor);
+}
+.jump-fields input[aria-invalid='true'] {
+  border-color: var(--notificationErrorBg);
+}
+.jump-submit {
+  padding-inline: 10px;
+  border-radius: 4px;
+  font-weight: 600;
 }
 .jump-help {
   margin: 6px 0 0;
   line-height: 1.4;
+  color: var(--sideBarTitleColor);
 }
-.jump-help[role='alert'] {
+.search-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 0;
+  margin: 3px 4px;
+  border-top: 1px solid color-mix(in srgb, var(--sideBarTitleColor) 15%, var(--floatBgColor));
+  color: var(--sideBarTitleColor);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.error-msg {
   border-inline-start: 2px solid var(--notificationErrorBg);
   padding-inline-start: 5px;
 }
-.jump-announcement {
+.jump-cancel {
+  min-height: 24px;
+  padding-inline: 3px;
+  align-self: flex-start;
+  color: var(--editorColor);
+  text-decoration: underline;
+}
+.search-activity {
+  flex: 0 0 11px;
+  height: 11px;
+  border: 1px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .search-activity {
+    animation: search-spin 1s linear infinite;
+  }
+}
+@keyframes search-spin {
+  to { transform: rotate(1turn); }
+}
+.search-announcement {
   position: absolute;
   width: 1px;
   height: 1px;

@@ -22,7 +22,8 @@ function makeRenderer(blocks: TState[]) {
             texMathDollars: false,
             listIndentation: 1,
         },
-        eventCenter: { emit: () => {} },
+        domNode: document.createElement('div'),
+        eventCenter: { emit: () => {}, subscribe: () => {}, attachDOMEvent: () => {} },
     } as unknown as Muya;
     const jsonState = new JSONState(muya, blocks);
     const transactions = new EditTransactions(jsonState, () => muya.options, () => {}, () => {}, () => {});

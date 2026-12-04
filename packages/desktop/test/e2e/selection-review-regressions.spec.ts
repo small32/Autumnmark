@@ -22,7 +22,7 @@ const imageTools = async(page: Page) =>
     return {
       kind: content.__MUYA_BLOCK__.muya.getSelection()?.kind,
       toolbar: wrapper?.style.opacity === '1',
-      handles: document.querySelectorAll('.mu-transformer .bar').length
+      handles: document.querySelectorAll('.mu-transformer:not([hidden]) .bar').length
     }
   })
 
@@ -83,6 +83,45 @@ test.describe('selection review regressions in MarkText Electron', () => {
     return launched
   }
 
+  test('dragging from an HTML preview selects across blocks in either direction', async() => {
+    const before = 'Paragraph before preview.'
+    const after = 'Paragraph after preview.'
+    const html = '<response>\nRendered preview.\n</response>'
+    const { app, page } = await launch(`${before}\n\n${html}\n\n${after}\n`)
+    const preview = page.locator('.editor-component .mu-html-preview')
+    await expect(preview).toHaveAttribute('contenteditable', 'false')
+
+    for (const direction of ['backward', 'forward'] as const) {
+      await page.evaluate(() => document.getSelection()?.removeAllRanges())
+      const backward = direction === 'backward'
+      const text = backward ? before : after
+      const paragraph = page.locator('.editor-component p .mu-content', { hasText: text })
+      const start = await preview.boundingBox()
+      const end = await paragraph.boundingBox()
+      if (!start || !end) throw new Error('Drag endpoints must be visible')
+
+      await page.mouse.move(start.x + 10, start.y + start.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(end.x + (backward ? 1 : end.width - 1), end.y + end.height / 2, { steps: 12 })
+      await expect.poll(() => page.evaluate(() => document.getSelection()?.toString())).toContain(text)
+      await page.mouse.up()
+
+      const selected = await paragraph.evaluate((node: ContentElement) => {
+        const muya = node.__MUYA_BLOCK__.muya
+        return {
+          direction: muya.editor.selection.getTextSelection()?.direction,
+          markdown: muya.getSelectedText()
+        }
+      })
+      expect(selected).toEqual({
+        direction,
+        markdown: backward ? `${before}\n\n${html}` : `${html}\n\n${after}`
+      })
+    }
+
+    await expectNoRendererErrors(app)
+  })
+
   for (const dismissal of ['hideAllFloatTools', 'scroll'] as const) {
     test(`reselecting the same image reopens tools after ${dismissal}`, async() => {
       const imagePath = join(fixtureDirectory, 'image.svg')
@@ -110,21 +149,19 @@ test.describe('selection review regressions in MarkText Electron', () => {
           content.__MUYA_BLOCK__.muya.hideAllFloatTools()
         })
       } else {
-        await page.evaluate(() => {
-          const content = document.querySelector('.editor-component .mu-content') as ContentElement
-          content.__MUYA_BLOCK__.muya.domNode.dispatchEvent(new Event('scroll'))
+        await image.evaluate(element => {
+          const editor = element.closest<HTMLElement>('.editor-component')!
+          editor.scrollTop += element.getBoundingClientRect().bottom - editor.getBoundingClientRect().top + 20
         })
-        await page.locator('.editor-component').evaluate((element) => {
-          element.scrollTop += 65
-        })
+        await expect(image).not.toBeInViewport()
       }
+      // A viewport change can discard the selection when it unloads the image.
+      const hiddenTools = { toolbar: false, handles: 0 }
       await expect
         .poll(() => imageTools(page))
-        .toEqual({
-          kind: 'image',
-          toolbar: false,
-          handles: 0
-        })
+        .toMatchObject(dismissal === 'scroll' ? hiddenTools : { ...hiddenTools, kind: 'image' })
+      if (dismissal === 'scroll')
+        await page.locator('.editor-component').evaluate(editor => { editor.scrollTop = 0 })
       await image.click()
       await expect
         .poll(() => imageTools(page))

@@ -41,7 +41,7 @@ const loadComponent = (deps: Record<string, unknown>) => {
     'module',
     `const { _defineComponent, ref, computed, watch, onMounted, onBeforeUnmount,
       nextTick, useId, bus, FindCaseIcon, FindWordIcon, FindRegexIcon, useEditorStore,
-      storeToRefs, useI18n, debounce, escapeRegExp, ArrowDown, ArrowUp, Close, RefreshRight, Switch, IconTooltip } = __deps
+      storeToRefs, useI18n, debounce, escapeRegExp, ArrowDown, ArrowUp, Check, Close, RefreshRight, Switch, IconTooltip } = __deps
     ${js}
     return module.exports`
   ) as (deps: Record<string, unknown>, exports: object, module: object) => {
@@ -52,6 +52,8 @@ const loadComponent = (deps: Record<string, unknown>) => {
 }
 
 const makeBindings = (readSelection?: () => string) => {
+  // currentFile.searchMatches is the channel SELECTION_CHANGE writes the
+  // selected text into; storeToRefs hands the component a ref to it.
   const currentFile = ref<{ searchMatches: { matches: unknown[]; index: number; value: string; selectedText?: string } } | null>({
     searchMatches: { matches: [], index: -1, value: '' }
   })
@@ -62,7 +64,7 @@ const makeBindings = (readSelection?: () => string) => {
     computed,
     watch,
     nextTick,
-    useId: () => 'test-find-jump',
+    useId: () => 'search-test',
     onMounted: () => {},
     onBeforeUnmount: () => {},
     bus: { on: () => {}, off: () => {}, emit: vi.fn() },
@@ -71,19 +73,18 @@ const makeBindings = (readSelection?: () => string) => {
     FindRegexIcon: {},
     ArrowDown: {},
     ArrowUp: {},
+    Check: {},
     Close: {},
     RefreshRight: {},
     Switch: {},
     IconTooltip: {},
     useEditorStore: () => new Proxy({}, { get: () => () => {} }),
     storeToRefs: () => ({ currentFile }),
-    useI18n: () => ({ t: (k: string) => k }),
+    useI18n: () => ({ t: (k: string) => k, locale: ref('en') }),
     debounce: (fn: (...a: unknown[]) => unknown) => Object.assign(fn, { cancel: vi.fn(), flush: vi.fn() })
   }
   const comp = loadComponent(deps)
-  const ret = comp.setup({
-    readSelection: readSelection ?? (() => currentFile.value?.searchMatches.selectedText ?? '')
-  }, { expose: () => {} })
+  const ret = comp.setup({ readSelection: readSelection ?? (() => currentFile.value?.searchMatches.selectedText ?? '') }, { expose: () => {} })
   const setSelection = (value: string) => {
     currentFile.value = { searchMatches: { matches: [], index: -1, value: '', selectedText: value } }
   }
@@ -91,14 +92,6 @@ const makeBindings = (readSelection?: () => string) => {
 }
 
 describe('find-bar prefill from selection', () => {
-  it.each(['', '此前的查询'])('keeps query %j when no text is selected', (query) => {
-    const { ret, setSelection } = makeBindings()
-    ret.searchValue.value = query
-    setSelection('')
-    ret.listenFind()
-    expect(ret.searchValue.value).toBe(query)
-  })
-
   it('prefers the live selection when the cached selection is from an earlier range', () => {
     const { ret, setSelection } = makeBindings(() => 'new selection')
     setSelection('old selection')
@@ -106,6 +99,14 @@ describe('find-bar prefill from selection', () => {
     ret.listenFind()
 
     expect(ret.searchValue.value).toBe('new selection')
+  })
+
+  it.each(['', '此前的查询'])('keeps query %j when no text is selected', (query) => {
+    const { ret, setSelection } = makeBindings()
+    ret.searchValue.value = query
+    setSelection('')
+    ret.listenFind()
+    expect(ret.searchValue.value).toBe(query)
   })
 
   it('prefills the input with the selected text when the bar opens', async() => {

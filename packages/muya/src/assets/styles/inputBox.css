@@ -1,0 +1,74 @@
+.mu-input-box {
+    position: relative;
+
+    margin-block: 0.6em 1em;
+}
+
+.mu-input-box > .mu-code {
+    display: block;
+    padding: 0;
+
+    font: inherit;
+    white-space: normal;
+}
+
+.mu-input-box [data-input-box] {
+    position: relative;
+
+    box-sizing: border-box;
+    min-height: 4.5em;
+    padding: 0.65em 0.85em;
+
+    color: var(--editor-color);
+    overflow-wrap: anywhere;
+
+    background: var(--editor-bg-color);
+    border: 1px solid var(--editor-color-30);
+    border-radius: 8px;
+}
+
+.mu-editor:focus-within:not(.mu-read-only) .mu-input-box > .mu-code.mu-active [data-input-box] {
+    border-color: var(--theme-color);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-color) 24%, transparent);
+}
+
+@media screen {
+    .mu-editor:not(.mu-read-only) .mu-input-box [data-input-box]:empty::after {
+        position: absolute;
+
+        color: var(--editor-color-50);
+
+        content: attr(aria-placeholder);
+        pointer-events: none;
+        inset-block-start: 0.65em;
+        inset-inline-start: 0.85em;
+    }
+}
+
+.mu-input-box > .mu-language-input {
+    position: absolute;
+
+    opacity: 0;
+
+    pointer-events: none;
+    inset-inline-end: 0.85em;
+}
+
+.mu-editor:focus-within:not(.mu-read-only)
+    .mu-input-box.mu-active:not(:has(> .mu-code.mu-active))
+    > .mu-language-input {
+    z-index: 1;
+
+    background: var(--editor-bg-color);
+    border: 1px solid var(--editor-color-30);
+    border-radius: 4px;
+    opacity: 1;
+
+    pointer-events: auto;
+
+    padding-inline: 0.3em;
+}
+
+.mu-input-box > :is(.mu-code-copy, .mu-code-edge, .mu-code-resize, .mu-line-numbers-rows) {
+    display: none;
+}

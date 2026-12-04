@@ -133,7 +133,9 @@
       "screenshot": "螢幕截圖",
       "lineEnding": "行結束符",
       "lineEndingCrlf": "CRLF(Windows)",
-      "lineEndingLf": "LF(Mac)"
+      "lineEndingLf": "LF(Mac)",
+      "copyAsSingleNewline": "複製（單換行）",
+      "copyAsStandardMarkdown": "複製（標準 Markdown）"
     },
     "paragraph": {
       "title": "段落",
@@ -301,7 +303,9 @@
       "showInFolder": "在資料夾中顯示",
       "showInSideBar": "在側邊欄中顯示",
       "openContainingFolder": "在側邊欄中開啟所在資料夾"
-    }
+    },
+    "copyAsSingleNewline": "複製（單換行）",
+    "copyAsStandardMarkdown": "複製（標準 Markdown）"
   },
   "search": {
     "searchPlaceholder": "搜尋",
@@ -320,7 +324,15 @@
     "invalidRegex": "無效的正規表示式 \"{pattern}\"",
     "regexMatchEmpty": "正規表示式 \"{pattern}\" 符合空字串",
     "searchResultInfo": "在 {fileCount} 個檔案中找到 {matchCount} 個符合項目",
-    "searchLimited": "搜尋僅限前 {count} 個結果"
+    "searchLimited": "搜尋僅限前 {count} 個結果",
+    "regexShort": "正規",
+    "jumpScanningHint": "已找到 {count} 處。可輸入更大的序號，找到後自動跳轉。",
+    "jumpPositiveInteger": "請輸入大於 0 的整數。",
+    "jumpWaiting": "正在搜尋全文，找到第 {target} 處後跳轉",
+    "jumpLocating": "正在定位第 {target} 處…",
+    "jumpMissing": "找不到第 {target} 處。全文共有 {count} 處符合。",
+    "jumpCancel": "取消跳轉",
+    "scanCount": "正在搜尋全文 · 已找到 {count} 處"
   },
   "sideBar": {
     "resize": "調整側邊欄寬度",
@@ -363,7 +375,8 @@
       "resize": "調整目錄寬度",
       "title": "大綱",
       "expandAll": "全部展開",
-      "collapseAll": "全部折疊"
+      "collapseAll": "全部折疊",
+      "unavailable": "無法載入大綱"
     },
     "icons": {
       "files": "檔案",
@@ -554,9 +567,11 @@
         "restoreLayoutStateNote": "重新啟動時，還原視窗大小、位置及側邊欄等版面配置。",
         "restoreEditors": "還原已開啟的檔案",
         "restoreEditorsNote": "重新啟動時，重新開啟上次的檔案分頁。",
-        "restoreViewState": "還原閱讀位置與選取範圍",
-        "restoreViewStateNote": "還原檔案時，回到上次閱讀位置並還原選取範圍。",
-        "failure": "無法儲存設定，仍使用先前的設定。"
+        "restoreViewState": "還原選取範圍與大綱摺疊狀態",
+        "restoreViewStateNote": "還原工作階段時，還原文件中的選取範圍與已摺疊的大綱標題。",
+        "failure": "無法儲存設定，仍使用先前的設定。",
+        "rememberDocumentScrollPosition": "記住每份文件的捲動位置",
+        "rememberDocumentScrollPositionNote": "重新開啟文件時回到上次閱讀的位置，重新啟動應用程式後也有效。"
       },
       "pandoc": {
         "title": "Pandoc 轉換",
@@ -573,7 +588,7 @@
         "tocRight": "右側",
         "showOpenedFiles": "顯示已開啟的檔案",
         "autoReveal": "在側邊欄中定位目前檔案",
-        "openFilesInPreviewMode": "按一下側邊欄檔案時重複使用預覽分頁；編輯或按兩下後保留該分頁",
+        "openFilesInPreviewMode": "按一下側邊欄檔案時重複使用預覽分頁。編輯預覽中的文件，或在側邊欄按兩下該檔案，會保留該分頁。",
         "excludePatterns": "檔案樹排除規則",
         "excludePatternsNotes": "符合任意 glob 規則的路徑將從檔案樹中排除。按 Enter 新增規則，按一下 × 刪除；規則內的逗號會保留。重新開啟資料夾以完整套用變更。",
         "removePattern": "刪除",
@@ -652,7 +667,20 @@
         "title": "寫作偏好",
         "autoCloseBrackets": "自動關閉括號",
         "autoCompleteMarkdown": "自動補全 Markdown 成對標記",
-        "autoCloseQuotes": "自動關閉引號"
+        "autoCloseQuotes": "自動關閉引號",
+        "selectAllBehavior": {
+          "title": "全選行為",
+          "progressive": "逐級選取",
+          "document": "直接全選文件（預設）",
+          "progressiveNote": "在視覺化編輯區先選取目前的內容，再按可擴大選取範圍。",
+          "documentNote": "在視覺化編輯區一次選取整份文件。"
+        },
+        "copyParagraphNewlines": {
+          "title": "複製時的段落換行",
+          "note": "控制一般複製時的段落間距，不影響儲存的 .md 檔案。切換換行複製快捷鍵（預設 Ctrl+Shift+C / ⌘⇧C）將自動使用另一種模式。",
+          "double": "標準 Markdown（雙換行）",
+          "single": "純文字視覺（單換行）"
+        }
       },
       "fileRepresentation": {
         "title": "檔案表示",
@@ -692,6 +720,53 @@
         "compactCodeMaxLines": "程式碼區塊最多顯示行數",
         "wrapCodeBlocks": "換行程式碼區塊",
         "sourceCodeLineNumbers": "在原始碼模式中顯示行號"
+      },
+      "layout": {
+        "title": "編輯版面",
+        "topFormatToolbar": "頂部格式工具列",
+        "topFormatToolbarNote": "預設收合，點按編輯器頂部的小箭頭即可展開。關閉後會隱藏工具列和箭頭。",
+        "formatToolbar": {
+          "fontSizePresets": "常用字級",
+          "fontSizeHint": "輸入正數字級，可用 px、pt、em、rem 或 %。只填數字時使用 px，清空可恢復預設字級。",
+          "expand": "展開格式工具列",
+          "collapse": "收合格式工具列",
+          "close": "關閉頂部格式工具列",
+          "closed": "頂部格式工具列已關閉",
+          "paragraphType": "段落類型",
+          "default": "預設",
+          "mixed": "混合",
+          "custom": "自訂",
+          "small": "小",
+          "large": "大",
+          "fontFamily": "字型",
+          "serif": "襯線",
+          "sansSerif": "無襯線",
+          "monospace": "等寬",
+          "colors": "色彩",
+          "textColor": "文字色彩",
+          "backgroundColor": "背景色彩",
+          "htmlDisabled": "在 Markdown 設定中啟用 HTML 後即可使用文字色彩、字級和字型。",
+          "Gray": "灰色",
+          "Red": "紅色",
+          "Orange": "橙色",
+          "Yellow": "黃色",
+          "Green": "綠色",
+          "Blue": "藍色",
+          "Purple": "紫色"
+        },
+        "wysiwyg": "所見即所得",
+        "split": "雙欄",
+        "sourcePosition": "雙欄排列",
+        "highlightCurrentBlock": "醒目標示預覽中的目前區塊",
+        "highlightStyle": "預覽醒目樣式",
+        "highlightEdge": "左側細直條",
+        "highlightLift": "輕浮層",
+        "highlightEdgeColor": "左側細直條顏色",
+        "highlightEdgeColorTheme": "跟隨主題",
+        "resizePanes": "調整雙欄寬度",
+        "sourceLeft": "左側編輯，右側預覽",
+        "sourceRight": "左側預覽，右側編輯",
+        "preview": "Markdown 預覽"
       }
     },
     "image": {
@@ -1002,7 +1077,8 @@
       "findPrevious": "尋找上一個",
       "replace": "取代",
       "findInFolder": "在資料夾中尋找",
-      "screenshot": "螢幕截圖"
+      "screenshot": "螢幕截圖",
+      "copyAlternateNewlines": "切換段落換行方式複製"
     },
     "paragraph": {
       "heading1": "標題 1",
@@ -1312,7 +1388,8 @@
     },
     "tabs": {
       "close": "關閉 {name}",
-      "preview": "{name}，預覽分頁"
+      "preview": "{name}，預覽分頁",
+      "loadingDocument": "正在開啟 {name}…"
     }
   },
   "readingMode": {
@@ -1331,5 +1408,25 @@
     "viewImage": "檢視圖片",
     "copyLink": "複製連結位址",
     "resumed": "已切換至編輯模式，自動儲存已恢復。"
+  },
+  "largeFile": {
+    "formattedCopyLimit": "跨頁選取範圍暫不支援帶格式複製。請使用一般複製或縮小選取範圍。",
+    "statisticsUnavailable": "全文未統計",
+    "pdfLimit": "文件超過 {limit} 的 PDF 匯出上限。",
+    "pasteLimit": "剪貼簿的文字超過 {limit} 的貼上上限。",
+    "replaceBlockLimit": "文件中有一個 Markdown 區塊過大，無法全部取代。純文字取代可在原始碼模式下進行。",
+    "diskSpace": "磁碟空間不足，無法儲存文件或復原記錄。",
+    "unbufferedOpenLimit": "文件過大，無法一次載入。請檢查檔案編碼。",
+    "clipboardLimit": "所選文字超過 {limit} 的複製上限。請縮小選取範圍後重試。",
+    "searchScanning": "正在搜尋全文…",
+    "searchRegexScope": "使用正規表示式（逐行比對）",
+    "searchLongLine": "有一行太長，無法使用正規表示式搜尋。請改用文字搜尋。",
+    "searchFailed": "無法完成文件搜尋。",
+    "locating": "正在定位文件…",
+    "replacementScan": "正在掃描全文… {percent}%",
+    "replacementApply": "正在套用取代…",
+    "editLimit": "請先儲存現有變更，再繼續新增文字。",
+    "reopen": "磁碟上的檔案已變更。請重新開啟以載入目前版本。",
+    "exportLimit": "文件過大，無法依選取的格式匯出或列印。"
   }
 }

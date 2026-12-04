@@ -36,6 +36,75 @@ test.describe('paragraphs and headings', () => {
         expect(await getMarkdown(page)).toContain('Setext Title');
     });
 
+    for (const prefix of ['#', '##']) {
+        test(`IME replacing a formatted suffix in ${prefix} restores the heading text color`, async ({ page, browserName }) => {
+            test.skip(browserName !== 'chromium', 'Requires Chromium native IME input');
+            await page.evaluate(markdown => window.muya!.setContent(markdown), `${prefix} Lead **old** suffix\n`);
+            const heading = page.locator(editor.atxHeading);
+            await heading.locator(editor.content).click();
+            await page.keyboard.press('End');
+            for (let i = 0; i < '**old** suffix'.length; i++)
+                await page.keyboard.press('Shift+ArrowLeft');
+            expect(await page.evaluate(() => document.getSelection()!.toString())).toBe('**old** suffix');
+
+            const cdp = await page.context().newCDPSession(page);
+            const replacement = '**old** 新的标题尾部';
+            await cdp.send('Input.imeSetComposition', { text: 'ceshi', selectionStart: 5, selectionEnd: 5 });
+            await cdp.send('Input.imeSetComposition', {
+                text: replacement,
+                selectionStart: replacement.length,
+                selectionEnd: replacement.length,
+            });
+            await cdp.send('Input.insertText', { text: replacement });
+            await page.keyboard.type('xyz');
+
+            await expect(heading.locator('font[color]')).toHaveCount(0);
+            await expect(heading.locator('strong')).toHaveText('old');
+            await expect.poll(() => getMarkdown(page)).toBe(`${prefix} Lead ${replacement}xyz\n`);
+        });
+
+        test(`text inserted at the revealed ${prefix} separator renders as heading text`, async ({ page, browserName }) => {
+            test.skip(browserName !== 'chromium', 'Requires Chromium native insertion at a span boundary');
+            await page.evaluate(markdown => window.muya!.setContent(markdown), `${prefix} Alpha\n`);
+            const heading = page.locator(editor.atxHeading);
+            const content = heading.locator(editor.content);
+            await content.click();
+            await page.keyboard.press('Home');
+            await content.locator(':scope > .mu-gray.mu-remove').nth(1).evaluate(separator => {
+                document.getSelection()!.collapse(separator.firstChild, 1);
+            });
+            await page.keyboard.insertText('继续输入');
+
+            await expect(content.locator(':scope > .mu-plain-text')).toHaveText('继续输入Alpha');
+            await expect(content.locator(editor.hiddenSyntax)).toHaveText(prefix);
+            await expect.poll(() => getMarkdown(page)).toBe(`${prefix} 继续输入Alpha\n`);
+        });
+    }
+
+    test('a caret placed in the next paragraph by clicking the gap hides the heading marker', async ({ page, browserName }) => {
+        test.skip(browserName !== 'chromium', 'Gap caret placement is Chromium-specific');
+        await page.evaluate(() => window.muya!.setContent('# Alpha\n\nparagraph below\n'));
+        const heading = page.locator(editor.atxHeading);
+        const content = heading.locator(editor.content);
+        const paragraph = page.locator(editor.paragraph);
+        await content.click();
+        await page.keyboard.press('Home');
+        await expect(content.locator(':scope > .mu-gray.mu-remove').first()).toHaveText('#');
+
+        const headingBox = (await heading.boundingBox())!;
+        const paragraphBox = (await paragraph.boundingBox())!;
+        await page.mouse.click(paragraphBox.x + 23, (headingBox.y + headingBox.height + paragraphBox.y) / 2);
+
+        await expect.poll(() => page.evaluate(() => window.muya!.getSelectionState())).toMatchObject({
+            kind: 'text',
+            anchor: { path: [1, 'text'] },
+            focus: { path: [1, 'text'] },
+        });
+        await expect(content.locator(editor.hiddenSyntax)).toHaveText('#');
+        await expect(heading).not.toHaveClass(/\bmu-active\b/);
+        await expect(paragraph).toHaveClass(/\bmu-active\b/);
+    });
+
     // ATX shortcut: typing `#`..`######` + a space at the start of an empty
     // paragraph converts it to an atx-heading of the matching level. The level
     // is taken from the hash count (`_convertToAtxHeading` in

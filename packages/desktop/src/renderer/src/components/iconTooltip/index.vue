@@ -3,6 +3,7 @@
     ref="tooltipRef"
     :content="content"
     :placement="placement"
+    :disabled="disabled"
     :trigger-keys="TRIGGER_KEYS"
     :show-after="HOVER_DELAY"
     :show-arrow="false"
@@ -26,7 +27,7 @@ import { ref, onBeforeUnmount } from 'vue'
 import type { Placement, TooltipInstance } from 'element-plus'
 import { isMac } from '@/util'
 
-withDefaults(defineProps<{ content: string; placement?: Placement }>(), {
+withDefaults(defineProps<{ content: string; placement?: Placement; disabled?: boolean }>(), {
   placement: 'bottom'
 })
 

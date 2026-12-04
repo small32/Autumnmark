@@ -18,7 +18,8 @@
           :markdown="markdown"
           :cursor="cursor"
           :muya-index-cursor="muyaIndexCursor"
-          :source-code="sourceCode && !currentFile?.readOnly"
+          :source-code="preferencesStore.isSourceMode && !currentFile?.readOnly"
+          :split-source-position="preferencesStore.editorLayout === 'split' ? preferencesStore.splitSourcePosition : undefined"
           :show-tab-bar="showTabBar"
           :text-direction="textDirection"
           :platform="platform"
@@ -88,7 +89,7 @@ const showImport = ref(false)
 
 const { windowActive, platform, init } = storeToRefs(mainStore)
 const { showTabBar } = storeToRefs(layoutStore)
-const { sourceCode, theme, customCss, textDirection, zoom } = storeToRefs(preferencesStore)
+const { theme, customCss, textDirection, zoom } = storeToRefs(preferencesStore)
 const { currentFile } = storeToRefs(editorStore)
 
 watch(

@@ -43,7 +43,7 @@ class Preference extends TypedEmitter<PreferenceEvents> {
   }
 
   getItem<T = unknown>(key: string): T {
-    return this.file.get()[key] as T
+    return this.file.getItem(key) as T
   }
 
   setItems(settings: Record<string, unknown> | null | undefined): void {

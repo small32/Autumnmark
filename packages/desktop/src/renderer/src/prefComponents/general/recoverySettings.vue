@@ -78,7 +78,7 @@ const actions: StartupAction[] = [
   'folder',
   'blank'
 ]
-const options = ['restoreLayoutState', 'restoreEditors', 'restoreViewState'] as const
+const options = ['restoreLayoutState', 'restoreEditors', 'restoreViewState', 'rememberDocumentScrollPosition'] as const
 const { t } = useI18n()
 const actionLabelKeys: Partial<Record<StartupAction, string>> = {
   folder: 'openDefaultDirectory',

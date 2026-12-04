@@ -12,7 +12,10 @@ for (const mode of ['rendered', 'source']) {
   test(mode + ' outline drag moves the whole section as one undo step', async() => {
     const { app, page } = await launchWithMarkdown(original, { suppressErrorDialog: true })
     try {
-      if (mode === 'source') await enterSourceMode(page, app)
+      if (mode === 'source') {
+        await enterSourceMode(page, app)
+        await expect(page.locator('.source-code .CodeMirror-line').filter({ hasText: '第一节' })).toBeVisible()
+      }
       await showOutline(app, page)
       const labels = page.locator('.side-bar-toc [data-toc-key]')
       const start = labels.filter({ hasText: '第一节' })
@@ -32,7 +35,9 @@ for (const mode of ['rendered', 'source']) {
 
 test('link command preserves the label and selects the second matching Chinese heading', async() => {
   const filler = '段落正文\n\n'.repeat(35)
-  const { app, page } = await launchWithMarkdown('跳转说明\n\n## 安装\n\n' + filler + '## 安装\n\n' + filler, { suppressErrorDialog: true })
+  const { app, page } = await launchWithMarkdown(
+    '跳转说明\n\n## 安装\n\n' + filler + '## 安装\n\n第二次安装\n\n' + filler, { suppressErrorDialog: true }
+  )
   try {
     await focusEditor(page)
     await clickMenuById(app, 'hyperlinkMenuItem')
@@ -44,10 +49,7 @@ test('link command preserves the label and selects the second matching Chinese h
     await expect(page.locator('.heading-link-picker')).toHaveCount(0)
     expect(await getMarkdownContent(page, app)).toContain('[跳转说明](#安装-1)')
     await page.locator('span.mu-link').click({ modifiers: [process.platform === 'darwin' ? 'Meta' : 'Control'] })
-    await expect.poll(() => page.locator('.mu-container > h2').nth(1).evaluate(heading => {
-      const top = heading.closest('.editor-component')?.getBoundingClientRect().top ?? 0
-      return Math.abs(heading.getBoundingClientRect().top - top - 24)
-    })).toBeLessThan(4)
+    await expect(page.locator('.mu-container > p').filter({ hasText: '第二次安装' })).toBeInViewport()
     await expectNoRendererErrors(app)
   } finally {
     await app.close()

@@ -46,6 +46,6 @@ export default function delEmStrongFac(
     return [
         h(COMMON_MARKER, startMarker),
         h(`${type}.${CLASS_NAMES.MU_INLINE_RULE}`, content),
-        h(COMMON_MARKER, endMarker),
+        h(`${COMMON_MARKER}.${CLASS_NAMES.MU_INLINE_FORMAT_END}`, endMarker),
     ];
 }

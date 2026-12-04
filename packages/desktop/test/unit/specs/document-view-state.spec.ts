@@ -32,6 +32,30 @@ const rendered = (markdown: string) => {
 const sourceView = (editor: CodeMirror.Editor) => ({ editor, container: document.createElement('div') })
 const adapter = new DocumentViewAdapter(hash)
 describe('document view adapters with reconstructed editors', () => {
+  it('restores the saved block-relative position after estimated heights change', async() => {
+    const markdown = '# First\n\nSecond paragraph'
+    const view = rendered(markdown)
+    view.container.scrollTop = 800
+    const anchor = { blockIndex: 1, offsetPx: -12 }
+    vi.spyOn(view.engine, 'captureEstimatedScrollAnchor').mockReturnValue(anchor)
+    const state = await adapter.capture(markdown, { rendered: view, documentId: 'buffered-doc' })
+    expect(state.renderedScrollAnchor).toEqual(anchor)
+    expect(state.renderedScrollTopPx).toBe(800)
+    expect(adapter.capturedScrollAnchor({ id: 'buffered-doc', markdown, viewState: state })).toEqual(anchor)
+    expect(adapter.capturedScrollAnchor({
+      id: 'buffered-doc', markdown: 'Changed document', viewState: state
+    })).toBeUndefined()
+    const reopened = rendered(markdown)
+    const resolveAnchor = vi.spyOn(reopened.engine, 'scrollTopForAnchor').mockReturnValue(1200)
+    await adapter.restore(markdown, state, { rendered: reopened, preserveCaret: true })
+    expect(resolveAnchor).toHaveBeenCalledWith(anchor)
+    expect(reopened.container.scrollTop).toBe(1200)
+    resolveAnchor.mockClear()
+    await adapter.restore('Changed document', state, { rendered: reopened, preserveCaret: true })
+    expect(resolveAnchor).not.toHaveBeenCalled()
+    expect(reopened.container.scrollTop).toBe(800)
+  })
+
   it('hashes UTF-8 Markdown with the shared browser hashing utility', async() => {
     vi.spyOn(window, 'crypto', 'get').mockReturnValue(webcrypto as unknown as Crypto)
     const markdown = '# 标题 🌱\n'

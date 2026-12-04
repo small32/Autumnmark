@@ -1,15 +1,57 @@
 <template>
   <div
     class="side-bar-toc"
+    :class="[{ 'side-bar-toc-overflow': !wordWrapInToc, 'side-bar-toc-wordwrap': wordWrapInToc }]"
     @dragstart.capture="startDrag"
     @dragover.capture="dragOver"
     @dragleave.capture="leaveDrag"
     @drop.capture="dropSection"
     @dragend.capture="finishDrag"
-    :class="[{ 'side-bar-toc-overflow': !wordWrapInToc, 'side-bar-toc-wordwrap': wordWrapInToc }]"
   >
+    <p
+      v-if="props.visible !== false && partial && (scanning || buffered?.failed)"
+      class="outline-progress"
+      role="status"
+    >
+      {{ buffered?.failed ? t('sideBar.toc.unavailable') : t('commandPalette.loadingHeadings') }}
+      <template v-if="scanning && buffered">
+        {{ Math.floor(100 * buffered.scannedPages / buffered.pageCount) }}%
+      </template>
+    </p>
+    <virtual-outline
+      v-if="props.visible !== false && useVirtual && outlineCount"
+      :key="currentFile?.id"
+      :model="virtualModel"
+      :count="outlineCount"
+      :revision="buffered?.projection"
+      :live-titles="buffered?.liveTitles"
+      :wrap="wordWrapInToc"
+      :filtered="defaultCollapsed || collapsedKeys.size > 0"
+      :collapsed="isCollapsed"
+      :active="activeOutlineSlug"
+      :follow="!preserveOutlinePosition"
+      :label="t('sideBar.toc.title')"
+      :position="currentFile && scrollPositions.get(currentFile.id) || undefined"
+      @select="row => handleClick(row.item)"
+      @toggle="key => setCollapsed(key, !isCollapsed(key))"
+      @position="rememberPosition"
+    >
+      <template #default="{ row, title }">
+        <!-- eslint-disable vue/no-v-html -- sanitized by labelHtmlOf -->
+        <span
+          class="el-tree-node__label"
+          :draggable="!currentFile?.readOnly && !scanning && !buffered?.updating && !buffered?.failed"
+          :class="dropMark && dropMark.key === row.key ? 'toc-drop-' + dropMark.side : undefined"
+          :data-toc-key="row.key"
+          :data-outline-index="row.index"
+          :title="title.content"
+          v-html="labelHtmlOf({ label: title.content, labelHtml: title.contentHtml })"
+        />
+        <!-- eslint-enable vue/no-v-html -->
+      </template>
+    </virtual-outline>
     <el-tree
-      v-if="keyedToc.length"
+      v-else-if="props.visible !== false && keyedToc.length"
       :key="currentFile?.id"
       ref="tocTreeRef"
       :data="keyedToc"
@@ -42,7 +84,7 @@
       </template>
     </el-tree>
     <p
-      v-else
+      v-else-if="props.visible !== false && !scanning && !buffered?.failed"
       class="outline-empty"
       role="status"
     >
@@ -63,6 +105,9 @@ import { sanitize, TOC_DOMPURIFY_CONFIG } from '@/util/dompurify'
 import bus from '../../bus'
 import { storeToRefs } from 'pinia'
 import { ArrowRight } from '@element-plus/icons-vue'
+import VirtualOutline, { type OutlineScrollPosition } from './virtualOutline.vue'
+import { outlineItemForDisplay, outlineItemId, OutlineRows, VIRTUAL_OUTLINE_MIN_ITEMS, type OutlineItem } from '@/util/virtualOutline'
+import { usesMarkdownViewport } from '@shared/types/files'
 import { useI18n } from 'vue-i18n'
 import type { TreeInstance } from 'element-plus'
 
@@ -75,10 +120,10 @@ const preferencesStore = usePreferencesStore()
 const tocTreeRef = ref<TreeInstance | null>(null)
 // Heading updates during a TOC jump describe the animation's intermediate
 // sections; they must not move the outline the user is browsing.
-let preserveOutlinePosition = false
+const preserveOutlinePosition = ref(false)
 const resumeFollowingDocument = (event: Event): void => {
   if (event.target instanceof Element && event.target.closest('.document-body')) {
-    preserveOutlinePosition = false
+    preserveOutlinePosition.value = false
   }
 }
 const navigationEvents = ['wheel', 'pointerdown', 'keydown'] as const
@@ -109,27 +154,94 @@ const plainLabel = (data: TocNodeData): string =>
 const escapeHtml = (text: string): string =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
+const MAX_SANITIZED_LABEL_CACHE = 512
+const sanitizedLabelCache = new Map<string, string>()
+
 const labelHtmlOf = (data: TocNodeData): string => {
   const html = typeof data.labelHtml === 'string' ? data.labelHtml : ''
-  return html ? sanitize(html, TOC_DOMPURIFY_CONFIG) : escapeHtml(plainLabel(data))
+  if (!html) return escapeHtml(plainLabel(data))
+  const cached = sanitizedLabelCache.get(html)
+  if (cached !== undefined) return cached
+  const sanitized = sanitize(html, TOC_DOMPURIFY_CONFIG)
+  if (sanitizedLabelCache.size >= MAX_SANITIZED_LABEL_CACHE) {
+    const oldest = sanitizedLabelCache.keys().next().value
+    if (oldest !== undefined) sanitizedLabelCache.delete(oldest)
+  }
+  sanitizedLabelCache.set(html, sanitized)
+  return sanitized
 }
 
 const { toc, currentFile } = storeToRefs(editorStore)
 const { wordWrapInToc } = storeToRefs(preferencesStore)
+const partial = computed(() => usesMarkdownViewport(currentFile.value) && currentFile.value?.bufferedViewportPartial !== false)
+const buffered = computed(() => {
+  const status = editorStore.bufferedOutline
+  return status?.fileId === currentFile.value?.id ? status : undefined
+})
+const items = computed(() => {
+  if (partial.value) return buffered.value?.items
+  const headings = editorStore.listToc
+  return headings.length >= VIRTUAL_OUTLINE_MIN_ITEMS ? headings.map(outlineItemForDisplay) : headings
+})
+const activeOutlineSlug = computed(() => {
+  const slug = editorStore.activeHeadingSlug
+  if (partial.value || !slug) return slug
+  const item = editorStore.listToc.find(item => item.slug === slug)
+  return item ? outlineItemId(item) ?? null : null
+})
+const outlineCount = computed(() => {
+  void buffered.value?.scannedPages
+  return items.value?.length ?? 0
+})
+const hasHeadings = computed(() => outlineCount.value > 0)
+const scanning = computed(() => partial.value && !buffered.value?.failed &&
+  (!buffered.value || buffered.value.scannedPages < buffered.value.pageCount))
+const useVirtual = computed(() => partial.value || outlineCount.value >= VIRTUAL_OUTLINE_MIN_ITEMS)
+let rows = new OutlineRows()
+let previousItems: readonly OutlineItem[] | undefined
+let previousProjection: { fileId: string; id: number } | undefined
+const virtualModel = computed(() => {
+  void outlineCount.value
+  const status = partial.value ? buffered.value : undefined
+  const change = status?.change
+  const nextItems = items.value
+  if (previousItems !== nextItems) {
+    if (nextItems && change && previousProjection?.fileId === status?.fileId &&
+      previousProjection?.id === change.previousProjection &&
+      (change.labelsUnchanged || rows.canReplaceItems(change.start, change.previousEnd, change.count, nextItems))) {
+      if (!change.labelsUnchanged) rows.replaceItems(change.start, change.previousEnd, nextItems)
+    } else if (!nextItems || !rows.matches(nextItems)) rows = new OutlineRows()
+    previousItems = nextItems
+  }
+  previousProjection = status && status.projection !== undefined ? { fileId: status.fileId, id: status.projection } : undefined
+  if (nextItems && useVirtual.value) rows.append(nextItems)
+  return rows
+})
+const scrollPositions = new Map<string, OutlineScrollPosition>()
+function rememberPosition(position: OutlineScrollPosition): void {
+  if (currentFile.value) scrollPositions.set(currentFile.value.id, position)
+}
+watch(() => editorStore.tabs.map(tab => tab.id), ids => {
+  for (const id of scrollPositions.keys()) {
+    if (!ids.includes(id)) scrollPositions.delete(id)
+  }
+})
 
 // Stable per-node key so el-tree preserves the user's expand/collapse state
 // across content edits (#3028) and tab switches (#3791). See deriveKeyedToc.
-const keyedToc = computed<KeyedTocNode[]>(() => deriveKeyedToc(toc.value))
+const keyedToc = computed<KeyedTocNode[]>(() => useVirtual.value ? [] : deriveKeyedToc(toc.value))
 
 let drag: { session: OutlineMoveSession; source: number; fileId: string; sourceMode: boolean; toc: typeof toc.value } | undefined
 const dropMark = ref<{ key: string; side: DropSide }>()
 
 function dragRow(event: DragEvent) {
   const row = event.target instanceof Element ? event.target.closest('.el-tree-node__content') : null
-  const key = row?.querySelector<HTMLElement>('[data-toc-key]')?.dataset.tocKey
+  const data = row?.querySelector<HTMLElement>('[data-toc-key]')?.dataset
+  const key = data?.tocKey
+  if (row && key && data?.outlineIndex !== undefined) return { row, key, index: Number(data.outlineIndex) }
   const node = key ? tocTreeRef.value?.getNode(key) : undefined
   if (!row || !node || !key) return
-  const index = editorStore.listToc.findIndex(item => item.slug === node.data.slug)
+  const index = editorStore.listToc.findIndex(item => outlineItemId(item) === node.data.slug)
   if (index >= 0) return { row, key, index }
 }
 
@@ -144,7 +256,7 @@ function startDrag(event: DragEvent) {
   const file = currentFile.value
   if (!target || !file || file.readOnly || !event.dataTransfer) return
   bus.emit('begin-outline-move', (session: OutlineMoveSession) => {
-    drag = { session, source: target.index, fileId: file.id, sourceMode: preferencesStore.sourceCode, toc: toc.value }
+    drag = { session, source: target.index, fileId: file.id, sourceMode: preferencesStore.isSourceMode, toc: toc.value }
   })
   if (!drag) {
     event.preventDefault()
@@ -156,7 +268,7 @@ function startDrag(event: DragEvent) {
 
 function dropTarget(event: DragEvent) {
   if (!drag || drag.fileId !== currentFile.value?.id || currentFile.value.readOnly ||
-      drag.sourceMode !== preferencesStore.sourceCode || drag.toc !== toc.value) return
+      drag.sourceMode !== preferencesStore.isSourceMode || drag.toc !== toc.value) return
   const target = dragRow(event)
   if (!target) return
   const rect = target.row.getBoundingClientRect()
@@ -168,6 +280,7 @@ function dropTarget(event: DragEvent) {
 function dragOver(event: DragEvent) {
   if (!drag) return
   event.preventDefault()
+  event.stopPropagation()
   const target = dropTarget(event)
   dropMark.value = target
   if (event.dataTransfer) event.dataTransfer.dropEffect = target ? 'move' : 'none'
@@ -190,23 +303,31 @@ function dropSection(event: DragEvent) {
 }
 
 const collapsedKeys = computed(() => new Set(currentFile.value?.tocCollapsedKeys ?? []))
+const collapsedByDefault = '*'
+const defaultCollapsed = computed(() => collapsedKeys.value.has(collapsedByDefault))
+const isCollapsed = (key: string): boolean => collapsedKeys.value.has(key) !== defaultCollapsed.value
 let restoringTree = false
 watch(() => currentFile.value?.id, () => {
-  preserveOutlinePosition = false
+  preserveOutlinePosition.value = false
 })
+
+function setCollapsed(key: string, collapsed: boolean): void {
+  if (!currentFile.value) return
+  const next = new Set(collapsedKeys.value)
+  if (collapsed !== defaultCollapsed.value) next.add(key)
+  else next.delete(key)
+  currentFile.value.tocCollapsedKeys = [...next]
+  documentViewChanged()
+}
 
 const onCollapse = (data: { key?: string }): void => {
   if (restoringTree || !currentFile.value || !data.key) return
-  currentFile.value.tocCollapsedKeys = [...new Set(collapsedKeys.value).add(data.key)]
-  documentViewChanged()
+  setCollapsed(data.key, true)
 }
 
 const onExpand = (data: { key?: string }): void => {
   if (restoringTree || !currentFile.value || !data.key) return
-  const next = new Set(collapsedKeys.value)
-  next.delete(data.key)
-  currentFile.value.tocCollapsedKeys = [...next]
-  documentViewChanged()
+  setCollapsed(data.key, false)
 }
 
 const branchKeys = computed(() => {
@@ -220,25 +341,31 @@ const branchKeys = computed(() => {
   visit(keyedToc.value)
   return keys
 })
-const canToggleAll = computed(() => branchKeys.value.length > 0)
-const allCollapsed = computed(() => keyedToc.value.every(node =>
-  !node.children.length || collapsedKeys.value.has(node.key)
-))
+const canToggleAll = computed(() => {
+  void outlineCount.value
+  return useVirtual.value ? virtualModel.value.hasBranches : branchKeys.value.length > 0
+})
+const allCollapsed = computed(() => {
+  void outlineCount.value
+  return useVirtual.value
+    ? virtualModel.value.rootBranches.every(row => isCollapsed(row.key))
+    : keyedToc.value.every(node => !node.children.length || isCollapsed(node.key))
+})
 const setAllExpanded = (expanded: boolean): void => {
   if (!currentFile.value || !canToggleAll.value) return
-  currentFile.value.tocCollapsedKeys = expanded ? [] : [...branchKeys.value]
+  currentFile.value.tocCollapsedKeys = expanded ? [] : useVirtual.value ? [collapsedByDefault] : [...branchKeys.value]
   documentViewChanged()
 }
 const toggleAll = (): void => setAllExpanded(allCollapsed.value)
 
-defineExpose({ canToggleAll, allCollapsed, setAllExpanded, toggleAll })
+defineExpose({ hasHeadings, canToggleAll, allCollapsed, setAllExpanded, toggleAll })
 
 // Hidden descendants keep their own state, without expanding their ancestors.
 const expandedKeys = computed<string[]>(() => {
   const keys: string[] = []
   const walk = (nodes: KeyedTocNode[]): void => {
     for (const node of nodes) {
-      if (!collapsedKeys.value.has(node.key)) keys.push(node.key)
+      if (!isCollapsed(node.key)) keys.push(node.key)
       walk(node.children)
     }
   }
@@ -246,40 +373,59 @@ const expandedKeys = computed<string[]>(() => {
   return keys
 })
 
-watch([() => currentFile.value?.id, keyedToc, collapsedKeys], async() => {
+let restoreTreeFrame: number | null = null
+const cancelRestoreTreeFrame = (): void => {
+  if (restoreTreeFrame !== null) {
+    cancelAnimationFrame(restoreTreeFrame)
+    restoreTreeFrame = null
+  }
+}
+
+watch([() => props.visible, () => currentFile.value?.id, keyedToc, collapsedKeys], () => {
+  cancelRestoreTreeFrame()
+  if (props.visible === false) return
   const tabId = currentFile.value?.id
   const nodes = keyedToc.value
-  await nextTick()
-  if (tabId !== currentFile.value?.id || nodes !== keyedToc.value) return
-  const tree = tocTreeRef.value
-  if (!tree) return
+  const apply = () => {
+    restoreTreeFrame = null
+    if (props.visible === false || tabId !== currentFile.value?.id || nodes !== keyedToc.value) return
+    const tree = tocTreeRef.value
+    if (!tree) return
 
-  // default-expanded-keys only expands nodes; a rebuilt tree also needs collapses.
-  const restore = (items: KeyedTocNode[]): void => {
-    for (const item of items) {
-      const node = tree.getNode(item.key)
-      if (node) {
-        const expanded = !collapsedKeys.value.has(item.key)
-        if (node.expanded !== expanded) {
-          if (expanded) node.expand(undefined, false)
-          else node.collapse()
+    // default-expanded-keys only expands nodes; a rebuilt tree also needs collapses.
+    const restore = (items: KeyedTocNode[]): void => {
+      for (const item of items) {
+        const node = tree.getNode(item.key)
+        if (node) {
+          const expanded = !isCollapsed(item.key)
+          if (node.expanded !== expanded) {
+            if (expanded) node.expand(undefined, false)
+            else node.collapse()
+          }
         }
+        restore(item.children)
       }
-      restore(item.children)
+    }
+    restoringTree = true
+    try {
+      restore(nodes)
+    } finally {
+      restoringTree = false
     }
   }
-  restoringTree = true
-  try {
-    restore(nodes)
-  } finally {
-    restoringTree = false
+  if (typeof requestAnimationFrame === 'function') {
+    restoreTreeFrame = requestAnimationFrame(apply)
+  } else {
+    void nextTick(apply)
   }
 }, { flush: 'post', immediate: true })
 
-// The store names the caret's heading by engine slug; el-tree keys its nodes by
-// githubSlug. Both sit on the same node, so one resolves to the other.
+onBeforeUnmount(() => {
+  cancelRestoreTreeFrame()
+})
+
 const activeNodeKey = computed<string>(() => {
-  const slug = editorStore.activeHeadingSlug
+  const slug = activeOutlineSlug.value
   if (typeof slug !== 'string') return ''
   const findKey = (nodes: KeyedTocNode[]): string => {
     for (const node of nodes) {
@@ -292,13 +438,17 @@ const activeNodeKey = computed<string>(() => {
   return findKey(keyedToc.value)
 })
 
+const isTocHidden = (): boolean => props.visible === false
+
 // The current-node-key prop also expands ancestors, so synchronize only through
 // the setter to preserve user-collapsed sections during heading changes.
 const revealActiveHeading = async(): Promise<void> => {
+  if (isTocHidden()) return
   await nextTick()
+  if (isTocHidden()) return
   const tree = tocTreeRef.value
   tree?.setCurrentKey(activeNodeKey.value || undefined, false)
-  if (!tree || props.visible === false) return
+  if (!tree) return
   const treeElement = tree.$el as HTMLElement
   let node = activeNodeKey.value ? tree.getNode(activeNodeKey.value) : null
   for (let ancestor = node?.parent; ancestor?.level; ancestor = ancestor.parent) {
@@ -306,7 +456,7 @@ const revealActiveHeading = async(): Promise<void> => {
   }
   if (!node) return
   tree.setCurrentKey(node.key, false)
-  if (preserveOutlinePosition) return
+  if (preserveOutlinePosition.value) return
   const label = Array.from(treeElement.querySelectorAll<HTMLElement>('[data-toc-key]'))
     .find(element => element.dataset.tocKey === node.key)
   if (!label) return
@@ -318,10 +468,11 @@ const revealActiveHeading = async(): Promise<void> => {
 watch([activeNodeKey, () => props.visible, keyedToc, expandedKeys], revealActiveHeading, { flush: 'post' })
 
 const handleClick = (data: { slug?: unknown }): void => {
-  // Skip headings without usable slugs; the editor resolves scroll targets by slug.
-  if (typeof data.slug !== 'string' || data.slug.length === 0) return
-  preserveOutlinePosition = true
-  bus.emit('scroll-to-header', data.slug)
+  if (typeof data.slug !== 'string' || !data.slug) return
+  const slug = partial.value ? data.slug : editorStore.listToc.find(item => outlineItemId(item) === data.slug)?.slug
+  if (!slug) return
+  preserveOutlinePosition.value = true
+  bus.emit('scroll-to-header', slug)
 }
 </script>
 
@@ -352,7 +503,13 @@ const handleClick = (data: { slug?: unknown }): void => {
   line-height: 1.6;
 }
 
-.side-bar-toc .el-tree-node {
+.outline-progress {
+  margin: 4px 10px;
+  color: var(--sideBarColor);
+  font-size: 12px;
+}
+
+.side-bar-toc .el-tree-node:not(.virtual-outline-row) {
   margin-top: 8px;
 }
 

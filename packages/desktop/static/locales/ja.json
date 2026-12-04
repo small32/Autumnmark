@@ -133,7 +133,9 @@
       "screenshot": "スクリーンショット",
       "lineEnding": "改行コード",
       "lineEndingCrlf": "CRLF (Windows)",
-      "lineEndingLf": "LF (Mac)"
+      "lineEndingLf": "LF (Mac)",
+      "copyAsSingleNewline": "コピー（単一改行）",
+      "copyAsStandardMarkdown": "コピー（標準 Markdown）"
     },
     "paragraph": {
       "title": "段落",
@@ -301,7 +303,9 @@
       "showInFolder": "フォルダーの表示",
       "showInSideBar": "サイドバーに表示",
       "openContainingFolder": "ファイルのあるフォルダーをサイドバーで開く"
-    }
+    },
+    "copyAsSingleNewline": "コピー（単一改行）",
+    "copyAsStandardMarkdown": "コピー（標準 Markdown）"
   },
   "search": {
     "searchPlaceholder": "検索",
@@ -320,7 +324,15 @@
     "invalidRegex": "無効な正規表現 \"{pattern}\"",
     "regexMatchEmpty": "正規表現が空文字列 \"{pattern}\" に一致",
     "searchResultInfo": "{fileCount} 個のファイルで {matchCount} 件一致",
-    "searchLimited": "最初の {count} 件まで表示しています"
+    "searchLimited": "最初の {count} 件まで表示しています",
+    "regexShort": "正規表現",
+    "jumpScanningHint": "現在 {count} 件見つかっています。それより大きい番号を入力すると、見つかり次第移動します。",
+    "jumpPositiveInteger": "正の整数を入力してください。",
+    "jumpWaiting": "文書全体を検索中です。{target} 件目が見つかり次第移動します。",
+    "jumpLocating": "{target} 件目に移動中…",
+    "jumpMissing": "{target} 件目は見つかりませんでした。文書全体で {count} 件一致しました。",
+    "jumpCancel": "移動を取り消す",
+    "scanCount": "文書全体を検索中 · {count} 件見つかりました"
   },
   "sideBar": {
     "resize": "サイドバーの幅を調整",
@@ -363,7 +375,8 @@
       "resize": "目次の幅を変更",
       "title": "目次",
       "expandAll": "すべて展開",
-      "collapseAll": "すべて折りたたむ"
+      "collapseAll": "すべて折りたたむ",
+      "unavailable": "アウトラインを読み込めませんでした"
     },
     "icons": {
       "files": "ファイル",
@@ -554,9 +567,11 @@
         "restoreLayoutStateNote": "再起動時に、ウィンドウのサイズ、位置、サイドバーなどのレイアウトを復元します。",
         "restoreEditors": "開いていたファイルを復元",
         "restoreEditorsNote": "再起動時に、前回のファイルタブを開き直します。",
-        "restoreViewState": "閲覧位置と選択範囲を復元",
-        "restoreViewStateNote": "ファイルの復元時に、前回の閲覧位置と選択範囲を復元します。",
-        "failure": "設定を保存できませんでした。以前の設定を引き続き使用します。"
+        "restoreViewState": "選択範囲とアウトラインの折りたたみ状態を復元",
+        "restoreViewStateNote": "セッションを復元するときに、テキストの選択範囲と見出しの折りたたみ状態を復元します。",
+        "failure": "設定を保存できませんでした。以前の設定を引き続き使用します。",
+        "rememberDocumentScrollPosition": "文書ごとにスクロール位置を記憶",
+        "rememberDocumentScrollPositionNote": "文書を開き直したときに前回の閲覧位置に戻ります。アプリの再起動後も有効です。"
       },
       "pandoc": {
         "title": "Pandoc 変換",
@@ -573,7 +588,7 @@
         "tocRight": "右側",
         "showOpenedFiles": "開いているファイルを表示",
         "autoReveal": "サイドバーで現在のファイルを表示",
-        "openFilesInPreviewMode": "サイドバーのファイルをプレビュータブで開きます。編集またはダブルクリックするとタブが保持されます。",
+        "openFilesInPreviewMode": "サイドバーのファイルをプレビュータブで開きます。プレビューを編集するか、サイドバーでファイルをダブルクリックするとタブが保持されます。",
         "excludePatterns": "ファイルツリーの除外ルール",
         "excludePatternsNotes": "いずれかの glob ルールに一致するパスをファイルツリーから除外します。Enter キーでルールを追加し、× をクリックして削除します。ルール内のカンマはそのまま保持されます。変更を完全に適用するには、フォルダーを開き直してください。",
         "removePattern": "削除",
@@ -652,7 +667,20 @@
         "title": "執筆設定",
         "autoCloseBrackets": "括弧を自動で閉じる",
         "autoCompleteMarkdown": "Markdown 記号のペアを自動補完",
-        "autoCloseQuotes": "引用符を自動で閉じる"
+        "autoCloseQuotes": "引用符を自動で閉じる",
+        "selectAllBehavior": {
+          "title": "すべて選択の動作",
+          "progressive": "段階的に選択",
+          "document": "文書全体を選択（既定）",
+          "progressiveNote": "ビジュアルエディターで現在の内容を先に選択し、繰り返すたびに選択範囲を広げます。",
+          "documentNote": "ビジュアルエディターで文書全体を一度に選択します。"
+        },
+        "copyParagraphNewlines": {
+          "title": "コピー時の段落改行",
+          "note": "通常のコピー時の段落間隔を設定します。保存される Markdown ファイルには影響しません。別モードのコピーショートカット（既定 Ctrl+Shift+C / ⌘⇧C）は常にもう一方のモードを使用します。",
+          "double": "標準 Markdown（二重改行）",
+          "single": "プレーンテキスト表示（単一改行）"
+        }
       },
       "fileRepresentation": {
         "title": "ファイルの表示形式",
@@ -692,6 +720,53 @@
         "compactCodeMaxLines": "コードブロックの最大表示行数",
         "wrapCodeBlocks": "コードブロックを折り返し",
         "sourceCodeLineNumbers": "ソースコードモードで行番号を表示"
+      },
+      "layout": {
+        "title": "編集レイアウト",
+        "topFormatToolbar": "上部の書式ツールバー",
+        "topFormatToolbarNote": "初期状態では折りたたまれています。エディター上部の矢印をクリックすると展開できます。この設定をオフにするとツールバーと矢印が非表示になります。",
+        "formatToolbar": {
+          "fontSizePresets": "定型の文字サイズ",
+          "fontSizeHint": "正の数を入力してください。単位は px、pt、em、rem、% が使えます。単位を省くと px になり、空欄にすると既定のサイズに戻ります。",
+          "expand": "書式ツールバーを展開",
+          "collapse": "書式ツールバーを折りたたむ",
+          "close": "書式ツールバーを閉じる",
+          "closed": "書式ツールバーを閉じました",
+          "paragraphType": "ブロックの種類",
+          "default": "既定",
+          "mixed": "混在",
+          "custom": "カスタム",
+          "small": "小",
+          "large": "大",
+          "fontFamily": "フォント",
+          "serif": "セリフ",
+          "sansSerif": "サンセリフ",
+          "monospace": "等幅",
+          "colors": "色",
+          "textColor": "文字色",
+          "backgroundColor": "背景色",
+          "htmlDisabled": "文字色、サイズ、フォントを変更するには Markdown 設定で HTML を有効にしてください。",
+          "Gray": "灰色",
+          "Red": "赤",
+          "Orange": "オレンジ",
+          "Yellow": "黄",
+          "Green": "緑",
+          "Blue": "青",
+          "Purple": "紫"
+        },
+        "wysiwyg": "WYSIWYG",
+        "split": "分割表示",
+        "sourcePosition": "ペインの配置",
+        "highlightCurrentBlock": "プレビューで現在のブロックを強調表示",
+        "highlightStyle": "プレビューの強調表示スタイル",
+        "highlightEdge": "左端の細いバー",
+        "highlightLift": "控えめな浮き上がり",
+        "highlightEdgeColor": "左端のバーの色",
+        "highlightEdgeColorTheme": "テーマに従う",
+        "resizePanes": "分割ペインの幅を調整",
+        "sourceLeft": "左にソース、右にプレビュー",
+        "sourceRight": "左にプレビュー、右にソース",
+        "preview": "Markdown プレビュー"
       }
     },
     "image": {
@@ -1002,7 +1077,8 @@
       "findPrevious": "前を検索",
       "replace": "置換",
       "findInFolder": "フォルダー内の検索",
-      "screenshot": "スクリーンショット"
+      "screenshot": "スクリーンショット",
+      "copyAlternateNewlines": "別モードの段落改行でコピー"
     },
     "paragraph": {
       "heading1": "見出し 1",
@@ -1312,7 +1388,8 @@
     },
     "tabs": {
       "close": "{name} を閉じる",
-      "preview": "{name}、プレビュータブ"
+      "preview": "{name}、プレビュータブ",
+      "loadingDocument": "{name} を開いています…"
     }
   },
   "readingMode": {
@@ -1331,5 +1408,25 @@
     "viewImage": "画像を表示",
     "copyLink": "リンクのアドレスをコピー",
     "resumed": "編集モードになりました。自動保存を再開しました。"
+  },
+  "largeFile": {
+    "formattedCopyLimit": "現在の表示範囲を超える選択には、書式付きコピーを使用できません。通常のコピーを使うか、選択範囲を小さくしてください。",
+    "statisticsUnavailable": "文書全体の統計は未集計です",
+    "pdfLimit": "文書が PDF 書き出しの入力上限（{limit}）を超えています。",
+    "pasteLimit": "クリップボードのテキストが貼り付けの上限（{limit}）を超えています。",
+    "replaceBlockLimit": "Markdown ブロックが大きすぎるため、すべて置換できません。プレーンテキストの置換にはソースモードをお使いください。",
+    "diskSpace": "文書または取り消し履歴を保存するためのディスク空き容量が不足しています。",
+    "unbufferedOpenLimit": "文書が大きすぎるため、ページ分割せずに読み込めません。ファイルの文字コードを確認してください。",
+    "clipboardLimit": "選択したテキストがコピーの上限（{limit}）を超えています。選択範囲を小さくして、もう一度お試しください。",
+    "searchScanning": "文書全体を検索中…",
+    "searchRegexScope": "正規表現を使用（行単位で照合）",
+    "searchLongLine": "正規表現で検索するには長すぎる行があります。通常のテキスト検索を使用してください。",
+    "searchFailed": "文書の検索を完了できませんでした。",
+    "locating": "文書内の移動先を読み込み中…",
+    "replacementScan": "文書を検索中… {percent}%",
+    "replacementApply": "置換を適用中…",
+    "editLimit": "テキストを追加する前に、未保存の変更を保存してください。",
+    "reopen": "ディスク上のファイルが変更されました。開き直して現在のバージョンを読み込んでください。",
+    "exportLimit": "文書が大きすぎるため、選択した形式で書き出しまたは印刷できません。"
   }
 }

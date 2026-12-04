@@ -5,6 +5,8 @@ import { EVENT_KEYS } from '../config';
 import { atxHeadingPrefixLength } from '../state/headings';
 import runSanitize from './dompurify';
 
+export { firstWordOfInfo, type IFenceLine, parseFenceLine } from './fenceLine';
+
 interface IUnion {
     start: number;
     end: number;
@@ -50,32 +52,6 @@ export function snakeToCamel(name: string) {
     return name.replace(/_([a-z])/g, (_p0, p1) => p1.toUpperCase());
 }
 
-// Highlight only the first non-whitespace word; preserve the full fence info string elsewhere.
-export function firstWordOfInfo(info: string): string {
-    return info.trimStart().match(/\S*/)?.[0] ?? '';
-}
-
-export interface IFenceLine {
-    fenceChar: '`' | '~';
-    fenceLength: number;
-    info: string;
-}
-
-const FENCE_LINE_REG = /^ {0,3}(`{3,}|~{3,})([^\n]*)/;
-
-// Return null for invalid opening fences. Backtick info strings cannot contain backticks; tilde info can.
-export function parseFenceLine(text: string): IFenceLine | null {
-    const match = FENCE_LINE_REG.exec(text);
-    if (!match)
-        return null;
-
-    const fence = match[1];
-    const info = match[2];
-    if (fence[0] === '`' && info.includes('`'))
-        return null;
-
-    return { fenceChar: fence[0] as '`' | '~', fenceLength: fence.length, info };
-}
 export function conflict(arr1: [number, number], arr2: [number, number]) {
     return !(arr1[1] < arr2[0] || arr2[1] < arr1[0]);
 }
@@ -282,7 +258,7 @@ export function getParagraphReference(ele: HTMLElement, id: string) {
 
 // ot-text-unicode measures positions in code points, not grapheme clusters.
 // Unchanged diff spans must use the same units or subsequent operations corrupt state (#4926).
-function codePointLength(str: string) {
+export function codePointLength(str: string) {
     let length = 0;
     for (let i = 0; i < str.length; i++) {
         const code = str.charCodeAt(i);

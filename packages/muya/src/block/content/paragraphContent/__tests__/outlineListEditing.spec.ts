@@ -122,14 +122,10 @@ describe('outline lists: Tab and Shift+Tab', () => {
         expect(muya.getMarkdown()).toBe('c. x\n   a. y\n');
     });
 
-    it('starts a decimal sublist at one only with the option on', () => {
-        const off = bootMuya('3. a\n4. b\n', false);
-        tab(off, 'b');
-        expect(off.getMarkdown()).toBe('3. a\n\n   3. b\n');
-
-        const on = bootMuya('3. a\n4. b\n');
-        tab(on, 'b');
-        expect(on.getMarkdown()).toBe('3. a\n   1. b\n');
+    it.each([false, true])('starts a decimal sublist at one with fancy lists set to %s', (fancyLists) => {
+        const muya = bootMuya('3. a\n4. b\n', fancyLists);
+        tab(muya, 'b');
+        expect(muya.getMarkdown()).toBe('3. a\n   1. b\n');
     });
 
     it('keeps the # marker in a sublist', () => {

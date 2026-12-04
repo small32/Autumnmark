@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { ElectronApplication, Page } from 'playwright'
-import { launchWithMarkdown, clickMenuById, waitForEditor } from './helpers'
+import { launchWithMarkdown, clickMenuById, showOutline, waitForEditor } from './helpers'
 
 const markdown = Array.from({ length: 45 }, (_, i) =>
   `# Section ${i + 1}\n\n${('Body text for this section.\n\n').repeat(12)}`
@@ -57,7 +57,10 @@ test('switching files refreshes the outline without replacing the file tree', as
   await expect(page.locator('#sidebar-panel-outline')).toBeVisible()
   await expect(page.locator('.side-bar')).toBeVisible()
   await page.locator('.editor-tabs li').filter({ hasText: 'note.md' }).click()
-  await expect(page.locator('.side-bar-toc .el-tree-node__label')).toHaveCount(45)
+  const tree = page.locator('.side-bar-toc .el-tree')
+  await expect(tree.getByText('Section 1', { exact: true })).toBeVisible()
+  await tree.press('End')
+  await expect(tree.getByText('Section 45', { exact: true })).toBeInViewport()
 })
 
 test('adding and removing the first heading preserves the pane and its empty state', async() => {
@@ -115,6 +118,7 @@ test('the view menu shows the outline from a closed sidebar and toggles back to 
 
 test('clicking a lower outline entry preserves its scroll position throughout the jump', async() => {
   const tree = page.locator('.side-bar-toc .el-tree')
+  await tree.press('End')
   const label = tree.locator('.el-tree-node__label').filter({ hasText: /^Section 38$/ })
   await label.scrollIntoViewIfNeeded()
   const before = await tree.evaluate(el => {
@@ -134,30 +138,22 @@ test('clicking a lower outline entry preserves its scroll position throughout th
 })
 
 test('scrolling the document highlights and reveals an offscreen outline entry', async() => {
-  await page.locator('.mu-editor').dispatchEvent('wheel')
-  await page.locator('.mu-editor').evaluate(el => {
-    const target = Array.from(el.querySelectorAll('.mu-container > h1')).find(node => node.textContent?.includes('Section 20'))
-    if (!target) throw new Error('Missing rendered heading')
-    el.scrollTop += target.getBoundingClientRect().top - el.getBoundingClientRect().top - 30
-  })
+  const tree = page.locator('.side-bar-toc .el-tree')
+  await tree.press('Home')
+  await expect(tree.getByText('Section 1', { exact: true })).toBeInViewport()
+  await page.locator('.mu-editor').press('ControlOrMeta+End')
   const current = page.locator('.side-bar-toc .is-current > .el-tree-node__content .el-tree-node__label')
-  await expect(current).toHaveText('Section 20')
-  await expect.poll(() => page.locator('.side-bar-toc .el-tree').evaluate(tree => {
-    const current = tree.querySelector('.is-current > .el-tree-node__content')
-    if (!current) return false
-    const row = current.getBoundingClientRect()
-    const viewport = tree.getBoundingClientRect()
-    return row.top >= viewport.top && row.bottom <= viewport.bottom && tree.scrollTop > 0
-  })).toBe(true)
+  await expect(current).toHaveText('Section 45')
+  await expect(current).toBeInViewport({ ratio: 0.9 })
+  await expect.poll(() => tree.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
 })
 
 test('source mode scroll also updates the outline', async() => {
+  await showOutline(app, page)
   await clickMenuById(app, 'sourceCodeModeMenuItem')
-  await expect(page.locator('.source-code')).toBeVisible()
-  await page.locator('.source-code').evaluate(el => {
-    const heading = Array.from(el.querySelectorAll('.CodeMirror-line')).find(line => line.textContent === '# Section 30')
-    if (!heading) throw new Error('Missing source heading')
-    el.scrollTop += heading.getBoundingClientRect().top - el.getBoundingClientRect().top - 30
-  })
-  await expect(page.locator('.side-bar-toc .is-current > .el-tree-node__content')).toContainText('Section 30')
+  const source = page.locator('.source-code .CodeMirror')
+  await expect(source).toBeVisible()
+  await source.locator('.CodeMirror-line').last().click()
+  await source.press('ControlOrMeta+Home')
+  await expect(page.locator('.side-bar-toc .is-current > .el-tree-node__content')).toContainText('Section 1')
 })

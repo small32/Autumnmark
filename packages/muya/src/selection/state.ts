@@ -118,6 +118,8 @@ export function copySelectionState(state: TSelectionState | null): TSelectionSta
                 raw,
             };
         }
+        case SelectionType.TABLE_END:
+            return { kind: state.kind, tablePath: [...state.tablePath] };
         case SelectionType.TABLE: {
             const { kind, tablePath, anchor, focus } = state;
             const { row: anchorRow, column: anchorColumn } = anchor;
@@ -164,6 +166,8 @@ export function isSelectionState(value: unknown): value is TSelectionState {
                 && Number.isInteger(point.offset));
         case SelectionType.IMAGE:
             return isImageState(value);
+        case SelectionType.TABLE_END:
+            return isPath(value.tablePath);
         case SelectionType.TABLE:
             return isPath(value.tablePath)
                 && points.every(point => isObject(point)

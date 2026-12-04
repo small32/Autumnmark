@@ -133,7 +133,9 @@
       "screenshot": "Schermafbeelding",
       "lineEnding": "Regeleinde",
       "lineEndingCrlf": "CRLF (Windows)",
-      "lineEndingLf": "LF (Mac)"
+      "lineEndingLf": "LF (Mac)",
+      "copyAsSingleNewline": "Kopiëren (enkele regelovergang)",
+      "copyAsStandardMarkdown": "Kopiëren (standaard Markdown)"
     },
     "paragraph": {
       "title": "Alinea",
@@ -301,7 +303,9 @@
       "showInFolder": "Tonen in map",
       "showInSideBar": "Tonen in zijbalk",
       "openContainingFolder": "Bovenliggende map openen in zijbalk"
-    }
+    },
+    "copyAsSingleNewline": "Kopiëren (enkele regelovergang)",
+    "copyAsStandardMarkdown": "Kopiëren (standaard Markdown)"
   },
   "search": {
     "searchPlaceholder": "Zoeken",
@@ -320,7 +324,15 @@
     "invalidRegex": "Ongeldige reguliere expressie \"{pattern}\"",
     "regexMatchEmpty": "Reguliere expressie matcht lege tekenreeks \"{pattern}\"",
     "searchResultInfo": "{matchCount} resultaten in {fileCount} bestanden",
-    "searchLimited": "Zoeken beperkt tot eerste {count} resultaten"
+    "searchLimited": "Zoeken beperkt tot eerste {count} resultaten",
+    "regexShort": "Regex",
+    "jumpScanningHint": "Tot nu toe {count} resultaten. Voer een hoger nummer in om naar dat resultaat te gaan zodra het wordt gevonden.",
+    "jumpPositiveInteger": "Voer een positief geheel getal in.",
+    "jumpWaiting": "Het hele document wordt doorzocht. Resultaat {target} wordt getoond zodra het is gevonden.",
+    "jumpLocating": "Resultaat {target} wordt opgezocht…",
+    "jumpMissing": "Resultaat {target} is niet gevonden. Het document bevat {count} resultaten.",
+    "jumpCancel": "Sprong annuleren",
+    "scanCount": "Het hele document wordt doorzocht · {count} resultaten"
   },
   "sideBar": {
     "resize": "Zijbalkformaat wijzigen",
@@ -363,7 +375,8 @@
       "resize": "Breedte van inhoudsopgave aanpassen",
       "title": "Inhoudsopgave",
       "expandAll": "Alles uitklappen",
-      "collapseAll": "Alles inklappen"
+      "collapseAll": "Alles inklappen",
+      "unavailable": "Kan het overzicht niet laden"
     },
     "icons": {
       "files": "Bestanden",
@@ -554,9 +567,11 @@
         "restoreLayoutStateNote": "Herstel bij het opnieuw starten de venstergrootte, positie en indeling, zoals de zijbalk.",
         "restoreEditors": "Geopende bestanden herstellen",
         "restoreEditorsNote": "Open bij het opnieuw starten de vorige bestandstabbladen opnieuw.",
-        "restoreViewState": "Leesposities en selecties herstellen",
-        "restoreViewStateNote": "Herstel de vorige leespositie en selectie bij het herstellen van een bestand.",
-        "failure": "De instellingen konden niet worden opgeslagen. De vorige instellingen blijven in gebruik."
+        "restoreViewState": "Selectie en ingeklapte koppen herstellen",
+        "restoreViewStateNote": "Herstel de tekstselectie en de ingeklapte koppen bij het hervatten van een sessie.",
+        "failure": "De instellingen konden niet worden opgeslagen. De vorige instellingen blijven in gebruik.",
+        "rememberDocumentScrollPosition": "Scrollpositie per document onthouden",
+        "rememberDocumentScrollPositionNote": "Open elk document op de laatst gelezen plek, ook nadat de app opnieuw is gestart."
       },
       "pandoc": {
         "title": "Pandoc-conversie",
@@ -573,7 +588,7 @@
         "tocRight": "Rechts",
         "showOpenedFiles": "Geopende bestanden tonen",
         "autoReveal": "Actief bestand tonen in de zijbalk",
-        "openFilesInPreviewMode": "Bestanden in de zijbalk openen in voorbeeldtabbladen. Bewerken of dubbelklikken houdt het tabblad open.",
+        "openFilesInPreviewMode": "Bestanden in de zijbalk openen in voorbeeldtabbladen. Het voorbeeld bewerken of dubbelklikken op het bestand in de zijbalk houdt het tabblad open.",
         "excludePatterns": "Uitsluitregels voor de bestandsboom",
         "excludePatternsNotes": "Paden die overeenkomen met een glob-regel worden uitgesloten van de bestandsboom. Druk op Enter om een regel toe te voegen en klik op × om deze te verwijderen; komma’s binnen een regel blijven behouden. Open de map opnieuw om alle wijzigingen toe te passen.",
         "removePattern": "Verwijderen",
@@ -652,7 +667,20 @@
         "title": "Schrijfvoorkeuren",
         "autoCloseBrackets": "Haakjes automatisch sluiten",
         "autoCompleteMarkdown": "Markdown-markeringen als paar aanvullen",
-        "autoCloseQuotes": "Aanhalingstekens automatisch sluiten"
+        "autoCloseQuotes": "Aanhalingstekens automatisch sluiten",
+        "selectAllBehavior": {
+          "title": "Gedrag van Alles selecteren",
+          "progressive": "Stapsgewijs selecteren",
+          "document": "Hele document selecteren (standaard)",
+          "progressiveNote": "Selecteert in de visuele editor eerst de huidige inhoud en breidt de selectie bij elk volgend gebruik uit.",
+          "documentNote": "Selecteert het hele document in de visuele editor in één keer."
+        },
+        "copyParagraphNewlines": {
+          "title": "Alinea-overgangen bij kopiëren",
+          "note": "Bepaalt de alinea-afstand bij normaal kopiëren zonder opgeslagen Markdown-bestanden te wijzigen. De alternatieve sneltoets (standaard Ctrl+Shift+C / ⌘⇧C) gebruikt altijd de andere modus.",
+          "double": "Standaard Markdown (dubbele regelovergang)",
+          "single": "Platte tekst visueel (enkele regelovergang)"
+        }
       },
       "fileRepresentation": {
         "title": "Bestandsweergave",
@@ -692,6 +720,53 @@
         "compactCodeMaxLines": "Maximaal aantal zichtbare coderegels",
         "wrapCodeBlocks": "Codeblokken terugloopbaar",
         "sourceCodeLineNumbers": "Regelnummers tonen in broncodeweergave"
+      },
+      "layout": {
+        "title": "Bewerkingsindeling",
+        "topFormatToolbar": "Bovenste opmaakbalk",
+        "topFormatToolbarNote": "De balk is standaard ingeklapt. Klik op de pijl boven de editor om hem uit te klappen. Schakel deze optie uit om de balk en de pijl te verbergen.",
+        "formatToolbar": {
+          "fontSizePresets": "Vooraf ingestelde lettergroottes",
+          "fontSizeHint": "Voer een positieve grootte in px, pt, em, rem of % in. Zonder eenheid wordt px gebruikt. Maak het veld leeg om de standaardgrootte te herstellen.",
+          "expand": "Opmaakbalk uitklappen",
+          "collapse": "Opmaakbalk inklappen",
+          "close": "Opmaakbalk sluiten",
+          "closed": "Opmaakbalk gesloten",
+          "paragraphType": "Bloktype",
+          "default": "Standaard",
+          "mixed": "Gemengd",
+          "custom": "Aangepast",
+          "small": "Klein",
+          "large": "Groot",
+          "fontFamily": "Lettertype",
+          "serif": "Met schreef",
+          "sansSerif": "Schreefloos",
+          "monospace": "Vaste breedte",
+          "colors": "Kleuren",
+          "textColor": "Tekstkleur",
+          "backgroundColor": "Achtergrondkleur",
+          "htmlDisabled": "Schakel HTML in bij de Markdown-instellingen om tekstkleuren, lettergroottes en lettertypen te gebruiken.",
+          "Gray": "Grijs",
+          "Red": "Rood",
+          "Orange": "Oranje",
+          "Yellow": "Geel",
+          "Green": "Groen",
+          "Blue": "Blauw",
+          "Purple": "Paars"
+        },
+        "wysiwyg": "WYSIWYG",
+        "split": "Gesplitste weergave",
+        "sourcePosition": "Volgorde van de panelen",
+        "highlightCurrentBlock": "Huidig blok markeren in voorbeeld",
+        "highlightStyle": "Markeringsstijl in voorbeeld",
+        "highlightEdge": "Smalle balk aan de linkerrand",
+        "highlightLift": "Licht verhoogd",
+        "highlightEdgeColor": "Kleur van de linkerbalk",
+        "highlightEdgeColorTheme": "Thema volgen",
+        "resizePanes": "Breedte van de panelen aanpassen",
+        "sourceLeft": "Bron links, voorbeeld rechts",
+        "sourceRight": "Voorbeeld links, bron rechts",
+        "preview": "Markdown-voorbeeld"
       }
     },
     "image": {
@@ -1002,7 +1077,8 @@
       "findPrevious": "Vorige zoeken",
       "replace": "Vervangen",
       "findInFolder": "Zoeken in map",
-      "screenshot": "Schermafbeelding"
+      "screenshot": "Schermafbeelding",
+      "copyAlternateNewlines": "Kopiëren met alternatieve alinea-overgang"
     },
     "paragraph": {
       "heading1": "Kop 1",
@@ -1312,7 +1388,8 @@
     },
     "tabs": {
       "close": "{name} sluiten",
-      "preview": "{name}, voorbeeldtabblad"
+      "preview": "{name}, voorbeeldtabblad",
+      "loadingDocument": "{name} openen…"
     }
   },
   "readingMode": {
@@ -1331,5 +1408,25 @@
     "viewImage": "Afbeelding bekijken",
     "copyLink": "Linkadres kopiëren",
     "resumed": "De bewerkingsmodus is ingeschakeld. Automatisch opslaan is hervat."
+  },
+  "largeFile": {
+    "formattedCopyLimit": "Opgemaakt kopiëren is niet beschikbaar voor selecties buiten de huidige weergave. Gebruik Kopiëren of selecteer een kleiner bereik.",
+    "statisticsUnavailable": "Statistieken voor het volledige document niet beschikbaar",
+    "pdfLimit": "Het document overschrijdt de invoerlimiet van {limit} voor PDF-export.",
+    "pasteLimit": "De klembordtekst overschrijdt de plaklimiet van {limit}.",
+    "replaceBlockLimit": "Een Markdown-blok is te groot voor Alles vervangen. Schakel over naar de bronmodus om platte tekst te vervangen.",
+    "diskSpace": "Er is onvoldoende schijfruimte om het document of de geschiedenis voor ongedaan maken op te slaan.",
+    "unbufferedOpenLimit": "Het document is te groot om zonder paginering te laden. Controleer de bestandscodering.",
+    "clipboardLimit": "De geselecteerde tekst overschrijdt de kopieerlimiet van {limit}. Selecteer een kleiner bereik en probeer het opnieuw.",
+    "searchScanning": "Het hele document wordt doorzocht…",
+    "searchRegexScope": "Gebruik als reguliere expressie (komt overeen binnen één regel)",
+    "searchLongLine": "Een regel is te lang voor zoeken met reguliere expressies. Zoek op tekst.",
+    "searchFailed": "Het doorzoeken van het document kon niet worden voltooid.",
+    "locating": "Positie in het document wordt geladen…",
+    "replacementScan": "Document doorzoeken… {percent}%",
+    "replacementApply": "Vervangingen toepassen…",
+    "editLimit": "Sla de openstaande wijzigingen op voordat je meer tekst toevoegt.",
+    "reopen": "Het bestand op schijf is gewijzigd. Open het opnieuw om de huidige versie te laden.",
+    "exportLimit": "Het document is te groot voor de gekozen export- of afdrukindeling."
   }
 }

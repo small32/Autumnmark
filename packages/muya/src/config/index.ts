@@ -187,6 +187,7 @@ export const CLASS_NAMES = genUpper2LowerKeyHash([
     'MU_REFERENCE_MARKER',
     'MU_REFERENCE_TITLE',
     'MU_REMOVE',
+    'MU_INLINE_FORMAT_END',
     'MU_RUBY',
     'MU_RUBY_RENDER',
     'MU_RUBY_TEXT',
@@ -380,6 +381,9 @@ export const MUYA_DEFAULT_OPTIONS = {
     fancyLists: false,
     // Render soft line breaks as spaces instead of visual newlines.
     softNewlineAsSpace: false,
+    selectAllBehavior: 'progressive' as 'progressive' | 'document',
+    // Paragraph separation used by normal clipboard copy ('double' = standard Markdown, 'single' = compact plain text).
+    copyParagraphNewlines: 'double' as 'double' | 'single',
     // Move checked task list item to the end of task list.
     autoMoveCheckedToEnd: false,
     // Whether HTML rendering is disabled or not.

@@ -30,6 +30,7 @@ This guide introduces Markdown syntax supported by MarkText and the optional ext
 - [Others](#others)
   - [Content tabs](#content-tabs)
   - [Fold blocks](#fold-blocks)
+  - [Input boxes and fill-in blanks](#input-boxes-and-fill-in-blanks)
   - [Code block titles and highlighted lines](#code-block-titles-and-highlighted-lines)
   - [GitHub Alerts](#github-alerts)
   - [Highlight](#highlight)
@@ -795,6 +796,32 @@ caret into the title and edit it. The block menu's **Open by default** action
 changes the opening comment. Other Markdown readers display the title and all
 its content as ordinary Markdown. HTML exports have an interactive disclosure.
 PDF exports and printing show the complete contents.
+
+### Input boxes and fill-in blanks
+
+Type `/input` on an empty paragraph to insert a multiline text box. Write
+the prompt as ordinary Markdown above the box. The box saves its text inside
+an `input` fence, which other Markdown editors display as a code block.
+
+````markdown
+What did you see?
+
+```input
+Mist covered the ridge.
+```
+````
+
+Type `/blank` to insert a short blank on its own line or within a sentence.
+Click the blank to fill it. Your text replaces the underscores between the
+tags. Add an optional reference answer in Markdown source with
+`data-blank="Beijing"`.
+
+```markdown
+The capital of China is <u data-blank="Beijing">＿＿＿＿</u>.
+```
+
+Other Markdown readers display the underscores or the filled text. Readers
+that render the `<u>` tag underline the filled text.
 
 ### Code block titles and highlighted lines
 

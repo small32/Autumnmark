@@ -50,6 +50,7 @@
 import { ref, watch, onMounted } from 'vue'
 import { ArrowDown } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
+import { loadSystemFontFamilies } from '@/util/fontFamilies'
 import SettingRow from '../settingRow.vue'
 import type { PrefControlProps } from '../types'
 import { withBundledFonts } from './bundledFonts'
@@ -102,9 +103,7 @@ const handleSelect = (selection: { value?: string } | string) => {
 }
 
 onMounted(async () => {
-  // font-list is a native module; it runs in the main process and is reached via IPC.
-  const fonts = await window.fonts.list()
-  const systemFonts = (fonts || []).map((f) => f.replace(/"/g, '').trim())
+  const systemFonts = await loadSystemFontFamilies()
   // System fonts don't include the bundled defaults (Open Sans / DejaVu Sans
   // Mono), so surface them in the picker too (#3021).
   fontFamilies.value = withBundledFonts(systemFonts, props.onlyMonospace)

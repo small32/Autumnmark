@@ -13,7 +13,7 @@ test.describe('Find bar prefill from selection', () => {
 
   test.beforeAll(async() => {
     const launched = await launchWithMarkdown(
-      '# Find test\n\nThe quick brown fox jumps over the lazy dog.\n'
+      '# Find test\n\nThe lazy dog watches the quick brown fox.\n'
     )
     app = launched.app
     page = launched.page

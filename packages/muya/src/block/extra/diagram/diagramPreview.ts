@@ -16,6 +16,7 @@ class DiagramPreview extends Parent {
     private _type: string;
     private _rendered = false;
     private _cancelFinalize: (() => void) | null = null;
+    private _renderAttempt: AbortController | null = null;
     static override blockName = 'diagram-preview';
 
     static create(muya: Muya, state: IDiagramState) {
@@ -79,6 +80,10 @@ class DiagramPreview extends Parent {
 
     async update(code = this._code) {
         const { i18n } = this.muya;
+        this._renderAttempt?.abort();
+        const attempt = new AbortController();
+        this._renderAttempt = attempt;
+        const { signal } = attempt;
         this._rendered = false;
         if (this._code !== code)
             this._code = code;
@@ -96,21 +101,29 @@ class DiagramPreview extends Parent {
             const { _type: type } = this;
 
             try {
-                await renderDiagram({
-                    target: this.domNode!,
+                const rendered = await this._renderDiagram({
                     code,
                     type,
                     mermaidTheme,
                     vegaTheme,
                     plantumlServer,
                     sequenceTheme,
-                });
+                }, signal);
+                if (!rendered)
+                    return;
                 this._rendered = true;
                 if (this.muya.options.editEmbeddedImage)
                     abbreviatePreviewText(this.domNode!);
-                this._cancelFinalize = finalizeRenderedDiagram(this.domNode!, i18n.t('Diagram'));
+                const cancel = finalizeRenderedDiagram(this.domNode!, i18n.t('Diagram'));
+                const unregister = this.previewScope?.onDispose(cancel, this.domNode!);
+                this._cancelFinalize = () => {
+                    unregister?.();
+                    cancel();
+                };
             }
             catch (error) {
+                if (signal.aborted)
+                    return;
                 const detail
                     = error instanceof Error ? error.message : String(error);
                 debug.error(`render ${type} diagram failed: ${detail}`);
@@ -128,6 +141,51 @@ class DiagramPreview extends Parent {
                 'Empty Diagram',
             )} &gt;</div>`;
         }
+    }
+
+    private async _renderDiagram(options: Omit<Parameters<typeof renderDiagram>[0], 'target'>, signal: AbortSignal): Promise<boolean> {
+        const host = this.domNode!;
+        const page = this.previewScope;
+        if (!page) {
+            await renderDiagram({ ...options, target: host });
+            return !signal.aborted;
+        }
+
+        await Promise.resolve();
+        while (await page.whenVisible(host, true, signal)) {
+            if (signal.aborted || !page.owns(host))
+                return false;
+            if (!page.canCommit(host))
+                continue;
+            const target = host.ownerDocument.createElement('div');
+            target.style.display = 'contents';
+            host.appendChild(target);
+            const detach = () => {
+                target.remove();
+            };
+            const unregister = page.onPause(detach);
+            signal.addEventListener('abort', detach, { once: true });
+            const isCurrent = () => !signal.aborted && page.canCommit(host) && target.parentNode === host;
+            try {
+                await renderDiagram({ ...options, target, isCurrent });
+                if (isCurrent()) {
+                    page.commit(host, () => {
+                        host.replaceChildren(...target.childNodes);
+                    });
+                    return true;
+                }
+            }
+            catch (error) {
+                if (isCurrent())
+                    throw error;
+            }
+            finally {
+                unregister();
+                signal.removeEventListener('abort', detach);
+                target.remove();
+            }
+        }
+        return false;
     }
 }
 

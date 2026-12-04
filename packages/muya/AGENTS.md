@@ -73,7 +73,7 @@ Each subfolder is a floating tool/menu (inline format toolbar, image tools, para
 
 ### Selection contract
 
-`muya.getSelection()` returns a runtime union discriminated by `kind` (text, image or table), or `null`. Use `getSelectionState()` for serializable snapshots and `setSelection()` to restore them. `selection-change` emits `{ selection, docChanged }`. Selection shapes and coordinate units are defined in [`src/selection/types.ts`](src/selection/types.ts).
+`muya.getSelection()` returns a runtime union discriminated by `kind` (text, image, table cell rectangle, or table-end caret), or `null`. Use `getSelectionState()` for serializable snapshots and `setSelection()` to restore them. `selection-change` emits `{ selection, docChanged }`. Selection shapes and coordinate units are defined in [`src/selection/types.ts`](src/selection/types.ts).
 
 ### Public API surface
 

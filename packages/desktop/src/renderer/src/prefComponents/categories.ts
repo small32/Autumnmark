@@ -24,6 +24,6 @@ export const generalGroups: Partial<Record<PreferenceCategoryId, readonly string
 }
 export const editorGroups: Partial<Record<PreferenceCategoryId, readonly string[]>> = {
   appearance: ['typography'],
-  editor: ['writing', 'code'],
+  editor: ['layout', 'writing', 'code'],
   files: ['files']
 }

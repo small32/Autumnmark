@@ -9,32 +9,14 @@
 // / print. This helper reproduces that desktop-specific behaviour on top of the
 // engine output so the export result stays equivalent to the legacy engine.
 
-import type { Muya } from '@muyajs/core'
+import type { IMuyaOptions } from '@muyajs/core'
 import { MarkdownToHtml } from '@muyajs/core'
 import { sanitize, EXPORT_DOMPURIFY_CONFIG } from './dompurify'
 import { resolveLocalLinkHref } from './resolveLinkHref'
 import { getHtmlToc, type HtmlTocOptions } from './pdf'
+import type { ExportStyledHtmlOptions, HeaderFooterPart } from '@shared/types/pdfExport'
 
-export interface HeaderFooterPart {
-  type?: number
-  left?: string
-  center?: string
-  right?: string
-}
-
-export interface ExportStyledHtmlOptions {
-  documentPath?: string | null
-  title?: string
-  printOptimization?: boolean
-  extraCss?: string
-  /** Include a TOC at `[TOC]`, using headings from the exported document. */
-  tocOptions?: HtmlTocOptions
-  header?: HeaderFooterPart | null
-  footer?: HeaderFooterPart | null
-  headerFooterStyled?: boolean
-  /** Editor text direction ('ltr' | 'rtl' | 'auto'); set on the exported <html>. */
-  dir?: string
-}
+export type { HeaderFooterPart } from '@shared/types/pdfExport'
 
 // Derived from legacy muyajs `headerFooterStyle.css` for the exported page table.
 const HEADER_FOOTER_CSS = `
@@ -145,6 +127,14 @@ const rewriteAnchorHrefs = (html: string, localDirectory: string): string =>
     return resolved === href ? match : `${pre}${resolved}${post}`
   })
 
+export async function renderStyledArticleFragment(
+  engine: { options: Partial<IMuyaOptions> }, markdown: string, documentPath: string | null | undefined, first: boolean
+): Promise<string> {
+  const localDirectory = documentPath ? window.path.dirname(documentPath) : ''
+  const { html } = await new MarkdownToHtml(markdown, engine).renderHtmlWithHeadings(localDirectory, false, first, true)
+  return rewriteAnchorHrefs(html.slice('<article class="markdown-body">'.length, -'</article>'.length), localDirectory)
+}
+
 export const injectHtmlToc = (article: string, toc: string): string => {
   if (!toc) return article
   if (TOC_PARAGRAPH_REG.test(article)) {
@@ -160,7 +150,7 @@ export const injectHtmlToc = (article: string, toc: string): string => {
  * article in the page-container table for paged PDF / print export.
  */
 export const exportStyledHTML = async(
-  muya: Muya,
+  muya: { options: Partial<IMuyaOptions> },
   markdown: string,
   options: ExportStyledHtmlOptions = {}
 ): Promise<string> => {

@@ -7,14 +7,17 @@ import { usePreferencesStore } from './preferences'
 export const useListenForMainStore = defineStore('listenForMain', () => {
   let stopEditListener: (() => void) | undefined
   function EDITOR_EDIT_ACTION(type: string): void {
-    const imageDialog = document.querySelector('.embedded-image-workspace')
-    if (imageDialog && (type === 'undo' || type === 'redo')) {
-      imageDialog.dispatchEvent(new CustomEvent('image-history', { detail: type }))
-      return
+    const file = useEditorStore().currentFile
+    if (type === 'undo' || type === 'redo') {
+      const imageDialog = document.querySelector('.embedded-image-workspace')
+      if (imageDialog) {
+        imageDialog.dispatchEvent(new CustomEvent('image-history', { detail: type }))
+        return
+      }
     }
     if (
-      useEditorStore().currentFile?.readOnly &&
-      !['copy', 'copyAsRich', 'copyAsHtml', 'selectAll', 'findInFolder'].includes(type)
+      file?.readOnly &&
+      !['copy', 'copyAlternateNewlines', 'copyAsRich', 'copyAsHtml', 'selectAll', 'findInFolder'].includes(type)
     )
       return
     const layoutStore = useLayoutStore()
@@ -57,6 +60,7 @@ export const useListenForMainStore = defineStore('listenForMain', () => {
     const preferences = usePreferencesStore()
     const toggle = (name: unknown): void => {
       if (name !== 'sourceCode' && name !== 'typewriter' && name !== 'focus') return
+      if (name === 'sourceCode' && preferences.editorLayout === 'split') return
       const file = useEditorStore().currentFile
       if (!file?.readOnly && !file?.modeChanging) {
         preferences[name] = !preferences[name]
@@ -77,7 +81,7 @@ export const useListenForMainStore = defineStore('listenForMain', () => {
   /** Main asked for the document to convert; reply from the editor store. */
   function LISTEN_FOR_PANDOC_EXPORT(): void {
     window.electron.ipcRenderer.on('mt::export-with-pandoc', (_e, target) => {
-      useEditorStore().EXPORT_PANDOC(target as string)
+      void useEditorStore().EXPORT_PANDOC(target as string)
     })
   }
 

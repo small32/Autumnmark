@@ -31,6 +31,8 @@ export function selectionAfterTableMove(selection: TSelectionState | null, table
             };
         case SelectionType.IMAGE:
             return { ...selection, path: movePath(selection.path) };
+        case SelectionType.TABLE_END:
+            return selection;
         case SelectionType.TABLE:
             if (!inTable(selection.tablePath))
                 return selection;

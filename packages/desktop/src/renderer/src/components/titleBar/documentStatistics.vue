@@ -15,8 +15,11 @@
         :aria-label="t('titleBar.documentStatistics.open')"
         @click.stop="visible = true"
       >
-        <span class="word-count">{{ t('documentImages.words', { count: countPair('word') }) }}</span>
-        <span>{{ t('documentImages.paragraphs', { count: countPair('paragraph') }) }}</span>
+        <span v-if="statisticsUnavailable">{{ t('largeFile.statisticsUnavailable') }}</span>
+        <template v-else>
+          <span class="word-count">{{ t('documentImages.words', { count: countPair('word') }) }}</span>
+          <span>{{ t('documentImages.paragraphs', { count: countPair('paragraph') }) }}</span>
+        </template>
       </el-button>
     </template>
 
@@ -34,7 +37,8 @@
         >
           {{ t('titleBar.documentStatistics.title') }}
         </el-text>
-        <div class="document-statistics__metrics">
+        <div v-if="statisticsUnavailable">{{ t('largeFile.statisticsUnavailable') }}</div>
+        <div v-else class="document-statistics__metrics">
           <div
             v-for="row in metricRows"
             :key="row.key"
@@ -112,6 +116,7 @@ const props = defineProps<{
   pathname?: string
   wordCount?: FileWordCount | null
   selectionWordCount?: FileWordCount | null
+  statisticsUnavailable?: boolean
   isSaved?: boolean
   readOnly?: boolean
   modeChanging?: boolean

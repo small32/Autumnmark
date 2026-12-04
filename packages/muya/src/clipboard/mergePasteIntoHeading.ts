@@ -1,6 +1,6 @@
 import type Content from '../block/base/content';
 import type Parent from '../block/base/parent';
-import type { TState } from '../state/types';
+import type { IParagraphState, TState } from '../state/types';
 import type { Nullable } from '../types';
 
 interface IPasteCursor {
@@ -43,8 +43,14 @@ export function mergePasteIntoHeading(
         // following lines become a paragraph block below it.
         const [firstLine, ...restLines] = first.text.split('\n');
         anchorBlock.text = head + firstLine;
-        if (restLines.length > 0)
-            remaining.unshift({ name: 'paragraph', text: restLines.join('\n') });
+        if (restLines.length > 0) {
+            const restText = restLines.join('\n');
+            const paragraphState: IParagraphState = {
+                name: 'paragraph',
+                text: restText,
+            };
+            remaining.unshift(paragraphState);
+        }
     }
     anchorBlock.update();
 

@@ -11,11 +11,13 @@ import type Code from '../../commonMark/codeBlock/code';
 import type HTMLPreview from '../../commonMark/html/htmlPreview';
 import { CLASS_NAMES, HTML_TAGS, VOID_HTML_TAGS } from '../../../config';
 import { projectEmbeddedImages } from '../../../inline/embeddedImages';
+import { getCursorCoords } from '../../../selection/cursorCoords';
 import { getTextContent } from '../../../selection/dom';
 import { ChangeSource } from '../../../types';
 import { adjustOffset, escapeHTML, firstGraphemeLength, lastGraphemeLength, lineBounds } from '../../../utils';
-import { computeLineCount, lineHighlightBackground, measureLineTops, repositionLineNumberSpans, syncLineNumbersSpans } from '../../../utils/codeBlockLineNumbers';
+import { computeLineCount, syncLineNumbersSpans } from '../../../utils/codeBlockLineNumbers';
 import { codeFenceLanguage } from '../../../utils/codeFenceAnnotations';
+import { isInputFence } from '../../../utils/documentFields';
 import { getHighlightHtml, MARKER_HASH } from '../../../utils/highlightHTML';
 import prism, { loadedLanguages, transformAliasToOrigin, walkTokens } from '../../../utils/prism/index';
 import { tabText } from '../../../utils/tab';
@@ -107,7 +109,12 @@ class CodeBlockContent extends Content {
     private get _lang() {
         const { _codeContainer: codeContainer } = this;
 
-        return codeFenceLanguage(codeContainer ? codeContainer.lang : this._initialLang);
+        const info = codeContainer ? codeContainer.lang : this._initialLang;
+        return isInputFence(info) ? '' : codeFenceLanguage(info);
+    }
+
+    private get _isInputBox() {
+        return this._codeContainer?.blockName === 'code-block' && isInputFence(this._codeContainer.lang);
     }
 
     private get _codeContainer() {
@@ -125,6 +132,11 @@ class CodeBlockContent extends Content {
     // Seeded at creation to avoid racing the preview’s initial async render.
     private _lastPreviewText: string;
 
+    /** Mark preview text as already handled so subsequent highlights skip duplicate renders. */
+    syncPreviewText(text: string): void {
+        this._lastPreviewText = text;
+    }
+
     constructor(muya: Muya, state: CodeContentState) {
         super(muya, state.text);
         this._lastPreviewText = state.text;
@@ -141,6 +153,27 @@ class CodeBlockContent extends Content {
 
     override getAnchor() {
         return this.outContainer;
+    }
+
+    protected override hasVisualLineBelow(offset: number): boolean {
+        if (!this._isInputBox)
+            return super.hasVisualLineBelow(offset);
+        if (this.text.includes('\n', offset))
+            return true;
+        if (offset === this.text.length)
+            return false;
+
+        const caret = getCursorCoords();
+        if (!caret)
+            return false;
+
+        // The input's padding and minimum height reserve space below its editable lines.
+        const content = this.domNode!;
+        const range = content.ownerDocument.createRange();
+        range.selectNodeContents(content);
+        const lineHeight = Number.parseFloat(getComputedStyle(content).lineHeight) || caret.height;
+
+        return range.getBoundingClientRect().bottom - caret.bottom > lineHeight / 2;
     }
 
     private _updatePreviewIfHave(text: string) {
@@ -163,6 +196,8 @@ class CodeBlockContent extends Content {
             parentCode.copyButton.hidden = !text;
         const fullLengthLang = transformAliasToOrigin([lang])[0];
         const domNode = this.domNode!;
+        if (domNode.hasAttribute('data-input-box'))
+            domNode.setAttribute('aria-readonly', String(this.muya.isReadOnly));
         const projection = projectEmbeddedImages(this);
         const ranges = projection ? highlights.map(h => ({ ...h, start: projection.offset(h.start), end: projection.offset(h.end) })) : highlights;
         const code = escapeHTML(getHighlightHtml(projection?.text ?? text, ranges, true))
@@ -215,7 +250,15 @@ class CodeBlockContent extends Content {
 
     private _lastLineCount = -1;
     private _codeResizeObserver: ResizeObserver | null = null;
-    private _codeLayoutFrame: number | null = null;
+
+    syncCodeDecorations(): void {
+        this._updateCodeDecorations(this.text);
+    }
+
+    disconnectLayoutObserver(): void {
+        this._codeResizeObserver?.disconnect();
+        this._codeResizeObserver = null;
+    }
 
     private _updateCodeDecorations(text: string) {
         const parent = this.parent;
@@ -235,7 +278,7 @@ class CodeBlockContent extends Content {
             code.style.backgroundImage = '';
         if ((!wrapper && !owner.annotations.ranges.length) || typeof Range.prototype.getBoundingClientRect !== 'function')
             return;
-        if (!this._codeResizeObserver && typeof ResizeObserver !== 'undefined') {
+        if (code.isConnected && !this._codeResizeObserver && typeof ResizeObserver !== 'undefined') {
             this._codeResizeObserver = new ResizeObserver(() => this._scheduleCodeLayout());
             this._codeResizeObserver.observe(code);
         }
@@ -243,34 +286,7 @@ class CodeBlockContent extends Content {
     }
 
     private _scheduleCodeLayout(): void {
-        if (this._codeLayoutFrame !== null)
-            return;
-        this._codeLayoutFrame = requestAnimationFrame(() => {
-            this._codeLayoutFrame = null;
-            const parent = this.parent;
-            const code = parent?.domNode;
-            const owner = parent?.parent;
-            const content = this.domNode;
-            if (!parent || !code?.isConnected || !content?.isConnected || owner?.blockName !== 'code-block') {
-                this._codeResizeObserver?.disconnect();
-                this._codeResizeObserver = null;
-                return;
-            }
-            const wrapper = parent.lineNumbersWrapper;
-            const ranges = owner.annotations.ranges;
-            if (!wrapper && !ranges.length)
-                return;
-
-            const tops = measureLineTops(content);
-            if (wrapper) {
-                const frame = owner.domNode!;
-                wrapper.style.top = `${code.getBoundingClientRect().top - frame.getBoundingClientRect().top - frame.clientTop}px`;
-                wrapper.style.setProperty('--mu-gutter-height', `${code.clientHeight}px`);
-                repositionLineNumberSpans(wrapper, content, tops);
-                wrapper.scrollTop = code.scrollTop;
-            }
-            code.style.backgroundImage = lineHighlightBackground(tops, code.scrollHeight, ranges);
-        });
+        this.muya.editor.codeLayoutScheduler.schedule(this);
     }
 
     override inputHandler(event: Event): void {
@@ -280,6 +296,11 @@ class CodeBlockContent extends Content {
         // Chromium can insert the next line's text inside the trailing <br> wrapper.
         const textContent = getTextContent(this.domNode!, []);
         const { start, end } = this.getCursor()!;
+        if (this._isInputBox) {
+            this.text = textContent;
+            this.setCursor(start.offset, end.offset, true);
+            return;
+        }
         const { text } = this.autoPair(
             event,
             textContent,
@@ -320,6 +341,13 @@ class CodeBlockContent extends Content {
             const offset = adjustOffset(0, cursorBlock, event);
             cursorBlock.setCursor(offset, offset, true);
 
+            return;
+        }
+
+        if (this._isInputBox) {
+            const { start, end } = this.getCursor()!;
+            this.replaceTextRange(start.offset, end.offset, '\n');
+            this.setCursor(start.offset + 1, start.offset + 1, true);
             return;
         }
 

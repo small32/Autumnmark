@@ -337,6 +337,53 @@ describe('selection indentation', () => {
         expect(muya.getMarkdown()).toBe('- a\n  - b\n  - c\n- d\n');
     });
 
+    it.each([
+        ['1. parent\n- first\n- second\n', '1. parent\n   - first\n   - second\n'],
+        ['- parent\n\n2. first\n3. second\n', '- parent\n  1. first\n  2. second\n'],
+    ])('preserves a backward selection and undo when nesting the entire list in %j', (markdown, nested) => {
+        const muya = boot(markdown);
+        const originalState = muya.getState();
+        const first = content(muya, 'first');
+        const second = content(muya, 'second');
+        select(muya, second, second.text.length, first, 0);
+        tab(first);
+        expect(muya.getMarkdown()).toBe(nested);
+        const selection = muya.editor.selection.getTextSelection()!;
+        expect(selection.anchor.block.text).toBe('second');
+        expect(selection.anchor.offset).toBe(second.text.length);
+        expect(selection.focus.block.text).toBe('first');
+        expect(selection.focus.offset).toBe(0);
+        muya.undo();
+        expect(muya.getState()).toEqual(originalState);
+        muya.redo();
+        expect(muya.getMarkdown()).toBe(nested);
+    });
+
+    it('nests a first-item caret in a sublist of its own kind', () => {
+        const muya = boot('1. parent\n   1. ordered child\n- bullet child\n');
+        const child = content(muya, 'bullet child');
+        select(muya, child, 0);
+        tab(child);
+        expect(muya.getMarkdown()).toBe('1. parent\n   1. ordered child\n   - bullet child\n');
+    });
+
+    it('does not nest a first item across an intervening paragraph', () => {
+        const markdown = '1. earlier\n\nA paragraph\n\n- first\n- second\n';
+        const muya = boot(markdown);
+        const first = content(muya, 'first');
+        select(muya, first, 0, content(muya, 'second'), 6);
+        tab(first);
+        expect(muya.getMarkdown()).toBe(markdown);
+    });
+
+    it('continues numbering when an item joins an existing ordered sublist', () => {
+        const muya = boot('2. parent\n\n   5. first child\n\n3. second child\n');
+        const child = content(muya, 'second child');
+        select(muya, child, 0);
+        tab(child);
+        expect(muya.getMarkdown()).toContain('   5. first child\n   6. second child\n');
+    });
+
     it('keeps a selection within one list item structural', () => {
         const muya = boot('- a\n- bravo\n');
         select(muya, content(muya, 'bravo'), 1, content(muya, 'bravo'), 4);

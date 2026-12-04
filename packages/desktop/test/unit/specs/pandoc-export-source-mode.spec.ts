@@ -12,14 +12,16 @@ vi.hoisted(() => {
   w.window.path ??= { sep: '/', dirname: (p: string) => p }
   w.window.electron ??= {
     clipboard: { writeText: () => {} },
-    ipcRenderer: { send: () => {}, on: () => {} }
+    ipcRenderer: { send: () => {}, on: () => {}, invoke: async() => undefined }
   }
 })
 
 vi.mock('@/services/notification', () => ({
   default: { notify: vi.fn(), name: 'notify' }
 }))
+vi.mock('@/services/documentWarning', () => ({ showDocumentWarning: vi.fn() }))
 
+import { showDocumentWarning } from '@/services/documentWarning'
 import { useEditorStore } from '@/store/editor'
 import { usePreferencesStore } from '@/store/preferences'
 import bus from '@/bus'
@@ -122,5 +124,29 @@ describe('pandoc export payload (#5379)', () => {
     store.EXPORT_PANDOC('docx')
 
     expect(sentPayload(sendSpy)).toBeUndefined()
+  })
+
+  it('exports a paged snapshot with the current draft', async() => {
+    const file = store.currentFile
+    if (!file) throw new Error('Expected a document to export')
+    file.largeFileEdits = 'paged draft'
+    const invoke = vi.spyOn(window.electron.ipcRenderer, 'invoke').mockResolvedValueOnce('Full document with draft edits')
+
+    await store.EXPORT_PANDOC('docx')
+
+    expect(invoke).toHaveBeenCalledWith('mt::large-file::export-snapshot', file.id, 'paged draft')
+    expect(sentPayload(sendSpy)?.markdown).toBe('Full document with draft edits')
+  })
+
+  it('shows a warning when the paged export exceeds the snapshot limit', async() => {
+    const file = store.currentFile
+    if (!file) throw new Error('Expected a document to export')
+    file.largeFileEdits = ''
+    vi.spyOn(window.electron.ipcRenderer, 'invoke').mockResolvedValueOnce(null)
+
+    await store.EXPORT_PANDOC('docx')
+
+    expect(sentPayload(sendSpy)).toBeUndefined()
+    expect(showDocumentWarning).toHaveBeenCalledOnce()
   })
 })

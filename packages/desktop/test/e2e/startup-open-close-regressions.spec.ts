@@ -138,7 +138,7 @@ for (const { sourceMode, initial, option, expected } of [
   test(`Save applies the final newline setting without an edit (source mode: ${sourceMode})`, async() => {
     const pathname = join(directory, 'notes.mmd')
     writeFileSync(pathname, initial)
-    const { app, page } = await launch([pathname])
+    const { app, page } = await launch([pathname], { endOfLine: 'lf' })
     await expect(page.getByRole('textbox', { name: 'Document', exact: true })).toContainText('Notes')
     if (sourceMode) await enterSourceMode(page, app)
 

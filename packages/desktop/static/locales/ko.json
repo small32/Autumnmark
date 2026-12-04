@@ -133,7 +133,9 @@
       "screenshot": "스크린샷",
       "lineEnding": "줄 끝",
       "lineEndingCrlf": "CRLF(Windows)",
-      "lineEndingLf": "LF(Mac)"
+      "lineEndingLf": "LF(Mac)",
+      "copyAsSingleNewline": "복사(단일 줄바꿈)",
+      "copyAsStandardMarkdown": "복사(표준 Markdown)"
     },
     "paragraph": {
       "title": "단락",
@@ -301,7 +303,9 @@
       "showInFolder": "폴더에서 보기",
       "showInSideBar": "사이드바에서 보기",
       "openContainingFolder": "사이드바에서 파일이 있는 폴더 열기"
-    }
+    },
+    "copyAsSingleNewline": "복사(단일 줄바꿈)",
+    "copyAsStandardMarkdown": "복사(표준 Markdown)"
   },
   "search": {
     "searchPlaceholder": "검색",
@@ -320,7 +324,15 @@
     "invalidRegex": "잘못된 정규식 \"{pattern}\"",
     "regexMatchEmpty": "정규식이 빈 문자열 \"{pattern}\"과 일치",
     "searchResultInfo": "{fileCount}개의 파일에서 {matchCount}개 일치",
-    "searchLimited": "처음 {count}개의 결과까지만 검색"
+    "searchLimited": "처음 {count}개의 결과까지만 검색",
+    "regexShort": "정규식",
+    "jumpScanningHint": "현재까지 {count}개를 찾았습니다. 더 큰 번호를 입력하면 해당 결과를 찾는 즉시 이동합니다.",
+    "jumpPositiveInteger": "양의 정수를 입력하세요.",
+    "jumpWaiting": "전체 문서를 검색 중입니다. {target}번째 결과를 찾으면 이동합니다.",
+    "jumpLocating": "{target}번째 결과로 이동 중…",
+    "jumpMissing": "{target}번째 결과가 없습니다. 문서에서 일치하는 결과는 총 {count}개입니다.",
+    "jumpCancel": "이동 취소",
+    "scanCount": "전체 문서 검색 중 · {count}개 찾음"
   },
   "sideBar": {
     "resize": "사이드바 크기 조절",
@@ -363,7 +375,8 @@
       "resize": "목차 너비 조절",
       "title": "목차",
       "expandAll": "모두 펼치기",
-      "collapseAll": "모두 접기"
+      "collapseAll": "모두 접기",
+      "unavailable": "개요를 불러올 수 없습니다"
     },
     "icons": {
       "files": "파일",
@@ -554,9 +567,11 @@
         "restoreLayoutStateNote": "다시 시작할 때 창 크기, 위치 및 사이드바 등의 레이아웃을 복원합니다.",
         "restoreEditors": "열려 있던 파일 복원",
         "restoreEditorsNote": "다시 시작할 때 이전 파일 탭을 다시 엽니다.",
-        "restoreViewState": "읽기 위치 및 선택 영역 복원",
-        "restoreViewStateNote": "파일을 복원할 때 이전 읽기 위치와 선택 영역을 복원합니다.",
-        "failure": "설정을 저장하지 못했습니다. 이전 설정이 유지됩니다."
+        "restoreViewState": "선택 영역 및 개요 접기 상태 복원",
+        "restoreViewStateNote": "세션을 복원할 때 텍스트 선택 영역과 개요에서 접은 제목을 복원합니다.",
+        "failure": "설정을 저장하지 못했습니다. 이전 설정이 유지됩니다.",
+        "rememberDocumentScrollPosition": "문서별 스크롤 위치 기억",
+        "rememberDocumentScrollPositionNote": "앱을 다시 시작한 후에도 문서를 열면 마지막으로 읽던 위치로 돌아갑니다."
       },
       "pandoc": {
         "title": "Pandoc 변환",
@@ -573,7 +588,7 @@
         "tocRight": "오른쪽",
         "showOpenedFiles": "열린 파일 표시",
         "autoReveal": "사이드바에서 활성 파일 표시",
-        "openFilesInPreviewMode": "사이드바 파일을 미리보기 탭에서 엽니다. 편집하거나 두 번 클릭하면 탭이 유지됩니다.",
+        "openFilesInPreviewMode": "사이드바 파일을 미리보기 탭에서 엽니다. 미리보기를 편집하거나 사이드바에서 파일을 두 번 클릭하면 탭이 유지됩니다.",
         "excludePatterns": "파일 트리 제외 규칙",
         "excludePatternsNotes": "glob 규칙 중 하나와 일치하는 경로는 파일 트리에서 제외됩니다. Enter를 눌러 규칙을 추가하고 ×를 클릭해 삭제하세요. 규칙 안의 쉼표는 그대로 유지됩니다. 변경 사항을 완전히 적용하려면 폴더를 다시 여세요.",
         "removePattern": "삭제",
@@ -652,7 +667,20 @@
         "title": "작성 환경설정",
         "autoCloseBrackets": "괄호 자동 닫기",
         "autoCompleteMarkdown": "Markdown 기호 쌍 자동 완성",
-        "autoCloseQuotes": "따옴표 자동 닫기"
+        "autoCloseQuotes": "따옴표 자동 닫기",
+        "selectAllBehavior": {
+          "title": "모두 선택 동작",
+          "progressive": "단계별 선택",
+          "document": "문서 전체 선택(기본값)",
+          "progressiveNote": "시각적 편집기에서 현재 내용을 먼저 선택하고, 다시 실행할 때마다 선택 범위를 넓힙니다.",
+          "documentNote": "시각적 편집기에서 문서 전체를 한 번에 선택합니다."
+        },
+        "copyParagraphNewlines": {
+          "title": "복사 시 단락 줄바꿈",
+          "note": "저장된 Markdown 파일을 변경하지 않고 일반 복사 시 단락 간격을 제어합니다. 대체 복사 단축키(기본값 Ctrl+Shift+C / ⌘⇧C)는 항상 반대 모드를 사용합니다.",
+          "double": "표준 Markdown(이중 줄바꿈)",
+          "single": "일반 텍스트 표시(단일 줄바꿈)"
+        }
       },
       "fileRepresentation": {
         "title": "파일 표현",
@@ -692,6 +720,53 @@
         "compactCodeMaxLines": "표시할 최대 코드 줄 수",
         "wrapCodeBlocks": "코드 블록 줄바꿈",
         "sourceCodeLineNumbers": "소스 코드 모드에서 줄 번호 표시"
+      },
+      "layout": {
+        "title": "편집 레이아웃",
+        "topFormatToolbar": "상단 서식 도구 모음",
+        "topFormatToolbarNote": "기본적으로 접혀 있습니다. 편집기 위의 화살표를 클릭하면 펼쳐집니다. 이 설정을 끄면 도구 모음과 화살표가 숨겨집니다.",
+        "formatToolbar": {
+          "fontSizePresets": "글자 크기 목록",
+          "fontSizeHint": "px, pt, em, rem 또는 % 단위로 양수를 입력하세요. 숫자만 입력하면 px가 적용됩니다. 기본 크기로 되돌리려면 입력란을 비우세요.",
+          "expand": "서식 도구 모음 펼치기",
+          "collapse": "서식 도구 모음 접기",
+          "close": "서식 도구 모음 닫기",
+          "closed": "서식 도구 모음을 닫았어요",
+          "paragraphType": "블록 유형",
+          "default": "기본값",
+          "mixed": "혼합",
+          "custom": "사용자 지정",
+          "small": "작게",
+          "large": "크게",
+          "fontFamily": "글꼴",
+          "serif": "세리프",
+          "sansSerif": "산세리프",
+          "monospace": "고정폭",
+          "colors": "색상",
+          "textColor": "글자색",
+          "backgroundColor": "배경색",
+          "htmlDisabled": "글자색, 크기, 글꼴을 변경하려면 Markdown 설정에서 HTML을 활성화하세요.",
+          "Gray": "회색",
+          "Red": "빨간색",
+          "Orange": "주황색",
+          "Yellow": "노란색",
+          "Green": "초록색",
+          "Blue": "파란색",
+          "Purple": "보라색"
+        },
+        "wysiwyg": "위지윅",
+        "split": "분할 보기",
+        "sourcePosition": "패널 배치",
+        "highlightCurrentBlock": "미리보기에서 현재 블록 강조",
+        "highlightStyle": "미리보기 강조 스타일",
+        "highlightEdge": "왼쪽 가장자리 막대",
+        "highlightLift": "은은한 그림자",
+        "highlightEdgeColor": "왼쪽 표시줄 색상",
+        "highlightEdgeColorTheme": "테마 따르기",
+        "resizePanes": "분할 창 너비 조정",
+        "sourceLeft": "왼쪽에 소스, 오른쪽에 미리보기",
+        "sourceRight": "왼쪽에 미리보기, 오른쪽에 소스",
+        "preview": "Markdown 미리보기"
       }
     },
     "image": {
@@ -1002,7 +1077,8 @@
       "findPrevious": "이전 찾기",
       "replace": "바꾸기",
       "findInFolder": "폴더에서 찾기",
-      "screenshot": "스크린샷"
+      "screenshot": "스크린샷",
+      "copyAlternateNewlines": "대체 단락 줄바꿈으로 복사"
     },
     "paragraph": {
       "heading1": "제목 1",
@@ -1312,7 +1388,8 @@
     },
     "tabs": {
       "close": "{name} 닫기",
-      "preview": "{name}, 미리보기 탭"
+      "preview": "{name}, 미리보기 탭",
+      "loadingDocument": "{name} 여는 중…"
     }
   },
   "readingMode": {
@@ -1331,5 +1408,25 @@
     "viewImage": "이미지 보기",
     "copyLink": "링크 주소 복사",
     "resumed": "편집 모드가 켜졌습니다. 자동 저장이 재개되었습니다."
+  },
+  "largeFile": {
+    "formattedCopyLimit": "현재 보기 범위를 벗어난 선택에는 서식 있는 복사를 사용할 수 없습니다. 일반 복사를 사용하거나 더 작은 범위를 선택하세요.",
+    "statisticsUnavailable": "전체 문서 통계 사용 불가",
+    "pdfLimit": "문서가 PDF 내보내기 입력 한도인 {limit}를 초과합니다.",
+    "pasteLimit": "클립보드 텍스트가 붙여넣기 한도인 {limit}를 초과합니다.",
+    "replaceBlockLimit": "Markdown 블록이 너무 커서 모두 바꿀 수 없습니다. 일반 텍스트를 바꾸려면 소스 모드로 전환하세요.",
+    "diskSpace": "문서나 실행 취소 기록을 저장할 디스크 공간이 부족합니다.",
+    "unbufferedOpenLimit": "문서가 너무 커서 페이지를 나누지 않고 불러올 수 없습니다. 파일 인코딩을 확인하세요.",
+    "clipboardLimit": "선택한 텍스트가 복사 한도인 {limit}를 초과합니다. 더 작은 범위를 선택한 후 다시 시도하세요.",
+    "searchScanning": "전체 문서 검색 중…",
+    "searchRegexScope": "정규식으로 쿼리 사용(줄 단위 일치)",
+    "searchLongLine": "정규식으로 검색하기에 너무 긴 줄이 있습니다. 일반 텍스트 검색을 사용하세요.",
+    "searchFailed": "문서 검색을 완료하지 못했습니다.",
+    "locating": "문서의 이동 위치를 불러오는 중…",
+    "replacementScan": "문서 검색 중… {percent}%",
+    "replacementApply": "바꾸기 적용 중…",
+    "editLimit": "텍스트를 더 추가하기 전에 변경 사항을 저장하세요.",
+    "reopen": "디스크의 파일이 변경되었습니다. 현재 버전을 불러오려면 파일을 다시 여세요.",
+    "exportLimit": "문서가 너무 커서 선택한 형식으로 내보내거나 인쇄할 수 없습니다."
   }
 }

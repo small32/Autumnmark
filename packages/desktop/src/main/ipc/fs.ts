@@ -109,17 +109,21 @@ export const registerFsHandlers = (operations?: FileOperations): void => {
   const updating = new Set<string>()
   ipcMain.handle('mt::media::list-documents', (_event, target: string, directory: boolean, excludes: string[], openPaths: string[]) =>
     listMediaDocuments(target, directory, excludes, openPaths))
-  ipcMain.handle('mt::media::read-document', async(_event, pathname: string, guessEncoding: boolean) => {
+  ipcMain.handle('mt::media::read-document', async(_event, pathname: string, guessEncoding: boolean, maxFileBytes?: number) => {
     if (!hasMarkdownExtension(pathname)) throw new Error('Expected a Markdown document')
     const target = await fs.realpath(pathname)
-    const key = mediaFileKey(await fs.stat(target, { bigint: true }), target)
+    const info = await fs.stat(target, { bigint: true })
+    if (maxFileBytes !== undefined && info.size > maxFileBytes) throw new Error('documentTooLarge')
+    const key = mediaFileKey(info, target)
     const source = await readMarkdownSource(target, guessEncoding, true)
     return { markdown: source.markdown, hash: key + '/' + source.rawBaseline.rawSha256 }
   })
-  ipcMain.handle('mt::media::update-document', async(_event, pathname: string, guessEncoding: boolean, hash: string, edits: MarkdownEdit[]) => {
+  ipcMain.handle('mt::media::update-document', async(_event, pathname: string, guessEncoding: boolean, hash: string, edits: MarkdownEdit[], maxFileBytes?: number) => {
     if (!hasMarkdownExtension(pathname)) throw new Error('Expected a Markdown document')
     const target = await fs.realpath(pathname)
-    const key = mediaFileKey(await fs.stat(target, { bigint: true }), target)
+    const info = await fs.stat(target, { bigint: true })
+    if (maxFileBytes !== undefined && info.size > maxFileBytes) return 'changed'
+    const key = mediaFileKey(info, target)
     if (updating.has(key)) return 'changed'
     updating.add(key)
     try {

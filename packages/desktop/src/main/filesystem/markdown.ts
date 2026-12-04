@@ -6,7 +6,9 @@ import iconv from 'iconv-lite'
 import { LINE_ENDING_REG, LF_LINE_ENDING_REG, CRLF_LINE_ENDING_REG } from '../config'
 import { isDirectory2 } from 'common/filesystem'
 import { hasMarkdownExtension, isMarkdownFile } from 'common/filesystem/paths'
-import { normalizeAndResolvePath, writeFile, writeFileChunks } from '../filesystem'
+import { LARGE_FILE_UNBUFFERED_OPEN_MAX_BYTES } from '@shared/largeFile'
+import { t } from '../i18n'
+import { DocumentFileError, normalizeAndResolvePath, writeFile, writeFileChunks } from '../filesystem'
 import { diskVideoReferences, diskVideoThreshold } from '@shared/diskVideo'
 import { expandDiskVideos, readVideoMarkdown } from './diskVideo'
 import { guessEncoding } from './encoding'
@@ -168,6 +170,7 @@ export const writeMarkdownFile = (
 
 export const readMarkdownSource = async(pathname: string, autoGuessEncoding: boolean, requireLossless = false) => {
   const diskStat = await fsPromises.stat(path.resolve(pathname))
+  if (diskStat.size > LARGE_FILE_UNBUFFERED_OPEN_MAX_BYTES) throw new DocumentFileError(t('largeFile.unbufferedOpenLimit'))
   const streamed = diskStat.size >= diskVideoThreshold ? await readVideoMarkdown(pathname) : null
   const buffer = streamed?.buffer ?? await fsPromises.readFile(pathname)
 

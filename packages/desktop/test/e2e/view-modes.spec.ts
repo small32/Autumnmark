@@ -4,8 +4,56 @@ import {
   launchWithMarkdown,
   clickMenuById,
   enterSourceMode,
-  exitSourceMode
+  exitSourceMode,
+  getMarkdownContent
 } from './helpers'
+
+test('a heading IME edit retains its formatting and caret through an unchanged source round trip', async() => {
+  const { app, page } = await launchWithMarkdown('# Lead **old** suffix\n\nBody.\n')
+  try {
+    const heading = page.locator('.editor-component h1.mu-atx-heading')
+    const content = heading.locator('.mu-content')
+    const renderedCaret = () => content.evaluate(el => {
+      const selection = document.getSelection()
+      if (!selection?.anchorNode || !el.contains(selection.anchorNode)) return null
+      const range = document.createRange()
+      range.setStart(el, 0)
+      range.setEnd(selection.anchorNode, selection.anchorOffset)
+      return range.toString().length
+    })
+    await content.click()
+    await page.keyboard.press('End')
+    for (let i = 0; i < '**old** suffix'.length; i++) {
+      await page.keyboard.press('Shift+ArrowLeft')
+    }
+    const replacement = '**old** 新的标题尾部'
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Input.imeSetComposition', { text: 'ceshi', selectionStart: 5, selectionEnd: 5 })
+    await cdp.send('Input.imeSetComposition', {
+      text: replacement, selectionStart: replacement.length, selectionEnd: replacement.length
+    })
+    await cdp.send('Input.insertText', { text: replacement })
+
+    await expect(heading.locator('font[color]')).toHaveCount(0)
+    await expect(heading.locator('strong')).toHaveText('old')
+    const titleLength = `# Lead ${replacement}`.length
+    await expect.poll(renderedCaret).toBe(titleLength)
+    await enterSourceMode(page, app)
+    expect(await getMarkdownContent(page, app)).toBe(`# Lead ${replacement}\n\nBody.\n`)
+    const sourceCaret = () => page.locator('.source-code .CodeMirror').evaluate(el => {
+      const cm = (el as Element & { CodeMirror?: { getCursor(): { line: number; ch: number } } }).CodeMirror
+      return cm?.getCursor()
+    })
+    await expect.poll(sourceCaret).toMatchObject({ line: 0, ch: titleLength })
+    await exitSourceMode(page, app)
+    await expect(heading.locator('strong')).toHaveText('old')
+    await expect.poll(renderedCaret).toBe(titleLength)
+    await page.keyboard.type('Z')
+    expect(await getMarkdownContent(page, app)).toBe(`# Lead ${replacement}Z\n\nBody.\n`)
+  } finally {
+    await app.close()
+  }
+})
 
 // Read the live `checked`/`enabled` state of a view-mode menu item straight
 // from the active application menu — the same Menu instance that

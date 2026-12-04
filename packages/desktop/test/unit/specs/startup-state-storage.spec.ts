@@ -143,6 +143,40 @@ describe('application metadata storage', () => {
 })
 
 describe('latest document recovery storage', () => {
+  it('recovers a large untitled record directly into a paged backing file', async() => {
+    const directory = await profile()
+    const record = dirtyRecord()
+    const body = ('Long draft body with 中文 and Unicode 😀.\n\n').repeat(160000) + '# Draft tail\n'
+    record.markdown = body
+    record.contentSha256 = contentSha256(body)
+    await new RecoveryStore(directory).write(record)
+    const [restored] = await new RecoveryStore(directory).readWindow(record.ownerWindowId, true)
+    expect(restored.status).toBe('dirty')
+    if (restored.status !== 'dirty' || !restored.document.bufferedBase) throw new Error('Expected staged recovery')
+    expect(restored.markdown).toBe('')
+    const { snapshot, baseline } = restored.document.bufferedBase
+    const pathname = join(directory, 'buffered-edit-history', contentSha256(record.documentId), snapshot + '.md')
+    expect(baseline.sizeBytes).toBe(Buffer.byteLength(body))
+    expect(await readFile(pathname, 'utf8')).toBe(body)
+  })
+
+  it('streams a dirty Markdown record with escaped text across chunk boundaries', async() => {
+    const directory = await profile()
+    const record = dirtyRecord()
+    const markdown = 'x'.repeat(64 * 1024 - 1) + '😀' + '\n"\\\\\r\n转义与换行\n'.repeat(258000) + '# Recovered tail\n'
+    record.markdown = markdown
+    record.contentSha256 = contentSha256(markdown)
+    const store = new RecoveryStore(directory)
+    await store.write(record)
+    const path = join(directory, 'recovery', record.ownerWindowId, record.documentId + '.json')
+    const json = await readFile(path, 'utf8')
+    expect(JSON.parse(json).markdown).toBe(markdown)
+    expect(await new RecoveryStore(directory).readWindow(record.ownerWindowId)).toEqual([record])
+    await writeFile(path, json.slice(0, -12))
+    expect(await new RecoveryStore(directory).readWindow(record.ownerWindowId)).toEqual([])
+    expect(await readFile(path, 'utf8')).toBe(json.slice(0, -12))
+  })
+
   it('preserves a dirty named record with a missing original baseline as invalid data', async() => {
     const directory = await profile()
     const record = dirtyRecord()

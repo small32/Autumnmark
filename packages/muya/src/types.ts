@@ -43,6 +43,7 @@ export interface IMuyaOptions {
     cjkEmphasis: boolean;
     superSubScript: boolean;
     footnote: boolean;
+    resolveExternalFootnote?: (identifier: string) => Promise<{ preview: string; reveal: () => void } | null>;
     texMathDollars: boolean;
     texMathGfm: boolean;
     texMathSingleBackslash: boolean;
@@ -53,6 +54,8 @@ export interface IMuyaOptions {
     githubAlerts: boolean;
     fancyLists: boolean;
     softNewlineAsSpace: boolean;
+    selectAllBehavior: 'progressive' | 'document';
+    copyParagraphNewlines: 'double' | 'single';
     autoMoveCheckedToEnd: boolean;
     disableHtml: boolean;
     locale: {
@@ -112,6 +115,10 @@ export interface IMuyaOptions {
      * the raw `src` verbatim.
      */
     imageAction?: (state: IImageActionState) => Promise<string>;
+    deferOffscreenPreviews?: boolean;
+    deferOffscreenBlockLayout?: boolean;
+    /** Host viewport when scrolling belongs to an ancestor of the editor root. */
+    scrollViewport?: HTMLElement;
     editEmbeddedImage?: (image: import('./utils/embeddedImage').IEmbeddedImageEdit, event?: MouseEvent) => void;
     embedImage?: (image: File | string) => Promise<string> | undefined;
     /** Omitted sources keep their original destinations in the pasted document. */
@@ -119,9 +126,9 @@ export interface IMuyaOptions {
     importVideo?: (input: File | string) => Promise<string>;
     /** The host owns tab-scoped attachment references and their playback URLs. */
     videoAttachments?: {
-        compact: (text: string) => string;
-        expand: (text: string) => string;
-        playback: (src: string) => string | undefined;
+        compact: (text: string, documentId?: string) => string;
+        expand: (text: string, documentId?: string) => string;
+        playback: (src: string, documentId?: string) => string | undefined;
     };
     /**
      * Check whether a local image drop can proceed before changing the document.
@@ -138,6 +145,13 @@ export interface IMuyaOptions {
      * file into the document. Return `''` when no path is available.
      */
     getPathForFile?: (file: File) => string;
+}
+
+/** Explicit per-document identity and path scope so offscreen rendering never reads ambient window.DIRNAME. */
+export interface IDocumentContext {
+    readonly id: string;
+    readonly pathname?: string;
+    readonly dirname?: string;
 }
 
 /**

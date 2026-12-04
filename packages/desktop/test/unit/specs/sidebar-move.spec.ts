@@ -168,22 +168,35 @@ describe('sidebar move path boundaries', () => {
 
   it('rejects symlink nodes and linked ancestors even when their targets are in the root', async() => {
     const link = path.join(root, 'linked')
-    await fs.symlink(targetDirectory, link, 'dir')
+    const windows = process.platform === 'win32'
+    await fs.symlink(targetDirectory, link, windows ? 'junction' : 'dir')
     await expect(prepareSidebarMove(root, { ...request(), targetDirectory: link })).rejects.toThrow()
     await fs.ensureDir(path.join(targetDirectory, 'nested'))
     await expect(prepareSidebarMove(root, { ...request(), targetDirectory: path.join(link, 'nested') })).rejects.toThrow()
-    await fs.symlink(source, path.join(root, 'linked.md'))
-    await expect(prepareSidebarMove(root, { ...request(), source: path.join(root, 'linked.md') })).rejects.toThrow()
+    const linkedSource = path.join(root, windows ? 'linked-source' : 'linked.md')
+    const chapter = path.join(root, 'chapter')
+    if (windows) await fs.ensureDir(chapter)
+    await fs.symlink(windows ? chapter : source, linkedSource, windows ? 'junction' : 'file')
+    await expect(prepareSidebarMove(root, { ...request(), source: linkedSource })).rejects.toThrow()
   })
 
   it('preserves internal symlinks without moving their targets', async() => {
     source = path.join(root, 'chapter')
     await fs.ensureDir(source)
-    await fs.symlink(path.join(root, 'draft.md'), path.join(source, 'reference.md'))
+    const windows = process.platform === 'win32'
+    const reference = windows ? 'reference' : 'reference.md'
+    const assets = path.join(root, 'assets')
+    if (windows) {
+      await fs.ensureDir(assets)
+      await fs.writeFile(path.join(assets, 'draft.md'), 'original')
+    }
+    await fs.symlink(windows ? assets : path.join(root, 'draft.md'), path.join(source, reference), windows ? 'junction' : 'file')
     const result = await confirmAndMoveSidebarItem(fakeWindow, request(), operations())
     expect(result.status).toBe('moved')
-    expect((await fs.lstat(path.join(targetDirectory, 'chapter', 'reference.md'))).isSymbolicLink()).toBe(true)
-    expect(await fs.readFile(path.join(root, 'draft.md'), 'utf8')).toBe('original')
+    const movedReference = path.join(targetDirectory, 'chapter', reference)
+    expect((await fs.lstat(movedReference)).isSymbolicLink()).toBe(true)
+    expect(await fs.readFile(windows ? path.join(movedReference, 'draft.md') : movedReference, 'utf8')).toBe('original')
+    expect(await fs.readFile(path.join(windows ? assets : root, 'draft.md'), 'utf8')).toBe('original')
   })
 
   it('does not confuse directories that only share a name prefix', async() => {

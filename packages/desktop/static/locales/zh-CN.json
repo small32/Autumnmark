@@ -133,7 +133,9 @@
       "screenshot": "截图",
       "lineEnding": "行结束符",
       "lineEndingCrlf": "CRLF (Windows)",
-      "lineEndingLf": "LF (Unix/macOS)"
+      "lineEndingLf": "LF (Unix/macOS)",
+      "copyAsSingleNewline": "复制（单换行）",
+      "copyAsStandardMarkdown": "复制（标准 Markdown）"
     },
     "paragraph": {
       "title": "段落",
@@ -301,7 +303,9 @@
       "showInFolder": "在文件夹中显示",
       "showInSideBar": "在侧边栏中显示",
       "openContainingFolder": "在侧边栏中打开所在文件夹"
-    }
+    },
+    "copyAsSingleNewline": "复制（单换行）",
+    "copyAsStandardMarkdown": "复制（标准 Markdown）"
   },
   "search": {
     "searchPlaceholder": "搜索",
@@ -320,7 +324,15 @@
     "invalidRegex": "无效的正则表达式 \"{pattern}\"",
     "regexMatchEmpty": "正则表达式 \"{pattern}\" 匹配到了空字符串",
     "searchResultInfo": "在 {fileCount} 个文件中找到 {matchCount} 个匹配项",
-    "searchLimited": "仅搜索前 {count} 个结果"
+    "searchLimited": "仅搜索前 {count} 个结果",
+    "regexShort": "正则",
+    "jumpScanningHint": "已找到 {count} 处。可输入更大的序号，找到后自动跳转。",
+    "jumpPositiveInteger": "请输入大于 0 的整数。",
+    "jumpWaiting": "正在搜索全文，找到第 {target} 处后跳转",
+    "jumpLocating": "正在定位第 {target} 处…",
+    "jumpMissing": "找不到第 {target} 处。全文共 {count} 处匹配。",
+    "jumpCancel": "取消跳转",
+    "scanCount": "正在搜索全文 · 已找到 {count} 处"
   },
   "sideBar": {
     "resize": "调整侧边栏宽度",
@@ -363,7 +375,8 @@
       "resize": "调整目录宽度",
       "title": "大纲",
       "expandAll": "全部展开",
-      "collapseAll": "全部折叠"
+      "collapseAll": "全部折叠",
+      "unavailable": "无法加载大纲"
     },
     "icons": {
       "files": "文件",
@@ -554,9 +567,11 @@
         "restoreLayoutStateNote": "重新启动时，恢复窗口大小、位置及侧边栏等布局。",
         "restoreEditors": "恢复已打开的文件",
         "restoreEditorsNote": "重新启动时，重新打开上次的文件标签页。",
-        "restoreViewState": "恢复阅读位置和选区",
-        "restoreViewStateNote": "恢复文件时，回到上次阅读位置并还原选区。",
-        "failure": "设置未能保存，仍使用之前的设置。"
+        "restoreViewState": "恢复选区和大纲折叠状态",
+        "restoreViewStateNote": "恢复会话时，还原文档中的选区和已折叠的大纲标题。",
+        "failure": "设置未能保存，仍使用之前的设置。",
+        "rememberDocumentScrollPosition": "记住每个文档的滚动位置",
+        "rememberDocumentScrollPositionNote": "重新打开文档时回到上次阅读的位置，重启应用后也有效。"
       },
       "pandoc": {
         "title": "Pandoc 转换",
@@ -573,7 +588,7 @@
         "tocRight": "右侧",
         "showOpenedFiles": "显示已打开文件",
         "autoReveal": "在侧边栏中定位当前文件",
-        "openFilesInPreviewMode": "单击侧栏文件时复用预览标签页；编辑或双击后保留该标签页",
+        "openFilesInPreviewMode": "单击侧栏文件时复用预览标签页。编辑预览中的文档，或在侧栏双击该文件，会保留该标签页。",
         "excludePatterns": "文件树排除规则",
         "excludePatternsNotes": "匹配任意 glob 规则的路径将从文件树中排除。按 Enter 添加规则，点击 × 删除；规则内的逗号会保留。重新打开文件夹以完整应用更改。",
         "removePattern": "删除",
@@ -652,7 +667,20 @@
         "title": "写作偏好",
         "autoCloseBrackets": "自动关闭括号",
         "autoCompleteMarkdown": "自动补全 Markdown 成对标记",
-        "autoCloseQuotes": "自动关闭引号"
+        "autoCloseQuotes": "自动关闭引号",
+        "selectAllBehavior": {
+          "title": "全选行为",
+          "progressive": "逐级选择",
+          "document": "直接全选文档（默认）",
+          "progressiveNote": "在可视化编辑区先选中当前内容，再按可扩大选区。",
+          "documentNote": "在可视化编辑区一次选中整篇文档。"
+        },
+        "copyParagraphNewlines": {
+          "title": "复制时的段落换行",
+          "note": "控制普通复制时的段落间距，不影响保存的 .md 文件。切换换行复制快捷键（默认 Ctrl+Shift+C / ⌘⇧C）将自动使用另一种模式。",
+          "double": "标准 Markdown（双换行）",
+          "single": "纯文本视觉（单换行）"
+        }
       },
       "fileRepresentation": {
         "title": "文件表示",
@@ -692,6 +720,53 @@
         "compactCodeMaxLines": "代码块最多显示行数",
         "wrapCodeBlocks": "换行代码块",
         "sourceCodeLineNumbers": "在源码模式中显示行号"
+      },
+      "layout": {
+        "title": "编辑布局",
+        "topFormatToolbar": "顶部格式工具栏",
+        "topFormatToolbarNote": "默认收起，点击编辑器顶部的小箭头展开。关闭后会隐藏工具栏和箭头。",
+        "formatToolbar": {
+          "fontSizePresets": "常用字号",
+          "fontSizeHint": "输入正数字号，可用 px、pt、em、rem 或 %。只填数字时使用 px，清空可恢复默认字号。",
+          "expand": "展开格式工具栏",
+          "collapse": "收起格式工具栏",
+          "close": "关闭顶部格式工具栏",
+          "closed": "顶部格式工具栏已关闭",
+          "paragraphType": "段落类型",
+          "default": "默认",
+          "mixed": "混合",
+          "custom": "自定义",
+          "small": "小",
+          "large": "大",
+          "fontFamily": "字体",
+          "serif": "衬线",
+          "sansSerif": "无衬线",
+          "monospace": "等宽",
+          "colors": "颜色",
+          "textColor": "文字颜色",
+          "backgroundColor": "背景颜色",
+          "htmlDisabled": "在 Markdown 设置中启用 HTML 后可使用文字颜色、字号和字体。",
+          "Gray": "灰色",
+          "Red": "红色",
+          "Orange": "橙色",
+          "Yellow": "黄色",
+          "Green": "绿色",
+          "Blue": "蓝色",
+          "Purple": "紫色"
+        },
+        "wysiwyg": "所见即所得",
+        "split": "双栏",
+        "sourcePosition": "双栏排列",
+        "highlightCurrentBlock": "高亮预览中的当前块",
+        "highlightStyle": "预览高亮样式",
+        "highlightEdge": "左侧细竖条",
+        "highlightLift": "轻浮层",
+        "highlightEdgeColor": "左侧细竖条颜色",
+        "highlightEdgeColorTheme": "跟随主题",
+        "resizePanes": "调整双栏宽度",
+        "sourceLeft": "左侧编辑，右侧预览",
+        "sourceRight": "左侧预览，右侧编辑",
+        "preview": "Markdown 预览"
       }
     },
     "image": {
@@ -1002,7 +1077,8 @@
       "findPrevious": "查找上一个",
       "replace": "替换",
       "findInFolder": "在文件夹中查找",
-      "screenshot": "截图"
+      "screenshot": "截图",
+      "copyAlternateNewlines": "切换段落换行方式复制"
     },
     "paragraph": {
       "heading1": "标题 1",
@@ -1312,7 +1388,8 @@
     },
     "tabs": {
       "close": "关闭 {name}",
-      "preview": "{name}，预览标签页"
+      "preview": "{name}，预览标签页",
+      "loadingDocument": "正在打开 {name}…"
     }
   },
   "readingMode": {
@@ -1331,5 +1408,25 @@
     "viewImage": "查看图片",
     "copyLink": "复制链接地址",
     "resumed": "已切换到编辑模式，自动保存已恢复。"
+  },
+  "largeFile": {
+    "formattedCopyLimit": "跨页选区暂不支持带格式复制。请使用普通复制或缩小选区。",
+    "statisticsUnavailable": "全文未统计",
+    "pdfLimit": "文档超过 {limit} 的 PDF 导出上限。",
+    "pasteLimit": "剪贴板文本超过 {limit} 的粘贴上限。",
+    "replaceBlockLimit": "文档中有一个 Markdown 块过大，无法全部替换。纯文本替换可在源码模式下进行。",
+    "diskSpace": "磁盘空间不足，无法保存文档或撤销记录。",
+    "unbufferedOpenLimit": "文档过大，无法一次性载入。请检查文件编码。",
+    "clipboardLimit": "所选文本超过 {limit} 的复制上限。请缩小选区后重试。",
+    "locating": "正在定位文档…",
+    "searchScanning": "正在搜索全文…",
+    "searchRegexScope": "使用正则表达式（逐行匹配）",
+    "searchLongLine": "文档中有一行过长，无法完成正则搜索。请改用文本查询。",
+    "searchFailed": "无法完成全文搜索。",
+    "replacementScan": "正在扫描全文… {percent}%",
+    "replacementApply": "正在应用替换…",
+    "editLimit": "请先保存已有改动，再继续添加文本。",
+    "reopen": "磁盘上的文件已更改。请重新打开以载入当前版本。",
+    "exportLimit": "文档过大，无法按所选格式导出或打印。"
   }
 }

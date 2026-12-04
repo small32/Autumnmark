@@ -4,6 +4,7 @@
     :description="description"
     :notes="notes"
     :more="more"
+    :shortcut="shortcut"
     :disabled="disable"
     :wide="wide"
   >
@@ -37,6 +38,7 @@ type SelectValue = string | number | boolean
 interface SelectProps extends PrefControlBaseProps {
   /** Names the select for assistive tech when there is no visible description. */
   ariaLabel?: string
+  shortcut?: string
   value: SelectValue
   options: ReadonlyArray<PrefSelectOption<SelectValue>>
   onChange: (value: SelectValue) => void

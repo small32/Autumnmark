@@ -187,6 +187,8 @@ test.describe('#4997 icon-only controls in the editor window', () => {
   })
 
   test('the find bar toggles report their state and the buttons are named', async() => {
+    await sendIpcToRenderer(app, 'mt::new-untitled-tab', true, 'Searchable text\n')
+    await expect(page.locator('.editor-component')).toContainText('Searchable text')
     await sendIpcToRenderer(app, 'mt::editor-edit-action', 'replace')
     const bar = page.locator('.search-bar')
     await expect(bar).toBeVisible()
@@ -202,9 +204,10 @@ test.describe('#4997 icon-only controls in the editor window', () => {
     const caseToggle = bar.getByRole('button', { name: 'Case Sensitive' })
     await expect(caseToggle).toHaveAttribute('aria-pressed', 'false')
     await caseToggle.focus()
+    await expect(caseToggle).toBeFocused()
     await page.keyboard.press('Space')
     await expect(caseToggle).toHaveAttribute('aria-pressed', 'true')
-    await expect(caseToggle).toHaveClass(/active/)
+    await expect(caseToggle).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
 
     await page.keyboard.press('Escape')
     await expect(bar).toBeHidden()

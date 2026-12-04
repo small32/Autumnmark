@@ -16,7 +16,7 @@ it('finds the relative image copy location by its key and label', () => {
 
 it('indexes startup restoration controls alongside existing preferences', () => {
   const entries = getTranslatedSearchContent()
-  for (const key of ['autoSave', 'restoreLayoutState', 'restoreEditors', 'restoreViewState']) {
+  for (const key of ['autoSave', 'restoreLayoutState', 'restoreEditors', 'restoreViewState', 'rememberDocumentScrollPosition']) {
     expect(entries.find(entry => entry.key === key)).toMatchObject({
       routeCategory: 'files',
       categoryEn: 'Files',

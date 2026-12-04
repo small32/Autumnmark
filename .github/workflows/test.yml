@@ -20,6 +20,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
+        with:
+          build-ced: 'true'
 
       - name: Run Unit Tests
         run: pnpm test

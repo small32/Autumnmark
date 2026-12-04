@@ -151,3 +151,52 @@ describe('format.formatColor()', () => {
         expect(content.text).toContain('color:#3370ff');
     });
 });
+
+describe('format.setInlineStyle()', () => {
+    it('round-trips quoted system family names when editing another property or clearing the font', () => {
+        const family = JSON.stringify('文字 + "Book"; A&B, Vol. 2');
+        const content = selectInFirstBlock(bootMuya('my text'), 3, 7);
+        content.setInlineStyle('font-family', family, 3, 7);
+        let start = content.text.indexOf('>text') + 1;
+        expect(content.inlineStylesInRange(start, start + 4)['font-family']).toBe(family);
+        content.setInlineStyle('font-size', '21.25pt', start, start + 4);
+
+        const reopened = selectInFirstBlock(bootMuya(content.text), 0, 1);
+        start = reopened.text.indexOf('>text') + 1;
+        expect(reopened.inlineStylesInRange(start, start + 4)).toMatchObject({
+            'font-size': '21.25pt',
+            'font-family': family,
+        });
+        reopened.setInlineStyle('font-family', null, start, start + 4);
+        expect(reopened.text).toBe('my <span style="font-size:21.25pt">text</span>');
+    });
+
+    it('preserves color on both sides of a selected font-size change', () => {
+        const content = selectInFirstBlock(bootMuya(`${RED_OPEN}abc</span> de`), 0, 1);
+        const from = RED_OPEN.length + 1;
+        content.setInlineStyle('font-size', '1.125em', from, from + 1);
+        expect(content.text).toBe(
+            `${RED_OPEN}a</span><span style="color:#e64340;font-size:1.125em">b</span>${RED_OPEN}c</span> de`,
+        );
+        expect(content.inlineStylesInRange(0, content.text.length)).toMatchObject({
+            'color': 'mixed',
+            'font-size': 'mixed',
+        });
+    });
+
+    it('colors a selection across emphasis and link labels without changing the delimiters or destination', () => {
+        const source = '**bold** and [link](https://example.com)';
+        const content = selectInFirstBlock(bootMuya(source), 0, 1);
+        content.setInlineStyle('color', '#e64340', source.indexOf('ld'), source.indexOf('nk'));
+        expect(content.text).toBe(
+            `**bo${RED_OPEN}ld</span>**${RED_OPEN} and </span>[${RED_OPEN}li</span>nk](https://example.com)`,
+        );
+    });
+
+    it('keeps attributes on a hand-written span when updating its text', () => {
+        const tag = '<span id="target" style="color:#e64340">';
+        const content = selectInFirstBlock(bootMuya(`${tag}notes</span>`), 0, 1);
+        content.setInlineStyle('font-family', 'serif', tag.length, tag.length + 2);
+        expect(content.text).toBe(`${tag}<span style="font-family:serif">no</span>tes</span>`);
+    });
+});

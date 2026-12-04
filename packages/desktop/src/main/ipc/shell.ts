@@ -2,6 +2,7 @@ import { ipcMain, shell, clipboard } from 'electron'
 import log from 'electron-log'
 import { fileURLToPath } from 'url'
 import type { ClipboardImageWriteOptions } from '@shared/types/ipc'
+import { LARGE_FILE_CLIPBOARD_MAX_UNITS } from '@shared/largeFile'
 import { mimeFromImagePath, videoMime } from '../../shared/embeddedImage'
 import { writeClipboardImage } from './clipboardImage'
 
@@ -25,6 +26,14 @@ async function getClipboardImageInput(kind: 'image' | 'video' = 'image') {
   const value = (await (await text.getType('text/plain')).text()).trim()
   if (!value.slice(0, 11).toLowerCase().startsWith('data:' + kind + '/')) return null
   return value.slice(0, value.indexOf(',')).toLowerCase().endsWith(';base64') ? value : null
+}
+
+async function readClipboardText(): Promise<string> {
+  try {
+    return await clipboard.readText()
+  } catch {
+    return ''
+  }
 }
 
 export const registerShellHandlers = (): void => {
@@ -76,9 +85,15 @@ export const registerShellHandlers = (): void => {
     }
   )
 
-  ipcMain.handle('mt::clipboard::read-text', async() => {
+  ipcMain.handle('mt::clipboard::read-text', readClipboardText)
+  ipcMain.handle('mt::clipboard::read-paste-text', async() => {
     try {
-      return await clipboard.readText()
+      const item = (await clipboard.read()).find(entry => entry.types.includes('text/plain'))
+      if (!item) return ''
+      const blob = await item.getType('text/plain')
+      if (blob.size > 3 * LARGE_FILE_CLIPBOARD_MAX_UNITS) return null
+      const text = await blob.text()
+      return text.length <= LARGE_FILE_CLIPBOARD_MAX_UNITS ? text : null
     } catch {
       return ''
     }

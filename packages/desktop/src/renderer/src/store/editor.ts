@@ -1,5 +1,5 @@
 import isEqual from 'lodash/isEqual'
-import { nextTick, toRaw } from 'vue'
+import { markRaw, nextTick, toRaw } from 'vue'
 import { adjustTrailingNewlines } from '@/util/markdown'
 import { documentVideos, releaseDocumentVideos } from '@/util/videoAttachments'
 import { prepareReading, applyReadOnly } from '../services/documentMode'
@@ -8,6 +8,7 @@ import { getUniqueId, deepClone } from '../util'
 import listToTree, { type ListItem, type TreeNode } from '../util/listToTree'
 import { createDocumentState } from './help'
 import notice from '../services/notification'
+import { showDocumentWarning } from '../services/documentWarning'
 import {
   FileEncodingCommand,
   LineEndingCommand,
@@ -22,15 +23,27 @@ import { useProjectStore } from './project'
 import { t } from '../i18n'
 import { scheduleWindowCheckpoint } from './checkpoint'
 import type { PersistResult } from '@shared/types/applicationState'
-import type { IFileState, ExportType, FileNotification, FileWordCount, LineEnding, PageOptions, SourceSelection, TabOptions } from '@shared/types/files'
+import type { IFileState, ExportType, SourceSelection, FileChangePayload, FileNotification, FileWordCount, LineEnding, PageOptions, TabOptions } from '@shared/types/files'
+import { usesMarkdownViewport } from '@shared/types/files'
+import type { BufferedOutlineStatus } from '@shared/bufferedOutline'
+import { outlineItemForDisplay, VIRTUAL_OUTLINE_MIN_ITEMS } from '@/util/virtualOutline'
 import type { SaveDocumentResult } from '@shared/types/ipc'
+import type { BufferedPdfRequest } from '@shared/types/pdfExport'
+import { LARGE_TAB_MARKDOWN_CHARS } from '@/services/tabPrewarm'
+import {
+  finishTabSwitchSync,
+  forgetTabSwitchVisit,
+  getActivationTimer,
+  markTabSwitchFlush,
+  startTabSwitchTrace
+} from '@/services/tabSwitchPerf'
 
 export interface SessionActions {
   checkpoint(transactionId?: string): Promise<PersistResult>
   scheduleCheckpoint(): void
   captureView(): void
   cancelViewRestore(): void
-  save(id: string, saveAs?: boolean): Promise<SaveDocumentResult>
+  save(id: string, saveAs?: boolean, preserveDiskChanges?: boolean): Promise<SaveDocumentResult>
   create(markdown: string, selected: boolean, title?: string): Promise<void>
   close(ids: string[]): Promise<void>
   saveAll(closeTabs: boolean): Promise<void>
@@ -61,20 +74,6 @@ interface PushTabNotificationPayload {
   action?: FileNotification['action']
 }
 
-interface FileChangePayload {
-  pathname: string
-  data: {
-    isMixedLineEndings?: boolean
-    lineEnding?: LineEnding | string
-    adjustLineEndingOnSave?: boolean
-    trimTrailingNewline?: number
-    encoding?: IFileState['encoding']
-    markdown: string
-    filename: string
-    rawBaseline?: { exists: boolean; rawSha256?: string }
-  }
-}
-
 interface FormatLinkClickPayload {
   // muya's getLinkInfo yields `href: null` when the rendered link carries no
   // usable href (e.g. an unsupported protocol stripped by sanitizeHyperlink).
@@ -86,6 +85,7 @@ interface ExportPayload {
   type: ExportType
   content?: string
   pageOptions?: PageOptions
+  bufferedPdf?: BufferedPdfRequest
 }
 
 interface ExportDocument {
@@ -138,18 +138,32 @@ interface SelectionFormat {
   [key: string]: unknown
 }
 
+export type PrepareTabActivation = (file: IFileState, isPending: () => boolean) => Promise<void> | undefined
+
+let splitTabActivation: {
+  canActivateImmediately: (file: IFileState) => boolean
+  prepareTabActivation: PrepareTabActivation
+} | null = null
+export const setSplitTabActivation = (value: typeof splitTabActivation): void => {
+  splitTabActivation = value
+}
+
 export interface EditorState {
   currentFile: IFileState | null
+  pendingTabSelection: { id: string } | null
   tabs: IFileState[]
   tabIdToIndex: Record<string, number>
   listToc: TocItem[]
   toc: TocTreeNode[]
+  bufferedOutline: BufferedOutlineStatus | undefined
   // Heading the cursor is inside, for the TOC highlight; null above the first.
   activeHeadingSlug: string | null
   selectionWordCount: FileWordCount | null
 }
 
 const autoSaveTimers = new Map<string, ReturnType<typeof setTimeout>>()
+const largeFileAutoSaveThreshold = 128 * 1024 ** 2
+const largeFileAutoSaveDelay = 60_000
 
 interface OpenIntent {
   focus: boolean
@@ -165,15 +179,21 @@ let latestSidebarRequest: { id: number; pathname: string } | null = null
 export const useEditorStore = defineStore('editor', {
   state: (): EditorState => ({
     currentFile: null,
+    pendingTabSelection: null,
     tabs: [],
     tabIdToIndex: {},
     listToc: [], // Used for equal check and for searching for the correct github-slug to jump to
     toc: [],
+    bufferedOutline: undefined,
     activeHeadingSlug: null,
     selectionWordCount: null
   }),
 
   getters: {
+    selectedTabId(state): string | undefined {
+      return state.pendingTabSelection?.id ?? state.currentFile?.id
+    },
+
     /** Title for an exported file: the shallowest of the first few headings. */
     documentTitle(state): string {
       const { listToc } = state
@@ -425,6 +445,8 @@ export const useEditorStore = defineStore('editor', {
         bus.emit('file-changed', {
           id,
           markdown: tab.markdown,
+          pathname: tab.pathname,
+          readOnly: tab.readOnly,
           muyaIndexCursor,
           cursor,
           renderCursor: true,
@@ -435,7 +457,24 @@ export const useEditorStore = defineStore('editor', {
           // history (setContent), so the first undo restores the pre-reload doc.
           isReload: true
         })
+      } else {
+        // Non-active tab changed on disk: invalidate cached document state without rebuilding on the active frame.
+        bus.emit('background-file-reloaded', tab.id)
       }
+      scheduleWindowCheckpoint()
+    },
+
+    notifyDiskConflict(tab: IFileState, change: FileChangePayload): void {
+      tab.diskConflict = true
+      this.pushTabNotification({
+        tabId: tab.id,
+        msg: t('store.editor.fileChangedOnDisk', { name: tab.filename }),
+        showConfirm: true,
+        exclusiveType: 'file_changed',
+        action: (status) => {
+          if (status) this.loadChange(change)
+        }
+      })
       scheduleWindowCheckpoint()
     },
 
@@ -461,14 +500,24 @@ export const useEditorStore = defineStore('editor', {
       }
       if (!anchorSlug) return
 
-      const heading = this.listToc.find((item) => (item.anchor ?? item.githubSlug) === anchorSlug)
+      const buffered = this.bufferedOutline?.fileId === this.currentFile?.id ? this.bufferedOutline : undefined
+      const matches = (item: TocItem) => (item.anchor ?? item.githubSlug) === anchorSlug
+      const indexed = buffered?.items.find(matches)
+      const complete = buffered && !buffered.updating && !buffered.failed && buffered.scannedPages === buffered.pageCount
+      if (!complete && usesMarkdownViewport(this.currentFile) && this.currentFile?.bufferedViewportPartial) {
+        bus.emit('scroll-to-buffered-anchor', anchorSlug)
+        return
+      }
+      const heading = indexed ?? (complete ? undefined : this.listToc.find(matches))
       if (heading) {
         bus.emit('scroll-to-header', heading.slug)
         return
       }
 
-      // Fall back to a non-heading target: a custom `<a id="...">` (or any
-      // element with a matching id) rendered in the document.
+      this.REVEAL_CUSTOM_ANCHOR(anchorSlug)
+    },
+
+    REVEAL_CUSTOM_ANCHOR(anchorSlug: string): void {
       const anchorElement = document.getElementById(anchorSlug)
       if (anchorElement) {
         bus.emit('scroll-to-anchor-element', anchorElement)
@@ -554,6 +603,44 @@ export const useEditorStore = defineStore('editor', {
     // no-op when nothing is pending.
     flushActiveEditor(): void {
       bus.emit('flush-active-editor')
+    },
+
+    UPDATE_LARGE_FILE_PAGE(id: string, page: number): void {
+      const file = this.tabs.find(tab => tab.id === id)
+      if (file && usesMarkdownViewport(file)) {
+        file.largeFilePage = page
+        scheduleWindowCheckpoint()
+      }
+    },
+
+    UPDATE_LARGE_FILE_EDITS(id: string, edits: string): void {
+      const file = this.tabs.find(tab => tab.id === id)
+      if (file?.largeFileEdits === undefined || file.readOnly || file.largeFileSaving) return
+      file.largeFileEdits = edits
+      file.isSaved = !edits
+      if (edits) file.isPreview = false
+      if (edits && file.pathname && !file.diskConflict && !file.modeChanging && usePreferencesStore().autoSave)
+        this.HANDLE_AUTO_SAVE(file)
+    },
+
+    MARK_MEMORY_BUFFER_DIRTY(id: string): void {
+      const file = this.tabs.find(tab => tab.id === id)
+      if (!file?.bufferedMemory || file.readOnly) return
+      file.bufferedContentRevision = (file.bufferedContentRevision ?? 0) + 1
+      file.isSaved = false
+      file.isPreview = false
+      scheduleWindowCheckpoint()
+    },
+
+    UPDATE_BUFFERED_DOCUMENT_VIEW(id: string, markdown: string | undefined, partial: boolean, sizeBytes: number): void {
+      const file = this.tabs.find(tab => tab.id === id)
+      if (!file || !usesMarkdownViewport(file)) return
+      file.bufferedDocumentComplete = markdown !== undefined
+      file.bufferedViewportPartial = partial
+      if (file.bufferedMemory) return
+      file.largeFileSizeBytes = sizeBytes
+      file.markdown = markdown ?? ''
+      if (markdown !== undefined) file.wordCount = documentVideos(id).wordCount(markdown)
     },
 
     FILE_SAVE({ waitForResult = false } = {}): Promise<SaveDocumentResult> | void {
@@ -670,21 +757,82 @@ export const useEditorStore = defineStore('editor', {
       scheduleWindowCheckpoint()
     },
 
+    SELECT_TAB_AFTER_PAINT(id: string, prepare?: PrepareTabActivation): void {
+      if (id === this.currentFile?.id) {
+        this.pendingTabSelection = null
+        return
+      }
+
+      this.pendingTabSelection = { id }
+      const selection = this.pendingTabSelection
+      const isPending = () => this.pendingTabSelection === selection
+      const activate = () => {
+        if (!isPending()) return
+        const file = this.tabs.find((tab) => tab.id === id)
+        if (file) {
+          this.UPDATE_CURRENT_FILE(file)
+        } else {
+          this.pendingTabSelection = null
+        }
+      }
+      // The first frame's callbacks run before paint. Keep the editor on the
+      // outgoing tab through that frame so it can still flush to its owner.
+      requestAnimationFrame(() => {
+        if (!isPending()) return
+        requestAnimationFrame(() => {
+          if (!isPending()) return
+          const file = this.tabs.find((tab) => tab.id === id)
+          const preparation = file && prepare?.(file, isPending)
+          if (preparation) {
+            void preparation.then(activate, (error) => {
+              console.warn('Could not prepare tab content before activation', error)
+              activate()
+            })
+          } else {
+            activate()
+          }
+        })
+      })
+    },
+
+    SELECT_TAB_BY_SHORTCUT(file: IFileState): void {
+      const prepare = usesMarkdownViewport(file) ||
+        usePreferencesStore().editorLayout === 'split' && file.markdown.length >= LARGE_TAB_MARKDOWN_CHARS
+      if (splitTabActivation && prepare && !file.readOnly &&
+        !splitTabActivation.canActivateImmediately(file)) {
+        this.SELECT_TAB_AFTER_PAINT(file.id, splitTabActivation.prepareTabActivation)
+      } else {
+        this.UPDATE_CURRENT_FILE(file)
+      }
+    },
+
     UPDATE_CURRENT_FILE(currentFile: IFileState): void {
+      this.pendingTabSelection = null
       const oldCurrentFile = this.currentFile
       let didUpdateCurrentFile = false
       if (oldCurrentFile == null || oldCurrentFile.id !== currentFile.id) {
-        const { id, markdown, cursor, history, pathname, scrollTop, blocks, muyaIndexCursor } =
+        const { id, markdown, cursor, history, pathname, scrollTop, blocks, muyaIndexCursor, readOnly } =
           currentFile
+        const sourceCodeActive = usePreferencesStore().isSourceMode && !readOnly
+        startTabSwitchTrace({
+          toId: id,
+          fromId: oldCurrentFile?.id ?? null,
+          chars: typeof markdown === 'string' ? markdown.length : 0,
+          mode: sourceCodeActive ? 'source' : 'wysiwyg',
+          crossedDrawing: false
+        })
         // Must run while `currentFile` still points at the outgoing tab, so its
         // flushed edit is attributed to that tab and not lost on switch (#2938).
         if (oldCurrentFile) {
           this.flushActiveEditor()
+          const timer = getActivationTimer()
+          const start = timer ? performance.now() : 0
           getSessionActions()?.captureView()
+          timer?.('viewCapture', start)
         }
+        markTabSwitchFlush()
         window.DIRNAME = pathname ? window.path.dirname(pathname) : ''
         this.currentFile = currentFile
-        applyReadOnly(currentFile.readOnly)
         this.selectionWordCount = null
         didUpdateCurrentFile = true
         // Slugs belong to the old document; the next selection-change re-seeds.
@@ -695,21 +843,33 @@ export const useEditorStore = defineStore('editor', {
           this.updateTabIdToIndex()
         }
 
-        bus.emit('file-changed', {
-          id,
-          markdown,
-          cursor,
-          muyaIndexCursor,
-          renderCursor: true,
-          history,
-          scrollTop,
-          blocks
-        })
+        if (usesMarkdownViewport(currentFile)) {
+          applyReadOnly(currentFile.readOnly)
+          this.UPDATE_TOC([])
+        } else {
+          // Pass `readOnly` with `file-changed` so the editor applies it to the incoming
+          // document rather than repainting the outgoing tree right before replacement.
+          bus.emit('file-changed', {
+            id,
+            markdown,
+            pathname,
+            readOnly,
+            cursor,
+            muyaIndexCursor,
+            renderCursor: true,
+            history,
+            scrollTop,
+            blocks
+          })
+        }
+        finishTabSwitchSync()
       }
 
-      this.UPDATE_LINE_ENDING_MENU()
       if (didUpdateCurrentFile) {
+        queueMicrotask(() => this.UPDATE_LINE_ENDING_MENU())
         scheduleWindowCheckpoint()
+      } else {
+        this.UPDATE_LINE_ENDING_MENU()
       }
     },
 
@@ -754,7 +914,7 @@ export const useEditorStore = defineStore('editor', {
     },
 
     CLOSE_TAB(file: IFileState | null = null): void {
-      const target = file ?? this.currentFile
+      const target = file ?? this.tabs.find((tab) => tab.id === this.selectedTabId) ?? this.currentFile
       const session = getSessionActions()
       if (target && session) void session.close([target.id]).catch(console.error)
     },
@@ -793,9 +953,13 @@ export const useEditorStore = defineStore('editor', {
     },
 
     FORCE_CLOSE_TAB(file: IFileState): void {
+      forgetTabSwitchVisit(file.id)
       releaseDocumentVideos(file.id)
       window.electron.ipcRenderer.send('mt::forget-document', file.id)
       const { tabs, currentFile } = this
+      if (file.id === this.pendingTabSelection?.id || file.id === currentFile?.id) {
+        this.pendingTabSelection = null
+      }
       const index = tabs.findIndex((t) => t.id === file.id)
       if (index > -1) {
         tabs.splice(index, 1)
@@ -816,19 +980,25 @@ export const useEditorStore = defineStore('editor', {
         this.currentFile = fileState
         this.selectionWordCount = null
         if (fileState && typeof fileState.markdown === 'string') {
-          const { id, markdown, cursor, history, pathname, scrollTop, blocks, muyaIndexCursor } =
+          const { id, markdown, cursor, history, pathname, scrollTop, blocks, muyaIndexCursor, readOnly } =
             fileState
           window.DIRNAME = pathname ? window.path.dirname(pathname) : ''
-          bus.emit('file-changed', {
-            id,
-            markdown,
-            cursor,
-            muyaIndexCursor,
-            renderCursor: true,
-            history,
-            scrollTop,
-            blocks
-          })
+          if (usesMarkdownViewport(fileState)) {
+            this.UPDATE_TOC([])
+          } else {
+            bus.emit('file-changed', {
+              id,
+              markdown,
+              pathname,
+              readOnly,
+              cursor,
+              muyaIndexCursor,
+              renderCursor: true,
+              history,
+              scrollTop,
+              blocks
+            })
+          }
         } else {
           window.DIRNAME = ''
         }
@@ -903,12 +1073,12 @@ export const useEditorStore = defineStore('editor', {
 
     // Direction is a boolean where false is left and true right.
     CYCLE_TABS(direction: boolean): void {
-      const { tabs, currentFile } = this
+      const { tabs, selectedTabId } = this
       if (tabs.length <= 1) {
         return
       }
 
-      const currentIndex = tabs.findIndex((t) => t.id === currentFile?.id)
+      const currentIndex = tabs.findIndex((t) => t.id === selectedTabId)
       if (currentIndex === -1) {
         console.error('CYCLE_TABS: Cannot find current tab index.')
         return
@@ -927,7 +1097,7 @@ export const useEditorStore = defineStore('editor', {
         return
       }
 
-      this.UPDATE_CURRENT_FILE(nextTab)
+      this.SELECT_TAB_BY_SHORTCUT(nextTab)
     },
 
     SET_OPEN_INTENT(pathname: string, focus: boolean, preview = false): void {
@@ -1061,7 +1231,7 @@ export const useEditorStore = defineStore('editor', {
         console.error(`Cannot find tab by index="${nextTabIndex}".`)
         return
       }
-      this.UPDATE_CURRENT_FILE(nextTab)
+      this.SELECT_TAB_BY_SHORTCUT(nextTab)
     },
 
     NEW_UNTITLED_TAB({ markdown = '', selected = true }: { markdown?: string; selected?: boolean }): void {
@@ -1082,47 +1252,61 @@ export const useEditorStore = defineStore('editor', {
       }
     },
 
-    /**
-     * Replaces the table of contents with a fresh snapshot from the engine.
-     *
-     * Used on file load and tab switch, where the engine fires no `json-change`
-     * event (so `LISTEN_FOR_CONTENT_CHANGE` never runs and the TOC would
-     * otherwise stay empty until the first edit). Assigns unconditionally: this
-     * is a re-seed on load/switch, so there is no `equal` guard to short-circuit
-     * — the incoming snapshot always wins, even if it happens to deep-equal the
-     * current TOC.
-     * @param toc Flat list of headings returned by `muya.getTOC()`.
-     */
+    // Opening or switching documents can produce identical headings with a different view state.
     UPDATE_TOC(toc: TocItem[]): void {
-      this.listToc = toc ?? []
-      this.toc = listToTree<TocItem>(toc ?? [])
-      // Every caller replaces the whole document, so the old slug is gone.
+      this.SYNC_TOC(toc ?? [], true)
       this.activeHeadingSlug = null
     },
 
-    /**
-     * Re-seeds the table of contents after a preference change. `setOptions` on
-     * a render-affecting option re-renders in place without emitting
-     * `json-change`, so nothing else would refresh the outline.
-     *
-     * `setOptions` also rebuilds every block, so each heading gets a fresh
-     * per-instance `slug`; the highlighted one is remapped by document position
-     * (a preference toggle does not reorder or drop headings).
-     */
+    SYNC_TOC(toc: TocItem[], replace = false): void {
+      const previous = toRaw(this.listToc)
+      const needsTree = toc.length > 0 && toc.length < VIRTUAL_OUTLINE_MIN_ITEMS
+      const hasTree = this.toc.length > 0
+      const same = !replace && isEqual(toc, previous)
+      if (same && needsTree === hasTree) return
+
+      if (!same) this.listToc = toc
+      const active = this.activeHeadingSlug
+      if (!replace && active && !toc.some(item => item.slug === active)) {
+        const anchor = previous.find(item => item.slug === active)?.anchor
+        this.SET_ACTIVE_HEADING((anchor && toc.find(item => item.anchor === anchor)?.slug) || null)
+      }
+
+      if (needsTree) {
+        // Muya can reassign slugs when undo remounts the viewport. The sidebar identifies headings by anchor.
+        const headings = toc.map(outlineItemForDisplay)
+        if (replace || !hasTree || !isEqual(headings, previous.map(outlineItemForDisplay))) {
+          this.toc = listToTree<TocItem>(headings)
+        }
+      } else if (hasTree) {
+        this.toc = []
+      }
+    },
+
+    // Render preferences can recreate every block outside `json-change`.
+    // Heading order identifies the highlighted entry across the re-render.
     REFRESH_TOC(toc: TocItem[]): void {
       const activeIndex = this.activeHeadingSlug
         ? this.listToc.findIndex((item) => item.slug === this.activeHeadingSlug)
         : -1
-      const nextToc = toc ?? []
-      this.listToc = nextToc
-      this.toc = listToTree<TocItem>(nextToc)
-      this.activeHeadingSlug = activeIndex >= 0 ? (nextToc[activeIndex]?.slug ?? null) : null
+      this.SYNC_TOC(toc ?? [])
+      this.SET_ACTIVE_HEADING(activeIndex >= 0 ? (this.listToc[activeIndex]?.slug ?? null) : null)
     },
 
     SET_ACTIVE_HEADING(slug: string | null): void {
       if (this.activeHeadingSlug !== slug) {
         this.activeHeadingSlug = slug
       }
+    },
+
+    SET_BUFFERED_OUTLINE(outline?: BufferedOutlineStatus): void {
+      if (!outline || outline.fileId === this.currentFile?.id)
+        this.bufferedOutline = outline ? markRaw(outline) : undefined
+    },
+
+    UPDATE_BUFFERED_LOCAL_TOC(toc: TocItem[]): void {
+      if (this.toc.length) this.toc = []
+      if (!isEqual(toc, toRaw(this.listToc))) this.listToc = toc
     },
 
     // Content change from realtime preview editor and source code editor
@@ -1163,10 +1347,7 @@ export const useEditorStore = defineStore('editor', {
       if (history) tab.history = history
       if (blocks) tab.blocks = blocks
 
-      if (id === this.currentFile?.id && toc && !isEqual(toc, toRaw(this.listToc))) {
-        this.listToc = toc
-        this.toc = listToTree<TocItem>(toc)
-      }
+      if (id === this.currentFile?.id && toc) this.SYNC_TOC(toc)
 
       if (markdown !== oldMarkdown) {
         tab.isPreview = false
@@ -1183,6 +1364,8 @@ export const useEditorStore = defineStore('editor', {
 
       const preferencesStore = usePreferencesStore()
       const { autoSaveDelay } = preferencesStore
+      const sizeBytes = this.tabs.find(tab => tab.id === id)?.largeFileSizeBytes ?? 0
+      const delay = sizeBytes >= largeFileAutoSaveThreshold ? Math.max(autoSaveDelay, largeFileAutoSaveDelay) : autoSaveDelay
 
       if (autoSaveTimers.has(id)) {
         const timer = autoSaveTimers.get(id)
@@ -1196,9 +1379,13 @@ export const useEditorStore = defineStore('editor', {
         const tab = this.tabs.find((t) => t.id === id)
         if (preferencesStore.autoSave && tab && !tab.isSaved && !tab.readOnly && !tab.modeChanging && !tab.diskConflict) {
           const session = getSessionActions()
-          if (session) void session.save(id).catch(console.error)
+          if (session) void session.save(id).then(result => {
+            if (result.status === 'disk-changed' && this.tabs.includes(tab) && result.change?.pathname === tab.pathname &&
+                result.change.data.rawBaseline?.rawSha256 !== tab.acceptedDiskSha256)
+              this.notifyDiskConflict(tab, result.change)
+          }).catch(console.error)
         }
-      }, autoSaveDelay)
+      }, delay)
       autoSaveTimers.set(id, timer)
     },
 
@@ -1243,7 +1430,7 @@ export const useEditorStore = defineStore('editor', {
       )
     },
 
-    async EXPORT({ type, content, pageOptions }: ExportPayload, document?: ExportDocument): Promise<void> {
+    async EXPORT({ type, content, pageOptions, bufferedPdf }: ExportPayload, document?: ExportDocument): Promise<void> {
       if (!document && this.currentFile) {
         const { filename, pathname } = this.currentFile
         document = { filename, pathname, title: this.documentTitle }
@@ -1253,21 +1440,38 @@ export const useEditorStore = defineStore('editor', {
         type,
         content: content ?? '',
         ...document,
+        bufferedPdf,
         pageOptions: pageOptions ?? {}
       })
     },
 
-    // Reads `currentFile.markdown` after a flush, the way `FILE_SAVE` does: in source-code
-    // mode CodeMirror writes straight to it, so `engine.getMarkdown()` would be stale (#5379).
-    EXPORT_PANDOC(target: string): void {
+    // CodeMirror can have edits that the rendered engine has never seen (#5379).
+    async EXPORT_PANDOC(target: string): Promise<void> {
       if (this.currentFile === null) return
 
       this.flushActiveEditor()
-      const { pathname, markdown } = this.currentFile
+      const file = this.currentFile
+      const { pathname, largeFileEdits } = file
+      let markdown = file.markdown
+      if (largeFileEdits !== undefined && !file.bufferedDocumentComplete) {
+        try {
+          const snapshot = await window.electron.ipcRenderer.invoke('mt::large-file::export-snapshot', file.id, largeFileEdits)
+          if (this.currentFile !== file || file.largeFileEdits !== largeFileEdits) return
+          if (snapshot === null) {
+            showDocumentWarning(t('editor.export.error'), t('largeFile.exportLimit'))
+            return
+          }
+          markdown = snapshot
+        } catch (error) {
+          if (this.currentFile === file)
+            void notice.notify({ title: t('editor.export.error'), message: String(error), type: 'error' })
+          return
+        }
+      }
       const preferencesStore = usePreferencesStore()
       window.electron.ipcRenderer.send('mt::response-pandoc-export', {
         target,
-        markdown: documentVideos(this.currentFile.id).externalText(markdown),
+        markdown: documentVideos(file.id).externalText(markdown),
         superSubScript: preferencesStore.superSubScript === true,
         githubAlerts: preferencesStore.githubAlerts === true,
         footnote: preferencesStore.footnote === true,
@@ -1312,7 +1516,7 @@ export const useEditorStore = defineStore('editor', {
       const { lineEnding: oldLineEnding } = this.currentFile
       if (lineEnding !== oldLineEnding) {
         this.currentFile.lineEnding = lineEnding
-        this.currentFile.adjustLineEndingOnSave = lineEnding !== 'lf'
+        this.currentFile.adjustLineEndingOnSave = this.currentFile.largeFileEdits !== undefined || lineEnding !== 'lf'
         this.currentFile.isSaved = false
         this.UPDATE_LINE_ENDING_MENU()
         scheduleWindowCheckpoint()
@@ -1364,6 +1568,7 @@ export const useEditorStore = defineStore('editor', {
         const { pathname } = change
         const tab = tabs.find((t) => window.fileUtils.isSamePathSync(t.pathname, pathname))
         if (tab) {
+          if (tab.largeFileEdits !== undefined && type !== 'unlink') return
           const { id, filename } = tab
           switch (type) {
             case 'unlink': {
@@ -1383,7 +1588,14 @@ export const useEditorStore = defineStore('editor', {
             case 'change': {
               const diskChange = change as unknown as FileChangePayload
               const disk = diskChange.data
-              if (!disk) return
+              if (!disk) {
+                if (change.buffer) {
+                  this.pushTabNotification({
+                    tabId: id, msg: t('largeFile.reopen'), style: 'warn', showConfirm: false, exclusiveType: 'file_changed'
+                  })
+                }
+                return
+              }
               if (this.currentFile?.id === id) this.flushActiveEditor()
               tab.diskMissing = false
               const diskFormat = {
@@ -1478,6 +1690,9 @@ export const useEditorStore = defineStore('editor', {
     },
 
     LISTEN_FOR_CONTEXT_MENU(): void {
+      window.electron.ipcRenderer.on('mt::cm-copy-alternate-newlines', () => {
+        bus.emit('copyAlternateNewlines', 'copyAlternateNewlines')
+      })
       window.electron.ipcRenderer.on('mt::cm-copy-as-rich', () => {
         bus.emit('copyAsRich', 'copyAsRich')
       })

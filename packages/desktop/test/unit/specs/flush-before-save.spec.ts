@@ -162,6 +162,30 @@ describe('editor store — flush pending edits before saving (#3803)', () => {
     })
   })
 
+  it('coalesces automatic disk writes for a gigabyte document', async() => {
+    vi.useFakeTimers()
+    try {
+      const store = useEditorStore()
+      seedCurrentFile(store, { largeFileSizeBytes: 1024 ** 3, largeFileEdits: 'draft' })
+      const file = store.currentFile
+      if (!file) throw new Error('Expected a document to save')
+      store.tabs = [file]
+      usePreferencesStore().autoSave = true
+      usePreferencesStore().autoSaveDelay = 5000
+      const save = vi.fn(async() => ({ status: 'canceled' as const }))
+      installSave(save)
+
+      store.HANDLE_AUTO_SAVE(file)
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(save).not.toHaveBeenCalled()
+      store.HANDLE_AUTO_SAVE(file)
+      await vi.advanceTimersByTimeAsync(60000)
+      expect(save).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it.each([false, true])('flushes the latest text before session save (Save As: %s)', (saveAs) => {
     const store = useEditorStore()
     seedCurrentFile(store)

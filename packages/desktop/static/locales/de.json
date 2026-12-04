@@ -133,7 +133,9 @@
       "screenshot": "Screenshot",
       "lineEnding": "Zeilenendezeichen",
       "lineEndingCrlf": "CRLF (Windows)",
-      "lineEndingLf": "LF (Mac)"
+      "lineEndingLf": "LF (Mac)",
+      "copyAsSingleNewline": "Kopieren (einzelner Zeilenumbruch)",
+      "copyAsStandardMarkdown": "Kopieren (Standard-Markdown)"
     },
     "paragraph": {
       "title": "Absatz",
@@ -301,7 +303,9 @@
       "showInFolder": "Im Ordner anzeigen",
       "showInSideBar": "In Seitenleiste anzeigen",
       "openContainingFolder": "Übergeordneten Ordner in der Seitenleiste öffnen"
-    }
+    },
+    "copyAsSingleNewline": "Kopieren (einzelner Zeilenumbruch)",
+    "copyAsStandardMarkdown": "Kopieren (Standard-Markdown)"
   },
   "search": {
     "searchPlaceholder": "Suchen",
@@ -320,7 +324,15 @@
     "invalidRegex": "Ungültiger regulärer Ausdruck \"{pattern}\"",
     "regexMatchEmpty": "Regulärer Ausdruck entspricht leerem String \"{pattern}\"",
     "searchResultInfo": "{matchCount} Treffer in {fileCount} Dateien",
-    "searchLimited": "Suche auf die ersten {count} Ergebnisse beschränkt"
+    "searchLimited": "Suche auf die ersten {count} Ergebnisse beschränkt",
+    "regexShort": "Regex",
+    "jumpScanningHint": "Bisher {count} Treffer. Gib eine höhere Nummer ein, um beim Fund dorthin zu springen.",
+    "jumpPositiveInteger": "Gib eine positive ganze Zahl ein.",
+    "jumpWaiting": "Das gesamte Dokument wird durchsucht. Sobald Treffer {target} gefunden wird, springst du dorthin.",
+    "jumpLocating": "Treffer {target} wird gesucht…",
+    "jumpMissing": "Treffer {target} wurde nicht gefunden. Das Dokument enthält {count} Treffer.",
+    "jumpCancel": "Sprung abbrechen",
+    "scanCount": "Gesamtes Dokument wird durchsucht · {count} Treffer"
   },
   "sideBar": {
     "resize": "Breite der Seitenleiste ändern",
@@ -363,7 +375,8 @@
       "resize": "Breite des Inhaltsverzeichnisses ändern",
       "title": "Inhaltsverzeichnis",
       "expandAll": "Alle ausklappen",
-      "collapseAll": "Alle einklappen"
+      "collapseAll": "Alle einklappen",
+      "unavailable": "Gliederung konnte nicht geladen werden"
     },
     "icons": {
       "files": "Dateien",
@@ -554,9 +567,11 @@
         "restoreLayoutStateNote": "Beim Neustart Fenstergröße, Position und Layout wie die Seitenleiste wiederherstellen.",
         "restoreEditors": "Geöffnete Dateien wiederherstellen",
         "restoreEditorsNote": "Beim Neustart die vorherigen Datei-Tabs erneut öffnen.",
-        "restoreViewState": "Lesepositionen und Auswahl wiederherstellen",
-        "restoreViewStateNote": "Beim Wiederherstellen einer Datei zur letzten Leseposition und Auswahl zurückkehren.",
-        "failure": "Die Einstellungen konnten nicht gespeichert werden. Die bisherigen Einstellungen bleiben gültig."
+        "restoreViewState": "Auswahl und eingeklappte Überschriften wiederherstellen",
+        "restoreViewStateNote": "Beim Wiederherstellen einer Sitzung die Textauswahl und eingeklappten Überschriften wiederherstellen.",
+        "failure": "Die Einstellungen konnten nicht gespeichert werden. Die bisherigen Einstellungen bleiben gültig.",
+        "rememberDocumentScrollPosition": "Scrollposition jedes Dokuments merken",
+        "rememberDocumentScrollPositionNote": "Jedes Dokument an der letzten Leseposition öffnen, auch nach einem Neustart der App."
       },
       "pandoc": {
         "title": "Pandoc-Konvertierung",
@@ -573,7 +588,7 @@
         "tocRight": "Rechts",
         "showOpenedFiles": "Geöffnete Dateien anzeigen",
         "autoReveal": "Aktive Datei in der Seitenleiste anzeigen",
-        "openFilesInPreviewMode": "Sidebar-Dateien in Vorschauregistern öffnen. Bearbeiten oder Doppelklicken behält das Register bei.",
+        "openFilesInPreviewMode": "Sidebar-Dateien in Vorschauregistern öffnen. Das Bearbeiten der Vorschau oder ein Doppelklick auf die Datei in der Sidebar behält das Register bei.",
         "excludePatterns": "Ausschlussregeln für den Dateibaum",
         "excludePatternsNotes": "Pfade, die einer glob-Regel entsprechen, werden aus dem Dateibaum ausgeschlossen. Drücken Sie Enter, um eine Regel hinzuzufügen, und klicken Sie auf ×, um sie zu entfernen; Kommas innerhalb einer Regel bleiben erhalten. Öffnen Sie den Ordner erneut, um die Änderungen vollständig anzuwenden.",
         "removePattern": "Entfernen",
@@ -652,7 +667,20 @@
         "title": "Schreibeinstellungen",
         "autoCloseBrackets": "Klammern automatisch schließen",
         "autoCompleteMarkdown": "Markdown-Zeichen paarweise ergänzen",
-        "autoCloseQuotes": "Anführungszeichen automatisch schließen"
+        "autoCloseQuotes": "Anführungszeichen automatisch schließen",
+        "selectAllBehavior": {
+          "title": "Verhalten von „Alles auswählen“",
+          "progressive": "Stufenweise auswählen",
+          "document": "Gesamtes Dokument auswählen (Standard)",
+          "progressiveNote": "Wählt im visuellen Editor erst den aktuellen Inhalt aus. Erneutes Auslösen erweitert die Auswahl.",
+          "documentNote": "Wählt im visuellen Editor das gesamte Dokument auf einmal aus."
+        },
+        "copyParagraphNewlines": {
+          "title": "Absatzumbrüche beim Kopieren",
+          "note": "Steuert den Absatzabstand beim normalen Kopieren, ohne gespeicherte Markdown-Dateien zu ändern. Der alternative Kopier-Kurzbefehl (Standard Strg+Umschalt+C / ⌘⇧C) nutzt stets den anderen Modus.",
+          "double": "Standard-Markdown (doppelter Zeilenumbruch)",
+          "single": "Klartext-Ansicht (einzelner Zeilenumbruch)"
+        }
       },
       "fileRepresentation": {
         "title": "Dateidarstellung",
@@ -692,6 +720,53 @@
         "compactCodeMaxLines": "Maximal sichtbare Codezeilen",
         "wrapCodeBlocks": "Code-Blöcke umbrechen",
         "sourceCodeLineNumbers": "Zeilennummern im Quellcode-Modus anzeigen"
+      },
+      "layout": {
+        "title": "Bearbeitungslayout",
+        "topFormatToolbar": "Obere Formatierungsleiste",
+        "topFormatToolbarNote": "Die Leiste ist zunächst eingeklappt. Klicke auf den Pfeil über dem Editor, um sie zu öffnen. Beim Deaktivieren werden Leiste und Pfeil ausgeblendet.",
+        "formatToolbar": {
+          "fontSizePresets": "Voreingestellte Schriftgrößen",
+          "fontSizeHint": "Positive Größe in px, pt, em, rem oder % eingeben. Ohne Einheit gilt px. Das Feld leeren, um den Standard wiederherzustellen.",
+          "expand": "Formatierungsleiste ausklappen",
+          "collapse": "Formatierungsleiste einklappen",
+          "close": "Formatierungsleiste schließen",
+          "closed": "Formatierungsleiste geschlossen",
+          "paragraphType": "Blocktyp",
+          "default": "Standard",
+          "mixed": "Uneinheitlich",
+          "custom": "Benutzerdefiniert",
+          "small": "Klein",
+          "large": "Groß",
+          "fontFamily": "Schriftfamilie",
+          "serif": "Mit Serifen",
+          "sansSerif": "Serifenlos",
+          "monospace": "Feste Zeichenbreite",
+          "colors": "Farben",
+          "textColor": "Textfarbe",
+          "backgroundColor": "Hintergrundfarbe",
+          "htmlDisabled": "Aktiviere HTML in den Markdown-Einstellungen, um Farben, Schriftgrößen und Schriftarten zu verwenden.",
+          "Gray": "Grau",
+          "Red": "Rot",
+          "Orange": "Orange",
+          "Yellow": "Gelb",
+          "Green": "Grün",
+          "Blue": "Blau",
+          "Purple": "Violett"
+        },
+        "wysiwyg": "WYSIWYG",
+        "split": "Geteilte Ansicht",
+        "sourcePosition": "Anordnung der Ansichten",
+        "highlightCurrentBlock": "Aktuellen Block in der Vorschau hervorheben",
+        "highlightStyle": "Hervorhebungsstil der Vorschau",
+        "highlightEdge": "Schmale Leiste links",
+        "highlightLift": "Leicht erhöht",
+        "highlightEdgeColor": "Farbe der linken Markierungsleiste",
+        "highlightEdgeColorTheme": "Designfarbe verwenden",
+        "resizePanes": "Breite der geteilten Bereiche anpassen",
+        "sourceLeft": "Quelltext links, Vorschau rechts",
+        "sourceRight": "Vorschau links, Quelltext rechts",
+        "preview": "Markdown-Vorschau"
       }
     },
     "image": {
@@ -1002,7 +1077,8 @@
       "findPrevious": "Rückwärts suchen",
       "replace": "Ersetzen",
       "findInFolder": "Im Ordner suchen",
-      "screenshot": "Screenshot"
+      "screenshot": "Screenshot",
+      "copyAlternateNewlines": "Mit alternativem Absatzumbruch kopieren"
     },
     "paragraph": {
       "heading1": "Überschrift 1",
@@ -1312,7 +1388,8 @@
     },
     "tabs": {
       "close": "{name} schließen",
-      "preview": "{name}, Vorschauregister"
+      "preview": "{name}, Vorschauregister",
+      "loadingDocument": "{name} wird geöffnet …"
     }
   },
   "readingMode": {
@@ -1331,5 +1408,25 @@
     "viewImage": "Bild anzeigen",
     "copyLink": "Linkadresse kopieren",
     "resumed": "Der Bearbeitungsmodus ist aktiviert. Das automatische Speichern wurde fortgesetzt."
+  },
+  "largeFile": {
+    "formattedCopyLimit": "Formatierte Kopien sind für Auswahlen außerhalb der aktuellen Ansicht nicht verfügbar. Verwenden Sie „Kopieren“ oder wählen Sie einen kleineren Bereich.",
+    "statisticsUnavailable": "Statistik für das gesamte Dokument nicht verfügbar",
+    "pdfLimit": "Das Dokument überschreitet die Eingabegrenze von {limit} für den PDF-Export.",
+    "pasteLimit": "Der Text in der Zwischenablage überschreitet die Einfügegrenze von {limit}.",
+    "replaceBlockLimit": "Ein Markdown-Block ist für „Alle ersetzen“ zu groß. Wechseln Sie für eine Textersetzung in den Quelltextmodus.",
+    "diskSpace": "Es ist nicht genügend Speicherplatz für das Dokument oder den Rückgängig-Verlauf vorhanden.",
+    "unbufferedOpenLimit": "Das Dokument ist für das Laden ohne Seitenaufteilung zu groß. Prüfen Sie die Dateikodierung.",
+    "clipboardLimit": "Der ausgewählte Text überschreitet das Kopierlimit von {limit}. Wählen Sie einen kleineren Bereich aus und versuchen Sie es erneut.",
+    "searchScanning": "Das gesamte Dokument wird durchsucht…",
+    "searchRegexScope": "Reguläre Ausdrücke verwenden (Treffer innerhalb einer Zeile)",
+    "searchLongLine": "Eine Zeile ist für die Suche mit regulären Ausdrücken zu lang. Verwende eine Textsuche.",
+    "searchFailed": "Die Suche im Dokument konnte nicht abgeschlossen werden.",
+    "locating": "Dokumentstelle wird geladen…",
+    "replacementScan": "Dokument wird durchsucht… {percent} %",
+    "replacementApply": "Ersetzungen werden angewendet…",
+    "editLimit": "Speichere die ausstehenden Änderungen, bevor du weiteren Text hinzufügst.",
+    "reopen": "Die Datei wurde auf dem Datenträger geändert. Öffne sie erneut, um den aktuellen Stand zu laden.",
+    "exportLimit": "Das Dokument ist für das gewählte Export- oder Druckformat zu groß."
   }
 }

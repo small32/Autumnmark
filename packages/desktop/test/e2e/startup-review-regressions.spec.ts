@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test'
-import type { ElectronApplication } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
 import type CodeMirror from 'codemirror'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ApplicationState } from '../../src/shared/types/applicationState'
@@ -44,6 +44,130 @@ const restart = async(app: ElectronApplication) => {
   running.add(result.app)
   return result
 }
+
+const quitAndReopen = async(app: ElectronApplication, paths: string[] = []) => {
+  const closed = app.waitForEvent('close')
+  await app.evaluate(({ app }) => app.quit())
+  await closed
+  running.delete(app)
+  const result = await launchElectron(paths, { userDataDir: profile, suppressErrorDialog: true })
+  running.add(result.app)
+  return result
+}
+
+const firstVisibleBlock = (page: Page) => page.locator('.editor-component').evaluate(container => {
+  const top = container.getBoundingClientRect().top
+  const block = Array.from(container.querySelectorAll(':scope > .mu-container > *'))
+    .find(block => block.getBoundingClientRect().bottom > top)
+  if (!block) return { text: '', inset: 0 }
+  return { text: block.textContent, inset: Math.round(block.getBoundingClientRect().top - top) }
+})
+
+const sourceScroll = (page: Page) => page.locator('.source-code .CodeMirror')
+
+const sourceScrollTop = (page: Page) => sourceScroll(page).evaluate(el =>
+  (el as HTMLElement & { CodeMirror: CodeMirror.Editor }).CodeMirror.getScrollInfo().top
+)
+
+const setSourceScrollTop = async(page: Page, top: number) => {
+  await expect.poll(() => sourceScroll(page).evaluate(el => {
+    const { height, clientHeight } = (el as HTMLElement & { CodeMirror: CodeMirror.Editor }).CodeMirror.getScrollInfo()
+    return height - clientHeight
+  })).toBeGreaterThan(top)
+  await sourceScroll(page).evaluate((el, top) => {
+    (el as HTMLElement & { CodeMirror: CodeMirror.Editor }).CodeMirror.scrollTo(null, top)
+  }, top)
+  await expect.poll(() => sourceScrollTop(page)).toBe(top)
+}
+
+test('reopening a closed document after restart restores its scroll position across pages', async() => {
+  const markdown = Array.from({ length: 8000 }, (_, i) => `Paragraph ${i} in the reading position test.`).join('\n\n')
+  const { app, page, pathname } = await launch(markdown, { startUpAction: 'blank', openFilesInNewWindow: false })
+  await sendIpcToRenderer(app, 'mt::new-untitled-tab', false, '')
+  await expect(page.locator('.tabs-container > li')).toHaveCount(2)
+  const rail = page.locator('.large-file-scrollbar')
+  await rail.evaluate(element => { element.scrollTop = (element.scrollHeight - element.clientHeight) * 0.65 })
+  await expect.poll(async() => (await firstVisibleBlock(page)).text).toMatch(/Paragraph [4-6]\d{3} /)
+  const expected = await firstVisibleBlock(page)
+  await sendIpcToRenderer(app, 'mt::editor-close-tab')
+  await expect.poll(() => readState().session.windows[0].documents.map(file => file.title)).not.toContain('original.md')
+
+  const restored = await quitAndReopen(app)
+  await restored.app.evaluate(({ app }, file) => {
+    const argv = ['marktext', file]
+    app.emit('second-instance', {}, argv, '/', { argv })
+  }, pathname)
+  await expect.poll(async() => (await firstVisibleBlock(restored.page)).text).toBe(expected.text)
+  const actual = await firstVisibleBlock(restored.page)
+  expect(Math.abs(actual.inset - expected.inset)).toBeLessThanOrEqual(2)
+})
+
+test('turning off scroll memory stops recording and reopens the document at the top', async() => {
+  const markdown = Array.from({ length: 4000 }, (_, i) => `Paragraph ${i} for the scroll setting.`).join('\n\n')
+  const { app, page } = await launch(markdown)
+  const rail = page.locator('.large-file-scrollbar')
+  await rail.evaluate(element => { element.scrollTop = (element.scrollHeight - element.clientHeight) / 2 })
+  await expect.poll(() => Object.keys(readState().documentScrollPositions)).toHaveLength(1)
+  const saved = readState().documentScrollPositions
+  await page.evaluate(() => window.electron.ipcRenderer.invoke('mt::preferences::update', { rememberDocumentScrollPosition: false }))
+  await rail.evaluate(element => { element.scrollTop = (element.scrollHeight - element.clientHeight) * 0.85 })
+  await expect.poll(async() => (await firstVisibleBlock(page)).text).toMatch(/Paragraph 3\d{3} /)
+  await expect.poll(() => readState().session.windows[0].documents[0].scrollPosition).toBeUndefined()
+  expect(readState().documentScrollPositions).toEqual(saved)
+  const restored = await restart(app)
+  await expect.poll(async() => (await firstVisibleBlock(restored.page)).text).toMatch(/Paragraph 0 /)
+  await expect.poll(() => restored.page.locator('.large-file-scrollbar').evaluate(element => element.scrollTop)).toBe(0)
+})
+
+test('session restore retains the pixel offset of a read-only document', async() => {
+  const markdown = Array.from({ length: 14 }, (_, i) => `# Heading ${i}`).join('\n\n')
+  const { app, page } = await launch(markdown, { defaultOpenMode: 'read' })
+  const document = page.locator('.editor-component')
+  await expect.poll(() => readState().session.windows[0].documents[0].readOnly).toBe(true)
+  await expect(document.locator('h1').last()).toContainText('Heading 13')
+  const top = await document.evaluate(el => {
+    el.scrollTop = 173
+    return el.scrollTop
+  })
+  expect(top).toBeGreaterThan(0)
+  const restored = await quitAndReopen(app)
+  await expect.poll(() => restored.page.locator('.editor-component').evaluate(el => el.scrollTop)).toBe(top)
+})
+
+test('same-named files keep independent source scroll positions after restart', async() => {
+  const files = ['First', 'Second'].map(name => {
+    mkdirSync(join(directory, name))
+    const pathname = join(directory, name, 'notes.md')
+    writeFileSync(pathname, Array.from({ length: 4000 }, (_, i) => `${name} paragraph ${i}.`).join('\n\n'))
+    return pathname
+  })
+  const sourceLine = (page: Page) => page.locator('.source-code .CodeMirror').evaluate(el => {
+    const cm = (el as HTMLElement & { CodeMirror?: CodeMirror.Editor }).CodeMirror
+    if (!cm) return ''
+    const scroller = cm.getScrollerElement()
+    const line = cm.lineAtHeight(scroller.getBoundingClientRect().top + scroller.clientTop, 'window')
+    return cm.getLine(line) || cm.getLine(line + 1)
+  })
+  const first = await launchElectron(files, { userDataDir: profile,
+    preferences: { startUpAction: 'blank', editorLayout: 'split', openFilesInNewWindow: false }
+  })
+  running.add(first.app)
+  const seek = async(fraction: number, match: RegExp) => {
+    await first.page.locator('.large-file-scrollbar').evaluate((el, fraction) => {
+      el.scrollTop = (el.scrollHeight - el.clientHeight) * fraction
+    }, fraction)
+    await expect.poll(() => sourceLine(first.page)).toMatch(match)
+    return sourceLine(first.page)
+  }
+  const firstLine = await seek(0.4, /First paragraph \d{4}/)
+  await sendIpcToRenderer(first.app, 'mt::switch-tab-by-index', 1)
+  await expect.poll(() => sourceLine(first.page)).toBe('Second paragraph 0.')
+  const secondLine = await seek(0.85, /Second paragraph 3\d{3}/)
+  const restored = await quitAndReopen(first.app, [...files].reverse())
+  await expect.poll(() => sourceLine(restored.page)).toBe(secondLine)
+  await sendIpcToRenderer(restored.app, 'mt::switch-tab-by-index', 1)
+  await expect.poll(() => sourceLine(restored.page)).toBe(firstLine)
+})
 
 test('Save As releases the original path so a second-instance request can reopen it', async() => {
   const { app, pathname } = await launch('Original disk text', { openFilesInNewWindow: false })
@@ -97,27 +221,20 @@ test('editing without a final newline still captures the current rendered view',
   expect(readState().session.windows[0].documents[0].view?.muyaSelection).not.toBeNull()
 })
 
-test('source scrolling is checkpointed and restored from the visible outer container', async() => {
+test('source scrolling is checkpointed and restored from the CodeMirror viewport', async() => {
   const markdown = Array.from(
     { length: 200 },
     (_, index) => `Line ${index} for source scrolling`
   ).join('\n')
   const { app, page } = await launch(markdown)
   await enterSourceMode(page, app)
-  const outer = page.locator('.source-code')
-  await outer.evaluate((element) => {
-    element.scrollTop = 480
-  })
-  await outer.dispatchEvent('scroll')
-  await expect.poll(() => outer.evaluate((element) => element.scrollTop)).toBe(480)
+  await setSourceScrollTop(page, 480)
   await expect
     .poll(() => readState().session.windows[0].documents[0].view?.sourceScrollTopPx)
     .toBe(480)
   const restored = await restart(app)
   await expect(restored.page.locator('.source-code')).toBeVisible()
-  await expect
-    .poll(() => restored.page.locator('.source-code').evaluate((element) => element.scrollTop))
-    .toBe(480)
+  await expect.poll(() => sourceScrollTop(restored.page)).toBe(480)
 })
 
 test('the selected sidebar tab and its visible outline survive restart', async() => {
@@ -129,32 +246,24 @@ test('the selected sidebar tab and its visible outline survive restart', async()
   await expect(restored.page.locator('#sidebar-panel-outline')).toContainText('Restored outline')
 })
 
-test('switching editing modes retains each mode reading position across restart', async() => {
+test('switching editing modes carries the current reading position across restart', async() => {
   const markdown = Array.from({ length: 150 }, (_, index) => `Paragraph ${index} for reading state.\n`).join('\n')
   const { app, page } = await launch(markdown)
-  const rendered = page.getByRole('textbox', { name: 'Document', exact: true })
-  await rendered.click()
-  await page.keyboard.press('Meta+ArrowDown')
-  await page.keyboard.press('Shift+ArrowUp')
-  await rendered.evaluate((element) => { element.scrollTop = 1200 })
-  await rendered.dispatchEvent('scroll')
-  await expect.poll(() => readState().session.windows[0].documents[0].view?.renderedScrollTopPx).toBe(1200)
   await enterSourceMode(page, app)
-  await page.locator('.source-code .CodeMirror').evaluate((element) => {
-    const cm = (element as unknown as Element & { CodeMirror: CodeMirror.Editor }).CodeMirror
-    cm.setSelection({ line: 50, ch: 1 }, { line: 52, ch: 3 }, { scroll: false })
+  await setSourceScrollTop(page, 480)
+  await sourceScroll(page).evaluate(el => {
+    const cm = (el as HTMLElement & { CodeMirror: CodeMirror.Editor }).CodeMirror
+    cm.setCursor(40, 2, { scroll: false })
   })
-  await page.locator('.source-code').evaluate((element) => { element.scrollTop = 480 })
-  await page.locator('.source-code').dispatchEvent('scroll')
   await expect.poll(() => readState().session.windows[0].documents[0].view?.sourceScrollTopPx).toBe(480)
-  await exitSourceMode(page, app)
-  await expect.poll(() => rendered.evaluate((element) => element.scrollTop)).toBe(1200)
-  await enterSourceMode(page, app)
-  await expect.poll(() => page.locator('.source-code').evaluate((element) => element.scrollTop)).toBe(480)
   const restored = await restart(app)
-  await expect.poll(() => restored.page.locator('.source-code').evaluate((element) => element.scrollTop)).toBe(480)
+  await expect.poll(() => sourceScrollTop(restored.page)).toBe(480)
+  await sourceScroll(restored.page).evaluate(el => {
+    const cm = (el as HTMLElement & { CodeMirror: CodeMirror.Editor }).CodeMirror
+    cm.setCursor(42, 2, { scroll: false })
+  })
   await exitSourceMode(restored.page, restored.app)
-  await expect.poll(() => restored.page.getByRole('textbox', { name: 'Document', exact: true }).evaluate((element) => element.scrollTop)).toBe(1200)
+  await expect(restored.page.getByText('Paragraph 21 for reading state.', { exact: true })).toBeInViewport()
 })
 
 

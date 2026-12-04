@@ -24,7 +24,8 @@ const preferences: RecoveryPreferences = {
   defaultDirectoryToOpen: '',
   restoreLayoutState: true,
   restoreEditors: true,
-  restoreViewState: true
+  restoreViewState: true,
+  rememberDocumentScrollPosition: true
 }
 const workspace: WorkspaceDescriptor = {
   id: 'workspace',

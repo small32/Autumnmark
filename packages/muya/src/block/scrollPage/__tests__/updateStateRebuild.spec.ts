@@ -36,6 +36,49 @@ function contentBlocks(muya: Muya): Content[] {
 }
 
 describe('scrollPage.updateState rebuild', () => {
+    it('retains matching nodes when an editable viewport moves over them', () => {
+        const muya = boot('alpha\n\nbeta\n\ngamma\n');
+        const root = muya.editor.scrollPage!.domNode!;
+        const beta = root.children[1];
+        const gamma = root.children[2];
+        const next = muya.editor.jsonState.markdownToState('beta\n\ngamma\n\ndelta\n');
+
+        muya.updateViewportContent(next, { previous: 1, next: 0 });
+
+        expect(root.children[0]).toBe(beta);
+        expect(root.children[1]).toBe(gamma);
+        expect(muya.getMarkdown()).toBe('beta\n\ngamma\n\ndelta\n');
+    });
+
+    it('resolves a link whose definition is outside the mounted viewport', () => {
+        const muya = boot('before\n');
+        const state = muya.editor.jsonState.markdownToState('see [ref]\n\n[ref]: https://example.com\n');
+        muya.updateViewportContent(state.slice(0, 1), undefined, { before: [], after: state.slice(1) });
+        const link = muya.domNode.querySelector('a[href="https://example.com"]');
+        expect(link).not.toBeNull();
+        expect(muya.getMarkdown()).not.toContain('[ref]:');
+    });
+
+    it('only releases the old preview scope after a candidate tree is committed', () => {
+        const muya = boot('alpha');
+        const page = muya.editor.scrollPage!;
+        const original = page.previewScope!;
+        const paragraph = page.firstChild!.domNode!;
+        const state = muya.getState();
+        vi.spyOn(ScrollPage.loadBlock('paragraph'), 'create').mockImplementationOnce(() => {
+            throw new Error('construction failed');
+        });
+
+        expect(() => page.updateState(state)).toThrow('construction failed');
+        expect(page.previewScope).toBe(original);
+        expect(original.canCommit(paragraph)).toBe(true);
+
+        page.updateState(state);
+        expect(page.previewScope).not.toBe(original);
+        expect(original.canCommit(paragraph)).toBe(false);
+        expect(page.previewScope?.canCommit(page.firstChild!.domNode!)).toBe(true);
+    });
+
     it('creates the next tree before swapping, and drops stray container nodes', () => {
         const muya = boot('alpha\n\nbeta\n');
         const page = muya.editor.scrollPage!;
@@ -50,11 +93,14 @@ describe('scrollPage.updateState rebuild', () => {
             duringCreate.push(container.childElementCount);
             return create(...args as Parameters<typeof create>);
         });
+        const replaceChildren = vi.spyOn(container, 'replaceChildren');
 
         page.updateState(muya.getState());
 
         expect(duringCreate.length).toBeGreaterThan(0);
         expect(duringCreate.every(count => count > 0)).toBe(true);
+        expect(replaceChildren).toHaveBeenCalledTimes(1);
+        expect(replaceChildren.mock.calls[0]).toHaveLength(2);
         expect(container.querySelector('[data-stray]')).toBeNull();
         expect([...container.children].map(node => node.className)).toEqual(['mu-paragraph', 'mu-paragraph']);
     });

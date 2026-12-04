@@ -12,8 +12,8 @@
     border-radius: 0.3em;
 }
 
-pre.mu-code-block code,
-pre.mu-code-block {
+pre.mu-code-panel code,
+pre.mu-code-panel {
     white-space: pre;
 
     /* font-family: Consolas, Monaco, 'Andale Mono', 'Ubuntu Mono', monospace; */

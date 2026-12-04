@@ -11,7 +11,12 @@
           <small>#{{ item.anchor }}</small>
         </li>
       </ul>
-      <div v-else role="status">{{ loading ? t('commandPalette.loadingHeadings') : t('commandPalette.noResults') }}</div>
+      <div
+        v-else
+        role="status"
+      >
+        {{ loading || loadingLocal ? t('commandPalette.loadingHeadings') : t('commandPalette.noResults') }}
+      </div>
     </div>
   </Teleport>
 </template>
@@ -39,6 +44,12 @@ const openTab = computed(() => {
   const path = target.value?.pathname
   return path && editor.tabs.find(tab => tab.pathname && window.fileUtils.isSamePathSync(tab.pathname, path))
 })
+const localIndex = computed(() => {
+  const index = editor.bufferedOutline
+  return index?.fileId === editor.currentFile?.id ? index : undefined
+})
+const loadingLocal = computed(() => !filename.value && !!editor.currentFile?.bufferedViewportPartial &&
+  (!localIndex.value || !localIndex.value.failed && localIndex.value.scannedPages < localIndex.value.pageCount))
 
 watch([target, () => openTab.value && openTab.value.markdown], async([file, draft], _, onCleanup) => {
   let current = true
@@ -60,13 +71,17 @@ watch([target, () => openTab.value && openTab.value.markdown], async([file, draf
 }, { immediate: true })
 
 const matches = computed(() => {
-  const headings = props.request.file ? remote.value : editor.listToc
+  if (loadingLocal.value) return []
+  const headings = props.request.file ? remote.value : (localIndex.value?.items ?? editor.listToc)
   const query = props.request.query.trim().toLowerCase()
-  return headings.flatMap(item => {
+  const matches: Array<{ anchor: string; content: string }> = []
+  for (const item of headings) {
     const anchor = item.anchor
     const content = item.content ?? ''
-    return anchor && (anchor.includes(query) || content.toLowerCase().includes(query)) ? [{ anchor, content }] : []
-  })
+    if (anchor && (anchor.includes(query) || content.toLowerCase().includes(query))) matches.push({ anchor, content })
+    if (localIndex.value && matches.length === 100) break
+  }
+  return matches
 })
 watch(matches, () => { active.value = 0 })
 

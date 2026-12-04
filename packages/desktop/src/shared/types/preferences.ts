@@ -20,8 +20,9 @@ export interface RecoveryPreferences {
   restoreLayoutState: boolean
   // Ordinary saved editors; unsaved recovery contents remain protected independently.
   restoreEditors: boolean
-  // Per-document cursor, selection, scroll offsets and outline folding.
+  // Per-document cursor, selection and outline folding on session restore.
   restoreViewState: boolean
+  rememberDocumentScrollPosition: boolean
 }
 
 /** Only keys supplied by the caller are updated; omitted keys retain their current values. */
@@ -46,6 +47,12 @@ export interface UserPreferences extends RecoveryPreferences {
   fileSortOrder: 'asc' | 'desc'
   defaultOpenMode: 'edit' | 'read'
   language: string
+  editorLayout: 'wysiwyg' | 'split'
+  showTopFormatToolbar: boolean
+  splitSourcePosition: 'left' | 'right'
+  splitPreviewHighlight: boolean
+  splitPreviewHighlightStyle: 'edge' | 'lift'
+  splitPreviewHighlightEdgeColor: string
   editorFontFamily: string
   fontSize: number
   lineHeight: number
@@ -107,6 +114,8 @@ export interface UserPreferences extends RecoveryPreferences {
   hideQuickInsertHint: boolean
   hideLinkPopup: boolean
   autoCheck: boolean
+  selectAllBehavior: 'progressive' | 'document'
+  copyParagraphNewlines: 'double' | 'single'
   autoNormalizeLineEndings: boolean
   preferLooseListItem: boolean
   bulletListMarker: '-' | '*' | '+'
@@ -187,7 +196,8 @@ export const RECOVERY_DEFAULTS: RecoveryPreferences = {
   defaultDirectoryToOpen: '',
   restoreLayoutState: true,
   restoreEditors: true,
-  restoreViewState: true
+  restoreViewState: true,
+  rememberDocumentScrollPosition: true
 }
 
 export type PreferenceUpdateResult =

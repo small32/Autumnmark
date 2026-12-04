@@ -121,6 +121,9 @@ export const viewLayoutChanged = (
         disableMenuByName(focusModeMenuItemId, !value)
         disableMenuByName(typewriterModeMenuItemId, !value)
         break
+      case 'splitEditor':
+        disableMenuByName('sourceCodeModeMenuItem', !value)
+        break
       case 'typewriter':
         changeMenuByName(typewriterModeMenuItemId, value)
         break

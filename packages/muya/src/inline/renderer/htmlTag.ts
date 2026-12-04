@@ -3,6 +3,7 @@ import type { HTMLTagToken } from '../model/types';
 import type Renderer from './index';
 import type { H, IContainerRenderOptions } from './types';
 import { BLOCK_TYPE6, CLASS_NAMES } from '../../config';
+import { BLANK_PLACEHOLDER, isInlineBlank } from '../../utils/documentFields';
 import sanitize, { isValidAttribute } from '../../utils/dompurify';
 
 function renderHtmlTagChildren(
@@ -23,6 +24,7 @@ function buildRawHtmlTag(
     closeContent: (string | VNode)[] | '',
     anchor: (VNode | string)[] | '',
     h: H,
+    blankLabel: string | undefined,
 ): (VNode | string)[] {
     const { tag, attrs } = token;
     const { start, end } = token.range;
@@ -44,6 +46,17 @@ function buildRawHtmlTag(
         },
     };
 
+    if (blankLabel) {
+        selector += '.mu-inline-blank';
+        Object.assign(data.attrs, {
+            'role': 'button',
+            'tabindex': '0',
+            'aria-label': blankLabel,
+            'data-blank-length': String(token.content?.length ?? 0),
+            'data-placeholder': BLANK_PLACEHOLDER,
+        });
+    }
+
     // Disable spell checking for these tags
     if (tag === 'code' || tag === 'kbd')
         Object.assign(data.attrs, { spellcheck: 'false' });
@@ -60,7 +73,7 @@ function buildRawHtmlTag(
     }
 
     for (const attr of Object.keys(attrs)) {
-        if (attr !== 'id' && attr !== 'class') {
+        if (attr !== 'id' && attr !== 'class' && attr !== 'data-blank') {
             const attrData = attrs[attr];
             if (attrData && isValidAttribute(tag, attr, attrData))
                 data.attrs[attr] = attrData;
@@ -186,6 +199,7 @@ export default function htmlTag(
                     closeContent,
                     anchor,
                     h,
+                    !this.environment.readOnly && isInlineBlank(token) ? this.environment.translate('Fill in the blank') : undefined,
                 );
             }
     }

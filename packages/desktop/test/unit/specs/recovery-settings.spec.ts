@@ -54,14 +54,14 @@ const selectPolicy = async(root: HTMLElement, label: string): Promise<void> => {
 }
 
 describe('startup recovery settings', () => {
-  it('uses the existing settings controls for five policies and three restoration options', async() => {
+  it('displays the five startup policies and their restoration controls', async() => {
     const update = vi.fn(async(patch) => ({
       status: 'persisted' as const,
       preferences: { ...RECOVERY_DEFAULTS, ...patch } as UserPreferences
     }))
     const { root, value } = mount(update)
     expect(root.querySelector('.pref-compound-item h6.title')?.textContent).toBe('Startup and recovery')
-    expect(root.querySelectorAll('.el-switch')).toHaveLength(3)
+    expect(root.querySelectorAll('.el-switch')).toHaveLength(4)
     expect(root.querySelector('select')).toBeNull()
     expect(root.querySelector('.startup-directory')).toBeNull()
     await selectPolicy(root, 'Restore the last active window')

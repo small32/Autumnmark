@@ -5,7 +5,7 @@ import type Format from '../block/base/format';
 import type { Muya } from '../muya';
 import type { TSelectionState } from '../selection/types';
 import type { TState } from '../state/types';
-import type { Nullable } from '../types';
+import type { IDocumentContext, Nullable } from '../types';
 import type { ICompletedTransaction, ITransactionOptions } from './transactions';
 import * as otText from 'ot-text-unicode';
 import { fromEvent, merge } from 'rxjs';
@@ -19,6 +19,7 @@ import { Search } from '../search';
 import Selection from '../selection';
 import { findContentDOM } from '../selection/dom';
 import { createTextSelectionState, resolveTextSelectionEndpoints } from '../selection/state';
+import { SelectionType } from '../selection/types';
 import JSONState from '../state';
 import { createChangePayload } from '../state/changePayload';
 import { stateAtPath } from '../state/paths';
@@ -27,8 +28,10 @@ import { deepClone, hasPick, isHTMLElement } from '../utils';
 import { getBlock } from '../utils/dom';
 import logger from '../utils/logger';
 import { isIndentShortcut, isTabKey } from '../utils/tab';
+import { CodeLayoutScheduler } from './codeLayoutScheduler';
 import { CompactBlocks } from './compactBlocks';
 import { ContentTabs } from './contentTabs';
+import { DocumentSessionPool } from './documentSession';
 import { attachDragDropImageHandlers } from './dragDropImage';
 import { TextDrag } from './dragDropText';
 import { FoldBlocks } from './foldBlocks';
@@ -290,7 +293,13 @@ export class Editor {
     contentTabs: ContentTabs;
     compactBlocks: CompactBlocks;
     foldBlocks: FoldBlocks;
+    codeLayoutScheduler: CodeLayoutScheduler;
+    documentSessions: DocumentSessionPool;
 
+    buildingPreviewScope: import('./pagePreviews').PagePreviews | undefined;
+    prewarmingDocument = false;
+    private _viewportSuspended = false;
+    private _documentContext: IDocumentContext | null = null;
     private _activeContentBlock: Nullable<Content> = null;
     private _inputSelection: Nullable<TSelectionState> | undefined;
     private _isComposing = false;
@@ -321,6 +330,26 @@ export class Editor {
         this.contentTabs = new ContentTabs(_muya);
         this.compactBlocks = new CompactBlocks(_muya);
         this.foldBlocks = new FoldBlocks(_muya);
+        this.codeLayoutScheduler = new CodeLayoutScheduler();
+        this.documentSessions = new DocumentSessionPool(_muya);
+    }
+
+    get documentContext(): IDocumentContext | null {
+        return this._documentContext;
+    }
+
+    setDocumentContext(context: IDocumentContext | null): void {
+        this._documentContext = context;
+    }
+
+    setViewportSuspended(suspended: boolean): void {
+        this._viewportSuspended = suspended;
+        this.syncPreviewVisibility();
+    }
+
+    syncPreviewVisibility(): void {
+        this.scrollPage?.previewScope?.setActive(!this._viewportSuspended);
+        this.scrollPage?.setViewportLayoutActive(!this._viewportSuspended);
     }
 
     get activeContentBlock() {
@@ -346,6 +375,7 @@ export class Editor {
         const state = this.jsonState.getState();
 
         this.scrollPage = ScrollPage.create(muya, state);
+        this.syncPreviewVisibility();
         this.refreshBlockViews(true);
 
         this._dispatchEvents();
@@ -516,6 +546,14 @@ export class Editor {
 
     focus() {
         const { selection, scrollPage } = this;
+        if (selection.type === SelectionType.TABLE_END) {
+            const state = selection.getSelectionState();
+            if (state?.kind === SelectionType.TABLE_END) {
+                const restored = selection.setSelection(state, { preventScroll: true });
+                if (restored)
+                    return;
+            }
+        }
         const { anchorBlock, anchorPath, anchor, focus } = selection;
 
         // Restore the user's last caret when it is still in the tree, so a
@@ -612,7 +650,7 @@ export class Editor {
     }
 
     private _commitTransaction(transaction: ICompletedTransaction) {
-        const { operation, blockOperation, view, selection, source, history, recordSelection, replay } = transaction;
+        const { operation, blockOperation, view, selection, source, history, recordSelection, replay, preventScroll, preserveFocus } = transaction;
         const before = this.jsonState.rawState;
         if (history === 'separate' && operation !== null)
             this.history.recordRebuild(operation, before, recordSelection !== undefined ? recordSelection : selection);
@@ -621,7 +659,7 @@ export class Editor {
         try {
             const commit = () => {
                 this.jsonState.apply(operation);
-                this._updateBlocks(blockOperation, view, selection, () => this.jsonState.getState());
+                this._updateBlocks(blockOperation, view, selection, () => this.jsonState.getState(), preserveFocus);
                 if (replay && !selection)
                     this.selection.clear();
                 debug.log(JSON.stringify(operation));
@@ -653,6 +691,8 @@ export class Editor {
         finally {
             this.isUpdating = false;
         }
+        if (preventScroll)
+            this.selection.preventScrollOnNextNotification();
         this.selection.notify(operation !== null);
     }
 
@@ -663,10 +703,16 @@ export class Editor {
         this.contentTabs.refresh();
     }
 
-    private _updateBlocks(operation: JSONOp, view: ICompletedTransaction['view'], selection: Nullable<TSelectionState>, recover: () => TState[]) {
+    private _updateBlocks(
+        operation: JSONOp,
+        view: ICompletedTransaction['view'],
+        selection: Nullable<TSelectionState>,
+        recover: () => TState[],
+        preserveFocus = false,
+    ) {
         if (view === 'rebuild') {
             this.scrollPage!.updateState(recover());
-            this._restoreSelection(selection);
+            this._restoreSelection(selection, preserveFocus);
             return;
         }
         if (operation === null) {
@@ -678,33 +724,47 @@ export class Editor {
             const snapshot = pick(this.scrollPage as BlockNode, operation);
             drop(snapshot, operation, this._muya, () => completed ??= recover());
             this.refreshBlockViews();
-            this._restoreSelection(selection);
+            this._restoreSelection(selection, preserveFocus);
         }
         catch (error) {
             // A completed snapshot also recovers a provisional Block update;
             // neither path may publish a half-applied tree.
             debug.error(`updateContents incremental apply failed; rebuilding from state: ${String(error)}`);
             this.scrollPage!.updateState(recover());
-            this._restoreSelection(selection);
+            this._restoreSelection(selection, preserveFocus);
         }
     }
 
-    private _restoreSelection(selection: Nullable<TSelectionState>) {
-        if (!selection)
+    private _restoreSelection(selection: Nullable<TSelectionState>, preserveFocus = false) {
+        if (!selection) {
+            this.selection.refreshNativeSelectionPresence();
             return;
-        const endpoints = resolveTextSelectionEndpoints(this._muya, selection);
-        if (endpoints) {
-            const { anchor, focus } = endpoints;
-            const sameBlock = anchor.block === focus.block;
-            this.activeContentBlock = sameBlock ? anchor.block : null;
-            // Rebuilt blocks hide source syntax; expose the saved endpoints before mapping them to DOM nodes.
-            anchor.block.update({ block: anchor.block, anchor, focus: sameBlock ? focus : anchor });
-            if (!sameBlock)
-                focus.block.update({ block: focus.block, anchor: focus, focus });
         }
-        const restored = this.selection.setSelection(selection);
-        if (!restored)
-            this.scrollPage?.firstContentInDescendant()?.setCursor(0, 0, true);
+        if (!preserveFocus) {
+            const endpoints = resolveTextSelectionEndpoints(this._muya, selection);
+            if (endpoints) {
+                const { anchor, focus } = endpoints;
+                const sameBlock = anchor.block === focus.block;
+                this.activeContentBlock = sameBlock ? anchor.block : null;
+                // Rebuilt blocks hide source syntax; expose the saved endpoints before mapping them to DOM nodes.
+                anchor.block.update({ block: anchor.block, anchor, focus: sameBlock ? focus : anchor });
+                if (!sameBlock)
+                    focus.block.update({ block: focus.block, anchor: focus, focus });
+            }
+        }
+        const restored = this.selection.setSelection(selection, { preserveFocus });
+        if (!restored) {
+            const first = this.scrollPage?.firstContentInDescendant();
+            if (!first)
+                return;
+            if (preserveFocus) {
+                const start = { block: first, path: first.path, offset: 0 };
+                this.selection.setSelection(createTextSelectionState(start, start), { preserveFocus: true });
+            }
+            else {
+                first.setCursor(0, 0, true);
+            }
+        }
     }
 
     /**
@@ -722,7 +782,7 @@ export class Editor {
         return this.transactions.apply(operation, { ...options, selection, source, view: 'rebuild' });
     }
 
-    setContent(content: TState[] | string, autoFocus = false) {
+    setContent(content: TState[] | string, autoFocus = false, reusePreviewBlocks = false, overlap?: { previous: number; next: number }) {
         this.textDrag?.cancel(false);
         this.transactions.assertStandalone();
         this.transactions.cancel();
@@ -732,8 +792,9 @@ export class Editor {
             this.selection.clear();
             this._inputSelection = undefined;
             this._isComposing = false;
+            const previous = reusePreviewBlocks ? this.jsonState.rawState : undefined;
             this.jsonState.setContent(content);
-            this.scrollPage!.updateState(this.jsonState.getState());
+            this.scrollPage!.updateState(this.jsonState.rawState as TState[], previous, overlap);
             this.history.clear();
             this.searchModule.reset();
             if (autoFocus)

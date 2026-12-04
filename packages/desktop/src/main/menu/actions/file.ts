@@ -26,6 +26,9 @@ import { EXTENSION_HASN, PANDOC_EXTENSIONS, URL_REG } from '../../config'
 import { normalizeAndResolvePath, resolveLocalLinkTarget, writeFile, writeFileChunks } from '../../filesystem'
 import { expandDiskVideos } from '../../filesystem/diskVideo'
 import { diskVideoReferences } from '@shared/diskVideo'
+import { BufferedPdfLimitError, renderBufferedPDF, renderExportPDF, type BufferedPdfSource } from '../../filesystem/pdfExport'
+import { LARGE_FILE_PDF_LIMIT_MIB, LARGE_FILE_PDF_MAX_BYTES } from '@shared/largeFile'
+import type { BufferedPdfRequest } from '@shared/types/pdfExport'
 
 import { documentWrites } from '../../filesystem/documentWrites'
 import { getPath } from '../../utils'
@@ -45,6 +48,7 @@ import type { IpcInvokeChannels } from '@shared/types/ipc'
 export interface ManagedFileActions {
   rename(id: string, pathname: string): Promise<void>
   move(id: string): Promise<void>
+  bufferedPdfSource(id: string, draft: string): Promise<BufferedPdfSource | undefined>
 }
 export type ManagedFileActionsProvider = (sender: WebContents) => ManagedFileActions | undefined
 let managedFileActions: ManagedFileActionsProvider = () => undefined
@@ -95,11 +99,26 @@ const sanitizeFilename = (name?: string): string =>
   (name || '').replace(/[/\\:*?"<>|]/g, '-').trim() || 'Untitled'
 
 const handleResponseForExport = async(e: IpcMainInvokeEvent, payload: ExportPayload): Promise<void> => {
-  const { type, content, pathname, title, pageOptions } = payload
+  const { type, content, title, pageOptions, bufferedPdf } = payload
   const win = BrowserWindow.fromWebContents(e.sender)
   if (!win) {
     return
   }
+  let buffer: BufferedPdfSource | undefined
+  if (type === 'pdf' && bufferedPdf) {
+    try {
+      buffer = await managedFileActions(e.sender)?.bufferedPdfSource(bufferedPdf.documentId, bufferedPdf.draft)
+      if (!buffer) throw new Error('The selected document is no longer available')
+    } catch (error) {
+      win.webContents.send('mt::show-notification', { title: 'Export failure', type: 'error', message: String(error) })
+      return
+    }
+  }
+  if (buffer && buffer.sizeBytes > LARGE_FILE_PDF_MAX_BYTES) {
+    await warnBufferedPdfLimit(win)
+    return
+  }
+  const pathname = buffer?.pathname ?? payload.pathname
   const extension = (EXTENSION_HASN as Record<string, string>)[type]
   const dirname = pathname ? path.dirname(pathname) : getPath('documents')
   const nakedFilename = sanitizeFilename(pathname ? path.basename(pathname, '.md') : title)
@@ -123,7 +142,9 @@ const handleResponseForExport = async(e: IpcMainInvokeEvent, payload: ExportPayl
         generateDocumentOutline: true
       }
       Object.assign(options, getPdfPageOptions(pageOptions))
-      const data = await win.webContents.printToPDF(options)
+      const data = buffer && bufferedPdf ? await renderBufferedPDF(buffer.text, {
+        ...bufferedPdf, options: { ...bufferedPdf.options, documentPath: buffer.pathname }
+      }, options) : content ? await renderExportPDF(content, options) : await win.webContents.printToPDF(options)
       await writeFile(filePath, data, extension, 'binary')
     } else if (!content) {
       throw new Error('No HTML content found.')
@@ -135,6 +156,10 @@ const handleResponseForExport = async(e: IpcMainInvokeEvent, payload: ExportPayl
     }
     if (!win.isDestroyed()) win.webContents.send('mt::export-success', { type, filePath })
   } catch (err) {
+    if (err instanceof BufferedPdfLimitError) {
+      await warnBufferedPdfLimit(win)
+      return
+    }
     log.error('Error while exporting:', err)
     if (win.isDestroyed()) return
     const ERROR_MSG =
@@ -145,6 +170,16 @@ const handleResponseForExport = async(e: IpcMainInvokeEvent, payload: ExportPayl
       message: ERROR_MSG
     })
   }
+}
+
+async function warnBufferedPdfLimit(win: BrowserWindow): Promise<void> {
+  if (win.isDestroyed()) return
+  await dialog.showMessageBox(win, {
+    type: 'warning',
+    title: t('editor.export.error'),
+    message: t('largeFile.pdfLimit', { limit: LARGE_FILE_PDF_LIMIT_MIB + ' MiB' }),
+    buttons: [t('common.ok')]
+  })
 }
 
 /** Bodies are HTML and pandoc echoes document text into them, so escape first. */

@@ -15,7 +15,7 @@ const preserveMathSource: UponSanitizeElementHook = (node) => {
 };
 
 // Sanitize export HTML after resolving local image sources to absolute file URLs.
-export function sanitizeExportHtml(html: string, localDirectory?: string): string {
+export function sanitizeExportHtml(html: string, localDirectory?: string, preserveFootnoteIdentifiers = false): string {
     // Resolve Windows drive paths before DOMPurify would reject the drive as a scheme.
     const resolveImageSrc: UponSanitizeAttributeHook = (node, data) => {
         if (node.nodeName === 'IMG' && data.attrName === 'src')
@@ -25,7 +25,10 @@ export function sanitizeExportHtml(html: string, localDirectory?: string): strin
     addHook('uponSanitizeAttribute', resolveImageSrc);
     addHook('uponSanitizeElement', preserveMathSource);
     try {
-        return sanitize(html, EXPORT_DOMPURIFY_CONFIG, false) as string;
+        const config = preserveFootnoteIdentifiers
+            ? { ...EXPORT_DOMPURIFY_CONFIG, ADD_ATTR: [...EXPORT_DOMPURIFY_CONFIG.ADD_ATTR, 'data-identifier'] }
+            : EXPORT_DOMPURIFY_CONFIG;
+        return sanitize(html, config, false) as string;
     }
     finally {
         removeHook('uponSanitizeElement', preserveMathSource);

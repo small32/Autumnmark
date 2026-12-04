@@ -7,7 +7,7 @@ import type {
 import type { IContentCursor, IRenderCursor } from '../../selection/types';
 import type { IBulletListState, IListItemState, IOrderListState, IParagraphState, ITaskListState } from '../../state/types';
 import type { Nullable } from '../../types';
-import type { ColorFormatType, IColorStyle } from '../../utils/colorSpan';
+import type { ColorFormatType, InlineStyleProperty, TInlineStyleSelection } from '../../utils/colorSpan';
 import type { IImageInfo } from '../../utils/image';
 import type { IListMarker } from '../../utils/listMarker';
 import type AtxHeading from '../commonMark/atxHeading';
@@ -29,13 +29,14 @@ import {
 import { tokenEvents } from '../../inline/model/traversal';
 import { parseInline } from '../../inline/parser/lexer';
 import { generator, SourceGenerationMode } from '../../inline/serialization';
+import { inlineStyleOf, readInlineStyles, rewriteInlineStyle } from '../../inline/styleText';
 import Selection, { getCursorReference } from '../../selection';
 import { getTextContent } from '../../selection/dom';
 import { contentPath } from '../../selection/state';
 import { SelectionType } from '../../selection/types';
 import { isListItemState } from '../../state/types';
 import { conflict, firstGraphemeLength, isHTMLElement, isKeyboardEvent, isMouseEvent, lastGraphemeLength } from '../../utils';
-import { COLOR_SPAN_CLOSE_TAG, colorPropertyOf, colorSpanOpenTag, isColorStyleEmpty, parseColorStyle } from '../../utils/colorSpan';
+import { colorPropertyOf, validInlineStyleValue } from '../../utils/colorSpan';
 import { getImageInfo, imageToHtml, imageToMarkdown, isImageToken } from '../../utils/image';
 import { minSpacesAfterMarker, parseListMarker, toListDelimiter } from '../../utils/listMarker';
 import logger from '../../utils/logger';
@@ -278,54 +279,14 @@ function checkTokenIsInlineFormat(token: Token) {
         return true;
 
     if (type === 'html_tag')
-        return /^(?:u|sub|sup|mark)$/i.test(token.tag) || isColorSpanToken(token);
+        return /^(?:u|sub|sup|mark)$/i.test(token.tag) || !!inlineStyleOf(token);
 
     return false;
 }
 
-function isColorSpanToken(token: Token): boolean {
-    if (token.type !== 'html_tag' || token.tag.toLowerCase() !== 'span')
-        return false;
-
-    return parseColorStyle(token.attrs?.style) !== null;
-}
-
-interface IColorSpan {
-    openStart: number;
-    contentStart: number;
-    contentEnd: number;
-    closeEnd: number;
-    style: IColorStyle;
-}
-
-function collectColorSpans(
-    tokens: Token[],
-    rangeStart: number,
-    rangeEnd: number,
-): IColorSpan[] {
-    const out: IColorSpan[] = [];
-    for (const { token, exiting } of tokenEvents(tokens, token => token.range.end > rangeStart && token.range.start < rangeEnd)) {
-        if (exiting || token.range.end <= rangeStart || token.range.start >= rangeEnd)
-            continue;
-
-        if (token.type === 'html_tag' && token.tag.toLowerCase() === 'span') {
-            const style = parseColorStyle(token.attrs?.style);
-            if (style && token.openTag && token.closeTag) {
-                out.push({
-                    openStart: token.range.start,
-                    contentStart: token.range.start + token.openTag.length,
-                    contentEnd: token.range.end - token.closeTag.length,
-                    closeEnd: token.range.end,
-                    style,
-                });
-            }
-        }
-    }
-
-    return out;
-}
-
 class Format extends Content {
+    private _inputRender?: { text: string; anchor: number; focus: number; firstChild: ChildNode | null };
+
     static override blockName = 'format';
 
     protected override get autoPairType() {
@@ -427,6 +388,7 @@ class Format extends Content {
     }
 
     override blurHandler() {
+        this._inputRender = undefined;
         super.blurHandler();
         const needRender = this.checkNeedRender();
         if (needRender)
@@ -481,10 +443,19 @@ class Format extends Content {
         this.updateImageAttributes(image, { [attrName]: attrValue });
     }
 
-    updateImageAttributes({ token }: IImageInfo, changes: Record<string, string>) {
+    updateImageAttributes({ token }: IImageInfo, changes: Record<string, string | undefined>) {
         const { start, end } = token.range;
         const oldText = this.text;
-        const imageText = imageToHtml({ ...token.attrs, ...changes });
+        const nextAttrs: Record<string, string | null | undefined> = { ...token.attrs };
+        for (const [key, value] of Object.entries(changes)) {
+            if (value === undefined)
+                delete nextAttrs[key];
+            else
+                nextAttrs[key] = value;
+        }
+        const imageText = imageToHtml(nextAttrs);
+        if (imageText === oldText.substring(start, end))
+            return;
         this.text
             = oldText.substring(0, start) + imageText + oldText.substring(end);
 
@@ -498,7 +469,7 @@ class Format extends Content {
                 end: start + imageText.length,
             },
             raw: imageText,
-        });
+        }, { preventScroll: true });
     }
 
     // Unlink keeps the visible anchor text rather than substituting the URL.
@@ -571,6 +542,8 @@ class Format extends Content {
     }
 
     override keyupHandler(): void {
+        const inputRender = this._inputRender;
+        this._inputRender = undefined;
         if (this.isComposed)
             return;
 
@@ -588,8 +561,13 @@ class Format extends Content {
             focus,
             block: this,
         };
-        const needUpdate = this.checkNeedRender(cursor)
-            || (this.selection.anchorBlock === this && this.checkNeedRender());
+        // An input render already reconciled the native DOM at this caret.
+        // A replaced child means another repaint ran before keyup.
+        const rendered = inputRender && inputRender.text === this.text
+            && inputRender.anchor === anchor.offset && inputRender.focus === focus.offset
+            && inputRender.firstChild === this.domNode?.firstChild;
+        const needUpdate = !rendered && (this.checkNeedRender(cursor)
+            || (this.selection.anchorBlock === this && this.checkNeedRender()));
 
         if (
             anchor.offset !== oldAnchor?.offset
@@ -613,6 +591,15 @@ class Format extends Content {
                 emojiText: '',
             });
         }
+    }
+
+    private _needsNativeInputCleanup(domNode: HTMLElement): boolean {
+        // Blink can insert into a revealed marker or carry its color onto a replacement range.
+        const focus = domNode.ownerDocument.getSelection()?.focusNode;
+        const element = focus instanceof Element ? focus : focus?.parentElement;
+        const marker = element?.closest(`.${CLASS_NAMES.MU_GRAY}`);
+        return (marker != null && domNode.contains(marker))
+            || domNode.querySelector(`font[color]:not(.${CLASS_NAMES.MU_RAW_HTML})`) !== null;
     }
 
     override inputHandler(event: Event): void {
@@ -675,10 +662,11 @@ class Format extends Content {
             },
         };
 
-        const checkMarkedUpdate = this.checkNeedRender(cursor);
-
-        if (checkMarkedUpdate || needRender)
+        this._inputRender = undefined;
+        if (needRender || this.checkNeedRender(cursor) || this._needsNativeInputCleanup(domNode!)) {
             this.update(cursor);
+            this._inputRender = { text, anchor: start.offset, focus: end.offset, firstChild: domNode!.firstChild };
+        }
 
         this.setCursor(start.offset, end.offset);
         if (
@@ -1668,7 +1656,7 @@ class Format extends Content {
         cursorBlock.setCursor(0, 0, true);
     }
 
-    getFormatsInRange(cursor: IContentCursor | null = this.getCursor()) {
+    getFormatsInRange(cursor: Pick<IContentCursor, 'start' | 'end'> | null = this.getCursor()) {
         if (cursor == null)
             return { formats: [], tokens: [], neighbors: [] };
 
@@ -1806,138 +1794,33 @@ class Format extends Content {
         this.setCursor(start.offset, end.offset, true);
     }
 
-    /**
-     * Unlike `format()`, this replaces rather than only toggles: picking the
-     * applied colour clears it, a different colour replaces it, and the other
-     * declaration on a shared span is preserved (both stay in one span).
-     */
+    inlineStylesInRange(start: number, end: number): TInlineStyleSelection {
+        return readInlineStyles(parseInline(this.text, { options: this.muya.options }), { start, end });
+    }
+
     formatColor(type: ColorFormatType, value: string | null): void {
         const cursor = this.getCursor();
-        if (cursor == null)
+        if (!cursor)
             return;
-
-        const start = cursor.start.offset;
-        const end = cursor.end.offset;
-        if (start == null || end == null)
-            return;
-        if (start === end)
-            return;
-
+        const { start, end } = cursor;
         const property = colorPropertyOf(type);
+        const current = this.inlineStylesInRange(start.offset, end.offset)[property];
+        this.setInlineStyle(property, current === value ? null : value, start.offset, end.offset);
+    }
+
+    setInlineStyle(property: InlineStyleProperty, value: string | null, start: number, end: number, reversed = false): void {
+        if (start >= end || (value !== null && !validInlineStyleValue(property, value)))
+            return;
         const text = this.text;
         const tokens = parseInline(text, { options: this.muya.options });
-        const spans = collectColorSpans(tokens, start, end).sort(
-            (a, b) => a.openStart - b.openStart,
-        );
-
-        const representative = spans
-            .filter(s => s.contentStart <= start && s.contentEnd >= end)
-            .sort(
-                (a, b) =>
-                    a.contentEnd - a.contentStart - (b.contentEnd - b.contentStart),
-            )[0];
-        const currentValue
-            = property === 'color'
-                ? representative?.style.color ?? null
-                : representative?.style.backgroundColor ?? null;
-
-        if (value !== null && value === currentValue)
-            value = null;
-
-        const targetStyle: IColorStyle = { color: null, backgroundColor: null };
-        if (value !== null) {
-            if (property === 'color')
-                targetStyle.color = value;
-            else
-                targetStyle.backgroundColor = value;
+        const range = { start, end };
+        if (readInlineStyles(tokens, range)[property] === value)
+            return;
+        const result = rewriteInlineStyle(text, tokens, range, property, value);
+        if (result.text !== text) {
+            this.text = result.text;
+            this.setCursor(reversed ? result.end : result.start, reversed ? result.start : result.end, true);
         }
-
-        const mergeStyle = (base: IColorStyle): IColorStyle => {
-            const style: IColorStyle = { color: null, backgroundColor: null };
-            if (property === 'color')
-                style.backgroundColor = base.backgroundColor;
-            else
-                style.color = base.color;
-            if (value !== null) {
-                if (property === 'color')
-                    style.color = value;
-                else
-                    style.backgroundColor = value;
-            }
-
-            return style;
-        };
-
-        let output = '';
-        let newStart = start;
-        let newEnd = end;
-        let placedStart = false;
-
-        const emit = (a: number, b: number, style: IColorStyle) => {
-            if (a >= b)
-                return;
-
-            // Chunks are emitted in source order and align with the selection
-            // edges, so mapping start/end by "which chunks the selection covers"
-            // stays correct even when an edge lands on a span's tag boundary
-            // (there `a === start`/`b === end` never holds, which left the raw
-            // pre-edit offset pointing into the regenerated markup).
-            const inSelection = b > start && a < end;
-            const tag = isColorStyleEmpty(style) ? '' : colorSpanOpenTag(style);
-            if (tag)
-                output += tag;
-            if (inSelection && !placedStart) {
-                newStart = output.length;
-                placedStart = true;
-            }
-            output += text.slice(a, b);
-            if (inSelection)
-                newEnd = output.length;
-            if (tag)
-                output += COLOR_SPAN_CLOSE_TAG;
-        };
-
-        const empty: IColorStyle = { color: null, backgroundColor: null };
-        const emitGap = (a: number, b: number) => {
-            if (a >= b)
-                return;
-            if (b <= start || a >= end) {
-                emit(a, b, empty);
-                return;
-            }
-            if (a < start)
-                emit(a, start, empty);
-            emit(Math.max(a, start), Math.min(b, end), targetStyle);
-            if (b > end)
-                emit(Math.min(b, end), b, empty);
-        };
-
-        let pos = 0;
-        for (const span of spans) {
-            if (span.openStart < pos)
-                continue;
-
-            emitGap(pos, span.openStart);
-
-            const leftEnd = Math.min(
-                Math.max(start, span.contentStart),
-                span.contentEnd,
-            );
-            const midEnd = Math.min(
-                Math.max(end, span.contentStart),
-                span.contentEnd,
-            );
-            emit(span.contentStart, leftEnd, span.style);
-            emit(leftEnd, midEnd, mergeStyle(span.style));
-            emit(midEnd, span.contentEnd, span.style);
-            pos = span.closeEnd;
-        }
-        emitGap(pos, text.length);
-
-        if (output !== text)
-            this.text = output;
-
-        this.setCursor(newStart, newEnd, true);
     }
 
     private _addFormat(

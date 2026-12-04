@@ -240,6 +240,18 @@ export const MENU_CONFIG: IQuickInsertMenuItem[] = [
                 icon: quoteIcon,
             },
             {
+                title: 'Input box',
+                subTitle: '```input',
+                label: 'input-box',
+                icon: paragraphIcon,
+            },
+            {
+                title: 'Fill in the blank',
+                subTitle: '<u data-blank>＿＿＿＿</u>',
+                label: 'inline-blank',
+                icon: paragraphIcon,
+            },
+            {
                 title: 'Code Block',
                 subTitle: '```java Lorem Ipsum ```',
                 label: 'code-block',

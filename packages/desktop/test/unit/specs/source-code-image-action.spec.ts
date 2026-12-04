@@ -4,8 +4,11 @@ import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 import { parse, compileScript } from 'vue/compiler-sfc'
 import ts from 'typescript'
-import { ref, shallowRef } from 'vue'
-import { scrollSourceEditorToLine } from '@/util/sourceModeToc'
+import { computed, ref, shallowRef } from 'vue'
+import { MarkdownParserWorker } from '@/services/markdownParserWorker'
+import {
+  scrollSourceEditorToLine
+} from '@/util/sourceModeToc'
 
 // `handleImageAction` lives as a <script setup> closure in sourceCode.vue
 // (registered on the `image-action` bus during onMounted). The desktop unit
@@ -61,11 +64,11 @@ const loadComponent = (deps: Record<string, unknown>) => {
     '__deps',
     'exports',
     'module',
-    `const { _defineComponent, ref, shallowRef, watch, onMounted, onBeforeUnmount, nextTick,
+    `const { _defineComponent, computed, ref, shallowRef, watch, onMounted, onBeforeUnmount, nextTick,
       useEditorStore, usePreferencesStore, storeToRefs, codeMirror,
       setCursorAtFirstLine, setTextDirection, getWordCount, adjustCursor, bus,
-      oneDarkThemes, railscastsThemes, scrollSourceEditorToLine,
-      registerSourceView, captureSourceHistory, restoreSourceHistory } = __deps
+      oneDarkThemes, railscastsThemes,  scrollSourceEditorToLine,
+      registerSourceView, captureSourceHistory, restoreSourceHistory, MarkdownParserWorker, createSourceFormatToolbar } = __deps
     ${js}
     return module.exports`
   ) as (deps: Record<string, unknown>, exports: object, module: object) => SetupModule
@@ -80,6 +83,9 @@ const makeDeps = (over: Record<string, unknown> = {}) => ({
   registerSourceView: () => {},
   captureSourceHistory: () => {},
   restoreSourceHistory: () => {},
+  MarkdownParserWorker,
+  createSourceFormatToolbar: () => ({}),
+  computed,
   ref,
   shallowRef,
   watch: () => {},

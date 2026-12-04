@@ -65,6 +65,8 @@ const { nameInputValue } = storeToRefs(projectStore)
 const { activeItem } = storeToRefs(projectStore)
 const { clipboard } = storeToRefs(projectStore)
 const { currentFile, tabs } = storeToRefs(editorStore)
+const isCurrentFile = computed(() => currentFile.value?.pathname === props.file.pathname)
+const isActive = computed(() => activeItem.value.id === props.file.id)
 
 const multiSelected = computed(() => projectStore.IS_MULTI_SELECTED(props.file.pathname))
 

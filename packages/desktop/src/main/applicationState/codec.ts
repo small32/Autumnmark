@@ -1,6 +1,6 @@
 import { RecoveryStatus, SessionLifecycle } from '@shared/types/applicationState'
 import path from 'node:path'
-import { createDefaultLayout } from '@shared/applicationState/defaults'
+import { createDefaultLayout, normalizeTabBarState } from '@shared/applicationState/defaults'
 import type {
   ApplicationState,
   DocumentSnapshot,
@@ -11,8 +11,9 @@ import type {
   WorkspaceDescriptor,
   WorkspaceRecentState
 } from '@shared/types/applicationState'
-import type { DiskBaseline, SourceSelection, SaveFormatState } from '@shared/types/files'
+import type { DiskBaseline, DocumentScrollPosition, SourceSelection, SaveFormatState } from '@shared/types/files'
 import { contentSha256 } from 'common/filesystem'
+import { isBufferedSnapshotId } from '@shared/largeFile'
 
 type ObjectValue = Record<string, unknown>
 const object = (value: unknown): value is ObjectValue =>
@@ -79,8 +80,7 @@ const layout = (value: unknown): WindowLayoutState => {
         result.sidebar.openedFiles.preferredHeightPx = sidebar.openedFiles.preferredHeightPx
     }
   }
-  if (object(value.tabBar) && typeof value.tabBar.visible === 'boolean')
-    result.tabBar.visible = value.tabBar.visible
+  result.tabBar = normalizeTabBarState(value.tabBar)
   if (object(value.modes)) {
     for (const key of ['sourceCode', 'focus', 'typewriter'] as const) {
       if (typeof value.modes[key] === 'boolean') result.modes[key] = value.modes[key]
@@ -95,14 +95,20 @@ const baseline = (value: unknown): DiskBaseline | null => {
   if (
     value.exists === true &&
     nonnegative(value.sizeBytes) &&
-    nonnegative(value.mtimeMs) &&
-    hash(value.rawSha256)
+    nonnegative(value.mtimeMs)
   ) {
-    return {
-      exists: true,
-      sizeBytes: value.sizeBytes,
-      mtimeMs: value.mtimeMs,
-      rawSha256: value.rawSha256
+    const info = { exists: true as const, sizeBytes: value.sizeBytes, mtimeMs: value.mtimeMs }
+    if (hash(value.rawSha256)) return { ...info, rawSha256: value.rawSha256 }
+    if (hash(value.fileVersion)) {
+      const saved = value.savedContent
+      return {
+        ...info,
+        fileVersion: value.fileVersion,
+        ...(hash(value.diskVersion) ? { diskVersion: value.diskVersion } : {}),
+        ...(object(saved) && hash(saved.identity) && hash(saved.sha256)
+          ? { savedContent: { identity: saved.identity, sha256: saved.sha256 } }
+          : {})
+      }
     }
   }
   return null
@@ -147,6 +153,14 @@ const tablePosition = (value: unknown): boolean =>
   Number.isInteger(value.column) &&
   nonnegative(value.column)
 
+const scrollPosition = (value: unknown): DocumentScrollPosition | undefined => {
+  if (object(value) && nonnegative(value.page) && Number.isSafeInteger(value.page) &&
+    nonnegative(value.offset) && Number.isSafeInteger(value.offset) && finite(value.inset) &&
+    typeof value.atEnd === 'boolean') {
+    return { page: value.page, offset: value.offset, inset: value.inset, atEnd: value.atEnd }
+  }
+}
+
 const view = (value: unknown): DocumentSnapshot['view'] => {
   if (
     !object(value) ||
@@ -176,17 +190,25 @@ const view = (value: unknown): DocumentSnapshot['view'] => {
         typeof muya.raw !== 'string'
       )
         return null
+    } else if (muya.kind === 'table-end') {
+      if (!blockPath(muya.tablePath)) return null
     } else if (muya.kind === 'table') {
       if (!blockPath(muya.tablePath) || !tablePosition(muya.anchor) || !tablePosition(muya.focus))
         return null
     } else return null
   }
+  const anchor = value.renderedScrollAnchor
+  const renderedScrollAnchor = object(anchor) && nonnegative(anchor.blockIndex) &&
+    Number.isSafeInteger(anchor.blockIndex) && finite(anchor.offsetPx)
+    ? { blockIndex: anchor.blockIndex, offsetPx: anchor.offsetPx }
+    : undefined
   return {
     contentSha256: value.contentSha256,
     sourceSelection: source as SourceSelection | null,
     muyaSelection: muya as NonNullable<DocumentSnapshot['view']>['muyaSelection'],
     sourceScrollTopPx: value.sourceScrollTopPx,
     renderedScrollTopPx: value.renderedScrollTopPx,
+    ...(renderedScrollAnchor ? { renderedScrollAnchor } : {}),
     collapsedOutlineKeys: strings(value.collapsedOutlineKeys)
   }
 }
@@ -242,6 +264,15 @@ export const parseDocument = (value: unknown): DocumentSnapshot | null => {
     if (!base?.exists || resource.kind !== 'file' || resource.pendingCreation) return null
     content = { kind: 'disk', baseline: base }
   } else return null
+  const position = scrollPosition(value.scrollPosition)
+  let bufferedBase: DocumentSnapshot['bufferedBase']
+  if (resource.kind === 'untitled' && value.bufferedBase !== undefined) {
+    if (!object(value.bufferedBase) || !isBufferedSnapshotId(value.bufferedBase.snapshot) || content.kind !== 'recovery' ||
+      format.encoding.encoding !== 'utf8' || format.encoding.isBom) return null
+    const base = baseline(value.bufferedBase.baseline)
+    if (!base?.exists || !base.fileVersion) return null
+    bufferedBase = { snapshot: value.bufferedBase.snapshot, baseline: base }
+  }
   return {
     id: value.id,
     title: value.title,
@@ -249,7 +280,10 @@ export const parseDocument = (value: unknown): DocumentSnapshot | null => {
     content,
     readOnly: value.readOnly,
     saveFormat: format,
-    view: view(value.view)
+    view: view(value.view),
+    ...(position && { scrollPosition: position }),
+    ...(value.largeFile === true && resource.kind === 'file' && !resource.pendingCreation || bufferedBase ? { largeFile: true as const } : {}),
+    ...(bufferedBase ? { bufferedBase } : {})
   }
 }
 
@@ -377,6 +411,13 @@ export const parseApplicationState = (input: unknown): ApplicationState => {
     }
   }
   const empty = value.recentEmptyWindowLayout
+  const documentScrollPositions: ApplicationState['documentScrollPositions'] = {}
+  if (object(value.documentScrollPositions)) {
+    for (const [key, entry] of Object.entries(value.documentScrollPositions)) {
+      const position = scrollPosition(entry)
+      if (hash(key) && position) documentScrollPositions[key] = position
+    }
+  }
   return {
     schemaVersion: 1,
     revision: value.revision,
@@ -391,6 +432,7 @@ export const parseApplicationState = (input: unknown): ApplicationState => {
       lastWindow: windows.length === 0 ? parseWindowSnapshot(session.lastWindow) : null
     },
     recentWorkspaces,
+    documentScrollPositions,
     lastActiveWorkspaceId: recentWorkspaces.some(
       (entry) => entry.workspace.id === value.lastActiveWorkspaceId
     )

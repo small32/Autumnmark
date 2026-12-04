@@ -1,4 +1,3 @@
-import type { Muya } from '../muya';
 import type { IMuyaOptions } from '../types';
 import githubMarkdownCss from 'github-markdown-css/github-markdown-light.css?inline';
 import katexCss from 'katex/dist/katex.css?inline';
@@ -52,10 +51,29 @@ export interface IHtmlExportOptions {
     localDirectory?: string;
 }
 
+export function assignExportHeadingIds(container: HTMLElement): IExportHeading[] {
+    const headings = container.querySelectorAll('h1, h2, h3, h4, h5, h6');
+    const seen = new Set<string>();
+    for (const heading of headings) {
+        if (heading.id)
+            seen.add(heading.id);
+    }
+    for (const heading of headings) {
+        if (!heading.id)
+            heading.id = uniqueHeadingSlug(heading.textContent ?? '', seen);
+    }
+    return [...headings].map(heading => ({
+        lvl: Number(heading.tagName.slice(1)),
+        content: heading.textContent ?? '',
+        contentHtml: heading.innerHTML,
+        slug: heading.id,
+    }));
+}
+
 export class MarkdownToHtml {
     private _exportContainer: HTMLDivElement | null = null;
 
-    constructor(public markdown: string, private _muya?: Muya) {}
+    constructor(public markdown: string, private _muya?: { options: Partial<IMuyaOptions> }) {}
 
     private async _renderMermaid() {
         const codes = this._exportContainer!.querySelectorAll(
@@ -158,40 +176,15 @@ export class MarkdownToHtml {
     }
 
     // Generate unique GitHub-style heading IDs without replacing or colliding with explicit IDs.
-    private _injectHeadingIds(container: HTMLElement) {
-        const headings = container.querySelectorAll('h1, h2, h3, h4, h5, h6');
-        const seen = new Set<string>();
-
-        // Reserve any pre-existing ids first so generated slugs never collide
-        // with them.
-        for (const heading of headings) {
-            if (heading.id)
-                seen.add(heading.id);
-        }
-
-        for (const heading of headings) {
-            if (heading.id)
-                continue;
-
-            heading.id = uniqueHeadingSlug(heading.textContent ?? '', seen);
-        }
-
-        return [...headings].map(heading => ({
-            lvl: Number(heading.tagName.slice(1)),
-            content: heading.textContent ?? '',
-            contentHtml: heading.innerHTML,
-            slug: heading.id,
-        }));
-    }
-
     async renderHtml(): Promise<string> {
         return (await this.renderHtmlWithHeadings()).html;
     }
 
-    async renderHtmlWithHeadings(localDirectory?: string): Promise<IHtmlExport> {
+    async renderHtmlWithHeadings(localDirectory?: string, assignHeadings = true, frontMatter = true, deferFootnotes = false): Promise<IHtmlExport> {
         const options: Partial<IMuyaOptions> = this._muya?.options ?? {};
         const footnote = options.footnote ?? false;
         let html = getHighlightHtml(this.markdown, {
+            frontMatter,
             cjkEmphasis: options.cjkEmphasis ?? true,
             superSubScript: options.superSubScript ?? true,
             footnote,
@@ -207,10 +200,10 @@ export class MarkdownToHtml {
         });
 
         // Transform footnotes before DOMPurify strips their data-identifier markers.
-        if (footnote)
+        if (footnote && !deferFootnotes)
             html = transformFootnotes(html);
 
-        html = sanitizeExportHtml(html, localDirectory);
+        html = sanitizeExportHtml(html, localDirectory, footnote && deferFootnotes);
 
         const exportContainer = (this._exportContainer
             = document.createElement('div'));
@@ -225,7 +218,7 @@ export class MarkdownToHtml {
             await this._renderDiagram();
 
             // Exported TOC links require matching heading IDs; spec conformance rendering omits this pass.
-            headings = this._injectHeadingIds(exportContainer);
+            headings = assignHeadings ? assignExportHeadingIds(exportContainer) : [];
 
             result = exportContainer.innerHTML;
         }

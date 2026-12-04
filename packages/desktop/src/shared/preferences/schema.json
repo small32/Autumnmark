@@ -150,11 +150,43 @@
     "type": "boolean",
     "default": true
   },
+  "editorLayout": {
+    "description": "Editor--Layout for editing Markdown documents.",
+    "enum": ["wysiwyg", "split"],
+    "default": "wysiwyg"
+  },
+  "showTopFormatToolbar": {
+    "description": "Editor--Enable the collapsible formatting toolbar above the document.",
+    "type": "boolean",
+    "default": true
+  },
+  "splitSourcePosition": {
+    "description": "Editor--Side of the Markdown source pane in split view.",
+    "enum": ["left", "right"],
+    "default": "left"
+  },
+  "splitPreviewHighlight": {
+    "description": "Editor--Highlight the block at the source caret in split preview.",
+    "type": "boolean",
+    "default": true
+  },
+  "splitPreviewHighlightStyle": {
+    "description": "Editor--Appearance of the current block highlight in split preview.",
+    "type": "string",
+    "enum": ["edge", "lift"],
+    "default": "edge"
+  },
+  "splitPreviewHighlightEdgeColor": {
+    "description": "Editor--Hex color of the split preview highlight bar. Empty uses the current theme.",
+    "type": "string",
+    "pattern": "^(?:#[0-9a-fA-F]{6})?$",
+    "default": "#f49d1b"
+  },
   "editorLineWidth": {
     "description": "Editor--Defines the maximum editor area width. An empty string or suffixes of ch (characters), px (pixels) or % (percentage) are allowed.",
     "type": "string",
     "pattern": "^(?:$|[0-9]+(?:ch|px|%)$)",
-    "default": ""
+    "default": "100%"
   },
   "codeFontSize": {
     "description": "Editor--Font size in code Block, the range is 12 ~ 18",
@@ -275,6 +307,16 @@
     "description": "Editor--Whether to automatically check related task.",
     "type": "boolean",
     "default": false
+  },
+  "selectAllBehavior": {
+    "description": "Editor--Selection scope when using Select All in the visual editor.",
+    "enum": ["progressive", "document"],
+    "default": "document"
+  },
+  "copyParagraphNewlines": {
+    "description": "Editor--Paragraph newline separation when copying text.",
+    "enum": ["double", "single"],
+    "default": "double"
   },
   "autoNormalizeLineEndings": {
     "description": "Editor--Automatically normalize line endings when opening files. When disabled, files are opened as-is.",
@@ -464,7 +506,12 @@
     "default": true
   },
   "restoreViewState": {
-    "description": "General--Restore document reading positions on startup.",
+    "description": "General--Restore document selections and outline folding on startup.",
+    "type": "boolean",
+    "default": true
+  },
+  "rememberDocumentScrollPosition": {
+    "description": "General--Remember the last scroll position when reopening a document.",
     "type": "boolean",
     "default": true
   },
@@ -476,7 +523,7 @@
   "darkModeTheme": {
     "description": "Theme--Theme to use when system is in dark mode.",
     "type": "string",
-    "default": "dark"
+    "default": "violet-diary"
   },
   "customCss": {
     "description": "Custom CSS--Custom CSS to apply to the current theme.--internal",
@@ -540,7 +587,7 @@
     "default": true
   },
   "openFilesInPreviewMode": {
-    "description": "General--Open sidebar files in a reusable preview tab. Editing or double-clicking keeps the tab open.",
+    "description": "General--Open sidebar files in preview tabs. Editing the preview, or double-clicking the file in the sidebar, keeps the tab open.",
     "type": "boolean",
     "default": true
   },

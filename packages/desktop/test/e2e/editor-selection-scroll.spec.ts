@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { clickMenuById, launchWithMarkdown } from './helpers'
+import { clickMenuById, enterSourceMode, exitSourceMode, launchWithMarkdown } from './helpers'
 
 const paragraphs = Array.from({ length: 80 }, (_, i) => `Paragraph ${i + 1}.`).join('\n\n')
 const code = Array.from({ length: 150 }, (_, i) => `const value${i} = ${i}`).join('\n')
@@ -8,6 +8,87 @@ const code = Array.from({ length: 150 }, (_, i) => `const value${i} = ${i}`).joi
 const scrollTopAfterLayout = (element: Locator) => element.evaluate(async el => {
   await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
   return el.scrollTop
+})
+
+for (const paragraphCount of [12, 80]) {
+  test(`switching source mode preserves the viewport after inserting an input box after ${paragraphCount} paragraphs`, async() => {
+    const markdown = paragraphs.split('\n\n').slice(0, paragraphCount).join('\n\n')
+    const { app, page } = await launchWithMarkdown(`${markdown}\n`, { preferences: { language: 'en' } })
+    try {
+      const editor = page.locator('.editor-component')
+      const lastParagraph = editor.getByText(`Paragraph ${paragraphCount}.`, { exact: true })
+      await editor.getByText('Paragraph 1.', { exact: true }).click()
+      await page.keyboard.press('ControlOrMeta+End')
+      await lastParagraph.evaluate(el => el.scrollIntoView({ block: 'center' }))
+      await lastParagraph.click()
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End')
+      await page.keyboard.press('Enter')
+      await page.keyboard.type('/input')
+      await page.locator('.mu-quick-insert [data-label="input-box"]').click()
+      const input = editor.locator('[data-input-box]')
+      await expect(input).toBeInViewport()
+      await input.click()
+      await input.evaluate(el => el.scrollIntoView({ block: 'center' }))
+      const inputInset = () => input.evaluate(el => {
+        const viewport = el.closest('.editor-component')
+        if (!viewport) throw new Error('Missing editor viewport')
+        return el.getBoundingClientRect().top - viewport.getBoundingClientRect().top
+      })
+      const scrollTop = await scrollTopAfterLayout(editor)
+      expect(scrollTop).toBeGreaterThan(100)
+      const before = await inputInset()
+      const scrollbar = page.getByRole('scrollbar', { name: 'note.md' })
+      const scrollbarCount = await scrollbar.count()
+      const scrollProgress = scrollbarCount ? await scrollbar.getAttribute('aria-valuenow') : null
+
+      await enterSourceMode(page, app)
+      await expect(page.locator('.source-code .CodeMirror')).toContainText('```input')
+      await exitSourceMode(page, app)
+
+      await expect(input).toBeInViewport()
+      expect(await inputInset()).toBeCloseTo(before, 0)
+      if (scrollProgress !== null) await expect(scrollbar).toHaveAttribute('aria-valuenow', scrollProgress)
+      else expect(await scrollTopAfterLayout(editor)).toBe(scrollTop)
+    } finally {
+      await app.close()
+    }
+  })
+}
+
+test('Backspace at the table edge keeps a visible destination caret from scrolling the editor', async() => {
+  const before = Array.from({ length: 10 }, (_, i) => `Before ${i + 1}.`).join('\n\n')
+  const after = Array.from({ length: 35 }, (_, i) => `After ${i + 1}.`).join('\n\n')
+  const { app, page } = await launchWithMarkdown(`${before}\n\n| Header |\n| --- |\n| Cell |\n\n${after}\n`)
+  try {
+    const editor = page.locator('.editor-component')
+    const table = editor.locator('.mu-table')
+    const next = editor.getByText('After 1.', { exact: true })
+    await next.evaluate(el => {
+      type ContentElement = HTMLElement & {
+        __MUYA_BLOCK__: { setCursor(start: number, end: number, update: boolean): void }
+      }
+      const content = el.closest<ContentElement>('.mu-paragraph-content')
+      if (!content) throw new Error('Missing paragraph content')
+      content.__MUYA_BLOCK__.setCursor(0, 0, true)
+    })
+    await table.evaluate(el => {
+      const viewport = el.closest('.editor-component')
+      if (!viewport) throw new Error('Missing editor viewport')
+      viewport.scrollTop += el.getBoundingClientRect().top - viewport.getBoundingClientRect().top - 16
+    })
+    const scrollTop = await scrollTopAfterLayout(editor)
+    expect(scrollTop).toBeGreaterThan(100)
+    await page.keyboard.press('Backspace')
+    await expect(editor.locator('.mu-table-end-caret')).toBeVisible()
+    expect(await scrollTopAfterLayout(editor)).toBe(scrollTop)
+    await page.keyboard.press('Backspace')
+    await expect(table).toHaveCount(0)
+    expect(await next.evaluate(el => el.contains(window.getSelection()?.focusNode ?? null))).toBe(true)
+    await expect(next).toBeInViewport()
+    expect(await scrollTopAfterLayout(editor)).toBe(scrollTop)
+  } finally {
+    await app.close()
+  }
 })
 
 for (const axis of ['column', 'row'] as const) {

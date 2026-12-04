@@ -9,6 +9,9 @@ inputs:
   desktop-only:
     description: Install workspace tooling and the desktop package with its dependencies
     default: 'false'
+  build-ced:
+    description: Compile the charset detection addon for tests running under Node.js
+    default: 'false'
 
 runs:
   using: composite
@@ -35,3 +38,16 @@ runs:
       run: pnpm --filter . --filter 'marktext...' install --frozen-lockfile --ignore-scripts --prefer-offline
       env:
         GITHUB_TOKEN: ${{ github.token }}
+
+    - name: Build charset detection for Node.js
+      if: inputs.build-ced == 'true'
+      shell: bash
+      run: |
+        pnpm -C packages/desktop exec node <<'NODE'
+        const { execFileSync } = require('node:child_process')
+        const { dirname } = require('node:path')
+        const rebuild = dirname(require.resolve('@electron/rebuild'))
+        const nodeGyp = require.resolve('node-gyp/bin/node-gyp.js', { paths: [rebuild] })
+        const addon = dirname(require.resolve('ced/package.json'))
+        execFileSync(process.execPath, [nodeGyp, 'rebuild'], { cwd: addon, stdio: 'inherit' })
+        NODE

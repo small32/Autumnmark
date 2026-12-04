@@ -133,7 +133,9 @@
       "screenshot": "Ekran Görüntüsü",
       "lineEnding": "Satır Sonu",
       "lineEndingCrlf": "CRLF(Windows)",
-      "lineEndingLf": "LF(Mac)"
+      "lineEndingLf": "LF(Mac)",
+      "copyAsSingleNewline": "Kopyala (Tek Satır Sonu)",
+      "copyAsStandardMarkdown": "Kopyala (Standart Markdown)"
     },
     "paragraph": {
       "title": "Paragraf",
@@ -301,7 +303,9 @@
       "showInFolder": "Klasörde göster",
       "showInSideBar": "Kenar çubuğunda göster",
       "openContainingFolder": "Dosyanın bulunduğu klasörü kenar çubuğunda aç"
-    }
+    },
+    "copyAsSingleNewline": "Kopyala (Tek Satır Sonu)",
+    "copyAsStandardMarkdown": "Kopyala (Standart Markdown)"
   },
   "search": {
     "searchPlaceholder": "Ara",
@@ -320,7 +324,15 @@
     "invalidRegex": "Geçersiz düzenli ifade \"{pattern}\"",
     "regexMatchEmpty": "Düzenli ifade boş dizeyle eşleşiyor \"{pattern}\"",
     "searchResultInfo": "{fileCount} dosyada {matchCount} eşleşme",
-    "searchLimited": "Arama ilk {count} sonuçla sınırlandırıldı"
+    "searchLimited": "Arama ilk {count} sonuçla sınırlandırıldı",
+    "regexShort": "RegEx",
+    "jumpScanningHint": "Şu ana kadar {count} eşleşme bulundu. Daha büyük bir numara girerseniz eşleşme bulununca oraya gidilir.",
+    "jumpPositiveInteger": "Pozitif bir tam sayı girin.",
+    "jumpWaiting": "Belgenin tamamı aranıyor. {target} numaralı eşleşme bulunduğunda oraya gidilecek.",
+    "jumpLocating": "{target} numaralı eşleşme konumlandırılıyor…",
+    "jumpMissing": "{target} numaralı eşleşme bulunamadı. Belgede {count} eşleşme var.",
+    "jumpCancel": "Gitmeyi iptal et",
+    "scanCount": "Belgenin tamamı aranıyor · {count} eşleşme bulundu"
   },
   "sideBar": {
     "resize": "Kenar çubuğunu yeniden boyutlandır",
@@ -363,7 +375,8 @@
       "resize": "İçindekiler genişliğini ayarla",
       "title": "İçindekiler",
       "expandAll": "Tümünü genişlet",
-      "collapseAll": "Tümünü daralt"
+      "collapseAll": "Tümünü daralt",
+      "unavailable": "Anahat yüklenemedi"
     },
     "icons": {
       "files": "Dosyalar",
@@ -554,9 +567,11 @@
         "restoreLayoutStateNote": "Yeniden başlatıldığında pencere boyutunu, konumunu ve kenar çubuğu gibi düzen öğelerini geri yükler.",
         "restoreEditors": "Açık dosyaları geri yükle",
         "restoreEditorsNote": "Yeniden başlatıldığında önceki dosya sekmelerini yeniden açar.",
-        "restoreViewState": "Okuma konumlarını ve seçimleri geri yükle",
-        "restoreViewStateNote": "Dosya geri yüklendiğinde önceki okuma konumunu ve seçimi geri yükler.",
-        "failure": "Ayarlar kaydedilemedi. Önceki ayarlar kullanılmaya devam ediyor."
+        "restoreViewState": "Seçimi ve daraltılmış başlıkları geri yükle",
+        "restoreViewStateNote": "Oturumu geri yüklerken metin seçimini ve ana hattaki daraltılmış başlıkları geri yükler.",
+        "failure": "Ayarlar kaydedilemedi. Önceki ayarlar kullanılmaya devam ediyor.",
+        "rememberDocumentScrollPosition": "Her belgenin kaydırma konumunu hatırla",
+        "rememberDocumentScrollPositionNote": "Uygulamayı yeniden başlattıktan sonra bile her belgeyi en son okuduğunuz konumda açar."
       },
       "pandoc": {
         "title": "Pandoc Dönüştürme",
@@ -573,7 +588,7 @@
         "tocRight": "Sağ",
         "showOpenedFiles": "Açık dosyaları göster",
         "autoReveal": "Etkin dosyayı kenar çubuğunda göster",
-        "openFilesInPreviewMode": "Kenar çubuğu dosyalarını önizleme sekmelerinde açar. Düzenleme veya çift tıklama sekmeyi korur.",
+        "openFilesInPreviewMode": "Kenar çubuğu dosyalarını önizleme sekmelerinde açar. Önizlemeyi düzenlemek veya kenar çubuğundaki dosyaya çift tıklamak sekmeyi korur.",
         "excludePatterns": "Dosya ağacı dışlama kuralları",
         "excludePatternsNotes": "Herhangi bir glob kuralıyla eşleşen yollar dosya ağacından dışlanır. Kural eklemek için Enter tuşuna basın, kaldırmak için × simgesine tıklayın; kural içindeki virgüller korunur. Değişiklikleri tamamen uygulamak için klasörü yeniden açın.",
         "removePattern": "Kaldır",
@@ -652,7 +667,20 @@
         "title": "Yazım tercihleri",
         "autoCloseBrackets": "Parantezleri otomatik kapat",
         "autoCompleteMarkdown": "Markdown işaretlerini çift olarak tamamla",
-        "autoCloseQuotes": "Tırnakları otomatik kapat"
+        "autoCloseQuotes": "Tırnakları otomatik kapat",
+        "selectAllBehavior": {
+          "title": "Tümünü seç davranışı",
+          "progressive": "Aşamalı seçim",
+          "document": "Belgenin tamamını seç (varsayılan)",
+          "progressiveNote": "Görsel düzenleyicide önce geçerli içeriği seçer. Komut tekrar kullanıldıkça seçim genişler.",
+          "documentNote": "Görsel düzenleyicide belgenin tamamını tek adımda seçer."
+        },
+        "copyParagraphNewlines": {
+          "title": "Kopyalarken paragraf satır sonları",
+          "note": "Kaydedilen Markdown dosyalarını değiştirmeden normal kopyalamadaki paragraf aralığını belirler. Alternatif kopyalama kısayolu (varsayılan Ctrl+Shift+C / ⌘⇧C) her zaman diğer modu kullanır.",
+          "double": "Standart Markdown (çift satır sonu)",
+          "single": "Düz metin görünümü (tek satır sonu)"
+        }
       },
       "fileRepresentation": {
         "title": "Dosya Gösterimi",
@@ -692,6 +720,53 @@
         "compactCodeMaxLines": "Görünür kod satırı sınırı",
         "wrapCodeBlocks": "Kod bloklarını kaydır",
         "sourceCodeLineNumbers": "Kaynak kod modunda satır numaralarını göster"
+      },
+      "layout": {
+        "title": "Düzenleme yerleşimi",
+        "topFormatToolbar": "Üst biçimlendirme araç çubuğu",
+        "topFormatToolbarNote": "Araç çubuğu başlangıçta daraltılmıştır. Genişletmek için düzenleyicinin üzerindeki oku tıklayın. Ayarı kapattığınızda araç çubuğu ve ok gizlenir.",
+        "formatToolbar": {
+          "fontSizePresets": "Hazır yazı tipi boyutları",
+          "fontSizeHint": "px, pt, em, rem veya % cinsinden pozitif bir boyut girin. Birim girilmezse px kullanılır. Varsayılan boyuta dönmek için alanı boşaltın.",
+          "expand": "Biçimlendirme araç çubuğunu aç",
+          "collapse": "Biçimlendirme araç çubuğunu daralt",
+          "close": "Biçimlendirme araç çubuğunu kapat",
+          "closed": "Biçimlendirme araç çubuğu kapatıldı",
+          "paragraphType": "Blok türü",
+          "default": "Varsayılan",
+          "mixed": "Karışık",
+          "custom": "Özel",
+          "small": "Küçük",
+          "large": "Büyük",
+          "fontFamily": "Yazı tipi ailesi",
+          "serif": "Tırnaklı",
+          "sansSerif": "Tırnaksız",
+          "monospace": "Eş aralıklı",
+          "colors": "Renkler",
+          "textColor": "Metin rengi",
+          "backgroundColor": "Arka plan rengi",
+          "htmlDisabled": "Renkleri, boyutları ve yazı tiplerini kullanmak için Markdown ayarlarında HTML’yi etkinleştirin.",
+          "Gray": "Gri",
+          "Red": "Kırmızı",
+          "Orange": "Turuncu",
+          "Yellow": "Sarı",
+          "Green": "Yeşil",
+          "Blue": "Mavi",
+          "Purple": "Mor"
+        },
+        "wysiwyg": "WYSIWYG",
+        "split": "Bölünmüş görünüm",
+        "sourcePosition": "Bölme sırası",
+        "highlightCurrentBlock": "Önizlemede geçerli bloğu vurgula",
+        "highlightStyle": "Önizleme vurgu stili",
+        "highlightEdge": "Sol kenar çubuğu",
+        "highlightLift": "Hafif gölge",
+        "highlightEdgeColor": "Sol kenar çubuğunun rengi",
+        "highlightEdgeColorTheme": "Temayı izle",
+        "resizePanes": "Bölmelerin genişliğini ayarla",
+        "sourceLeft": "Kaynak solda, önizleme sağda",
+        "sourceRight": "Önizleme solda, kaynak sağda",
+        "preview": "Markdown önizlemesi"
       }
     },
     "image": {
@@ -1002,7 +1077,8 @@
       "findPrevious": "Öncekini Bul",
       "replace": "Değiştir",
       "findInFolder": "Klasörde Bul",
-      "screenshot": "Ekran Görüntüsü"
+      "screenshot": "Ekran Görüntüsü",
+      "copyAlternateNewlines": "Alternatif Paragraf Satır Sonuyla Kopyala"
     },
     "paragraph": {
       "heading1": "Başlık 1",
@@ -1312,7 +1388,8 @@
     },
     "tabs": {
       "close": "Kapat: {name}",
-      "preview": "{name}, önizleme sekmesi"
+      "preview": "{name}, önizleme sekmesi",
+      "loadingDocument": "{name} açılıyor…"
     }
   },
   "readingMode": {
@@ -1331,5 +1408,25 @@
     "viewImage": "Görseli Görüntüle",
     "copyLink": "Bağlantı Adresini Kopyala",
     "resumed": "Düzenleme Modu açık. Otomatik kaydetme devam ediyor."
+  },
+  "largeFile": {
+    "formattedCopyLimit": "Geçerli görünümü aşan seçimlerde biçimli kopyalama kullanılamaz. Kopyala komutunu kullanın veya daha küçük bir aralık seçin.",
+    "statisticsUnavailable": "Belgenin tamamı için istatistikler kullanılamıyor",
+    "pdfLimit": "Belge, PDF dışa aktarma için {limit} giriş sınırını aşıyor.",
+    "pasteLimit": "Panodaki metin {limit} yapıştırma sınırını aşıyor.",
+    "replaceBlockLimit": "Bir Markdown bloğu Tümünü Değiştir için çok büyük. Düz metni değiştirmek için kaynak moduna geçin.",
+    "diskSpace": "Belgeyi veya geri alma geçmişini kaydetmek için yeterli disk alanı yok.",
+    "unbufferedOpenLimit": "Belge sayfalara bölünmeden yüklenemeyecek kadar büyük. Dosya kodlamasını kontrol edin.",
+    "clipboardLimit": "Seçilen metin {limit} kopyalama sınırını aşıyor. Daha kısa bir metin seçip tekrar deneyin.",
+    "searchScanning": "Belgenin tamamı aranıyor…",
+    "searchRegexScope": "Sorguyu RegEx olarak kullan (her satır kendi içinde eşleştirilir)",
+    "searchLongLine": "Bir satır düzenli ifadeyle arama yapmak için çok uzun. Metin araması kullanın.",
+    "searchFailed": "Belgede arama tamamlanamadı.",
+    "locating": "Belgedeki konum yükleniyor…",
+    "replacementScan": "Belge taranıyor… %{percent}",
+    "replacementApply": "Değişiklikler uygulanıyor…",
+    "editLimit": "Daha fazla metin eklemeden önce bekleyen değişiklikleri kaydedin.",
+    "reopen": "Diskteki dosya değişti. Geçerli sürümü yüklemek için dosyayı yeniden açın.",
+    "exportLimit": "Belge, seçilen dışa aktarma veya yazdırma biçimi için çok büyük."
   }
 }

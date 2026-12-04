@@ -38,6 +38,76 @@ test.describe('math and diagrams', () => {
             .toBeVisible({ timeout: 15_000 });
     });
 
+    test('diagram source uses code preferences and expands above the live preview', async ({ page }) => {
+        await page.evaluate(() => {
+            window.muya!.setOptions({ codeFontSize: 18, codeFontFamily: 'monospace', wrapCodeBlocks: false });
+            window.muya!.setContent([
+                'Before',
+                '',
+                '~~~mermaid',
+                'flowchart LR',
+                'A[Draft] --> B[Review]',
+                '~~~',
+                '',
+                '~~~text',
+                'example',
+                '~~~',
+                '',
+                'After',
+            ].join('\n'));
+        });
+        const diagram = page.locator(editor.diagramBlock);
+        const preview = diagram.locator(editor.diagramPreview);
+        const source = diagram.locator('.mu-diagram-source');
+        const toggle = diagram.getByRole('button', { name: 'Edit source' });
+        await expect(preview.locator('svg')).toBeVisible({ timeout: 15_000 });
+        await expect(source).toBeHidden();
+        await toggle.press('Enter');
+        await expect(source).toBeVisible();
+        await expect(diagram.getByRole('button', { name: 'Collapse source' }))
+            .toHaveAttribute('aria-expanded', 'true');
+        await expect(diagram.getByText('Live preview')).toBeVisible();
+
+        const styles = await page.evaluate(() => {
+            return [...document.querySelectorAll('.mu-code-panel > .mu-code')].map((element) => {
+                const style = getComputedStyle(element);
+                return [style.fontSize, style.fontFamily, style.lineHeight, style.whiteSpace, style.overflowX];
+            });
+        });
+        expect(styles).toEqual([
+            ['18px', 'monospace', '28.8px', 'pre', 'auto'],
+            ['18px', 'monospace', '28.8px', 'pre', 'auto'],
+        ]);
+        await page.evaluate(() => window.muya!.setOptions({ wrapCodeBlocks: true }));
+        await expect(source.locator('.mu-code')).toHaveCSS('white-space', 'pre-wrap');
+
+        const sourceBox = (await source.boundingBox())!;
+        const previewBox = (await preview.boundingBox())!;
+        const diagramBox = (await diagram.boundingBox())!;
+        const nextBox = (await page.locator('.mu-code-block').boundingBox())!;
+        expect(previewBox.y).toBeGreaterThanOrEqual(sourceBox.y + sourceBox.height);
+        expect(previewBox.y + previewBox.height).toBeLessThanOrEqual(diagramBox.y + diagramBox.height);
+        expect(nextBox.y).toBeGreaterThanOrEqual(diagramBox.y + diagramBox.height);
+
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('End');
+        await page.keyboard.press('Enter');
+        await page.keyboard.insertText('B --> C[Published]');
+        await expect(preview.locator('svg')).toContainText('Published', { timeout: 15_000 });
+        const markdown = await getMarkdown(page);
+        await diagram.getByRole('button', { name: 'Collapse source' }).click();
+        await expect(source).toBeHidden();
+        await expect(preview.locator('svg')).toBeVisible();
+        expect(await getMarkdown(page)).toBe(markdown);
+
+        await preview.locator('svg').click();
+        await expect(source).toBeVisible();
+        await page.evaluate(() => window.muya!.setReadOnly(true));
+        await expect(source).toBeHidden();
+        await expect(diagram.getByRole('button')).toHaveCount(0);
+        await expect(preview.locator('svg')).toBeVisible();
+    });
+
     test('inline $x^2$ renders KaTeX inside the paragraph and round-trips', async ({ page }) => {
         await page.evaluate(() => window.muya!.setContent('inline $x^2$ math'));
 

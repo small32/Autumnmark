@@ -132,7 +132,7 @@ The `Muya` instance returned from `new Muya(el, options)` exposes:
 | `setContent(content, autoFocus?)` | Replace the document with Markdown (`string`) or `TState[]` and reset history. |
 | `replaceContent(content, recordSelection?)` | Replace the document as one undoable history step. |
 | `transact(fn)` | Complete a synchronous group of edits as one transaction. |
-| `getSelection()` / `getSelectionState()` | Read the runtime selection or a serializable snapshot (text, image, table or `null`). |
+| `getSelection()` / `getSelectionState()` | Read the runtime selection or a serializable snapshot. Kinds are `text`, `image`, `table` (cell rectangle) and `table-end` (caret after the grid). An absent selection returns `null`. |
 | `setSelection(state)` | Restore a validated selection snapshot; returns whether it was accepted. |
 | `undo()` / `redo()` | Step through the history stack. |
 | `search(value, opts?)` | Run a search; `opts` includes `{ isRegexp, isCaseSensitive, isWholeWord, selectHighlight }`. |
@@ -155,7 +155,7 @@ Useful events emitted on the editor:
 | Event | Payload |
 | --- | --- |
 | `json-change` | Completed change payload with `op`, `source`, `prevDoc` and `doc`; document snapshots can also be read through `getState()` and `getMarkdown()`. |
-| `selection-change` | `{ selection, docChanged }`; selection is a runtime text/image/table union or `null`. Use `getSelectionState()` for persistence. |
+| `selection-change` | `{ selection, docChanged }` includes the runtime selection returned by `getSelection()`. Use `getSelectionState()` for persistence. |
 | `focus` / `blur` | Fired when the contenteditable surface gains or loses focus. |
 
 The full set of constructor options (font size, list defaults, math/footnote toggles, front matter delimiters, Mermaid/Vega themes, etc.) is described by `IMuyaOptions` in [`src/types.ts`](./src/types.ts); defaults live in `MUYA_DEFAULT_OPTIONS` in [`src/config/index.ts`](./src/config/index.ts).

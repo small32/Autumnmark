@@ -14,21 +14,27 @@ function listMetaAt(state: TListState, index: number) {
 }
 
 // Pandoc reads an ordered list nested in an item only when it starts at one.
-function nestedListMeta(list: Parent, meta: TListState['meta']): TListState['meta'] {
+function outdentedTailMeta(list: Parent, meta: TListState['meta']): TListState['meta'] {
     return 'start' in meta && list.muya.options.fancyLists ? { ...meta, start: 1 } : meta;
 }
 
 // Under an upper-roman outermost list (an outline) a new sublist takes the
-// outline marker for its depth; elsewhere it keeps the parent list's marker.
+// outline marker for its depth; elsewhere it keeps the source list's marker.
 function sublistMeta(list: Parent, state: TListState): TListState['meta'] {
-    const meta = { ...nestedListMeta(list, state.meta) };
+    const meta = { ...state.meta };
+    if (!('start' in meta))
+        return meta;
+
+    meta.start = 1;
+    // The source markers can override the new start on export when the whole list moves.
+    delete meta.sourceMarkers;
     let root = list;
     let depth = 1;
     while (root.parent?.parent instanceof ListBlock) {
         root = root.parent.parent;
         depth++;
     }
-    if ('delimiter' in meta && root instanceof ListBlock && 'style' in root.meta && root.meta.style === 'upper-roman') {
+    if (root instanceof ListBlock && 'style' in root.meta && root.meta.style === 'upper-roman') {
         const { style, delimiter } = outlineLevel(depth);
         meta.delimiter = delimiter;
         if (style === 'decimal')
@@ -40,12 +46,24 @@ function sublistMeta(list: Parent, state: TListState): TListState['meta'] {
     return meta;
 }
 
+export function getListIndentParent(item: Parent): Parent | null {
+    const list = item.parent;
+    if (!(list instanceof ListBlock))
+        return null;
+    if (item.prev)
+        return item.prev;
+
+    // Adjacent runs can be separate blocks because their Markdown markers differ.
+    const previousList = list.prev;
+    const lastItem = previousList instanceof ListBlock ? previousList.lastChild : null;
+    return lastItem?.isParent() ? lastItem : null;
+}
+
 function indentItems(items: Parent[], previous: Parent, state: TListState, replacements: Map<Content, Content>): void {
     let target = previous.lastChild as Parent | null;
     const previousState = target?.getState();
-    // Task items require task-list owners even when Markdown markers match (#5349).
-    if (!previousState || !isAnyListState(previousState)
-        || (previousState.name === 'task-list') !== (items[0].blockName === 'task-list-item')) {
+    if (!previousState || previousState.name !== state.name
+        || ('start' in previousState.meta) !== ('start' in state.meta)) {
         const meta = sublistMeta(previous.parent!, state);
         // Adjacent lists with the same Markdown marker share their looseness.
         const loose = previousState && isAnyListState(previousState) && markdownListMarker(previousState) === markdownListMarker({ meta })
@@ -141,7 +159,7 @@ export function moveListItems(items: Parent[], direction: 'indent' | 'outdent'):
     const replacements = new Map<Content, Content>();
     const firstIndex = list.offset(items[0]);
     if (direction === 'indent') {
-        const previous = items[0].prev;
+        const previous = getListIndentParent(items[0]);
         if (!previous)
             return null;
         indentItems(items, previous, listState, replacements);
@@ -164,7 +182,7 @@ export function moveListItems(items: Parent[], direction: 'indent' | 'outdent'):
             if (!nested || !continuesList) {
                 nested = ScrollPage.loadBlock(list.blockName).create(list.muya, {
                     ...listState,
-                    meta: nestedListMeta(list, listMetaAt(listState, list.offset(tail[0]))),
+                    meta: outdentedTailMeta(list, listMetaAt(listState, list.offset(tail[0]))),
                     children: [],
                 }) as Parent;
                 last.append(nested);

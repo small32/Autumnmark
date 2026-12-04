@@ -5,8 +5,9 @@ import path from 'path'
 import { Transform } from 'stream'
 import { pipeline } from 'stream/promises'
 import writeFileAtomic from 'write-file-atomic'
-import { open, realpath, stat } from 'node:fs/promises'
+import { open, realpath, stat, statfs } from 'node:fs/promises'
 import { isDirectory, isFile, isSymbolicLink } from 'common/filesystem'
+import { t } from '../i18n'
 
 /**
  * Normalize the path into an absolute path and resolves the link target if needed.
@@ -127,7 +128,32 @@ export const writeFile = async(
   await retryAtomicSave(() => writeFileAtomic(pathname, content, options))
 }
 
-export async function writeFileChunks(pathname: string, chunks: AsyncIterable<Uint8Array>) {
+export class DocumentFileError extends Error {}
+
+async function availableChunkSpace(directory: string, minimumBytes: number, reserveBytes: number): Promise<bigint | undefined> {
+  try {
+    const { bavail, bsize } = await statfs(directory, { bigint: true })
+    const available = bavail * bsize - BigInt(reserveBytes)
+    if (available < BigInt(minimumBytes)) throw new DocumentFileError(t('largeFile.diskSpace'))
+    return available
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException
+    if (code !== 'ENOSYS' && code !== 'ENOTSUP' && code !== 'EOPNOTSUPP') throw error
+  }
+}
+
+async function* chunksWithinSpace(chunks: AsyncIterable<Uint8Array>, available: bigint): AsyncGenerator<Uint8Array> {
+  for await (const chunk of chunks) {
+    available -= BigInt(chunk.byteLength)
+    if (available < 0n) throw new DocumentFileError(t('largeFile.diskSpace'))
+    yield chunk
+  }
+}
+
+export async function writeFileChunks(
+  pathname: string, chunks: AsyncIterable<Uint8Array>, beforeReplace?: () => Promise<void>, mode?: number,
+  space?: { minimumBytes: number; reserveBytes?: number }
+) {
   let target = pathname
   try {
     target = await realpath(pathname)
@@ -136,13 +162,14 @@ export async function writeFileChunks(pathname: string, chunks: AsyncIterable<Ui
   }
   const dir = path.dirname(target)
   if (!isDirectory(dir)) await ensureDir(dir)
+  const available = space && await availableChunkSpace(dir, space.minimumBytes, space.reserveBytes ?? 0)
   const previous = await stat(target).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'ENOENT') throw error
   })
   const temporary = path.join(dir, '.' + randomUUID() + '.tmp')
-  const file = await open(temporary, 'wx', previous?.mode)
+  const file = await open(temporary, 'wx', previous?.mode ?? mode)
   try {
-    await file.writeFile(chunks)
+    await file.writeFile(available === undefined ? chunks : chunksWithinSpace(chunks, available))
     if (previous) {
       const current = await file.stat()
       if (current.uid !== previous.uid || current.gid !== previous.gid) {
@@ -152,7 +179,14 @@ export async function writeFileChunks(pathname: string, chunks: AsyncIterable<Ui
     }
     await file.sync()
     await file.close()
-    await retryAtomicSave(() => rename(temporary, target))
+    await retryAtomicSave(async() => {
+      await beforeReplace?.()
+      await rename(temporary, target)
+    })
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException
+    if (space && (code === 'ENOSPC' || code === 'EDQUOT')) throw new DocumentFileError(t('largeFile.diskSpace'), { cause: error })
+    throw error
   } finally {
     await file.close()
     await rm(temporary, { force: true })

@@ -96,6 +96,7 @@ const clipboardAPI = {
   readImageInput: (kind?: 'video') => invoke('mt::clipboard::image-input', kind),
   writeText: (text: string) => invoke('mt::clipboard::write-text', text),
   readText: () => invoke('mt::clipboard::read-text'),
+  readPasteText: () => invoke('mt::clipboard::read-paste-text'),
   guessFilePath: () => invoke('mt::clipboard::guess-file-path'),
   writeImage: (
     bytes: Uint8Array,

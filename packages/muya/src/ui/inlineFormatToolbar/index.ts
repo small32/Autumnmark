@@ -76,7 +76,7 @@ export class InlineFormatToolbar extends BaseFloat {
     private _formats: Token[] = [];
 
     /** Toolbar configuration options */
-    declare public options: IBaseOptions & IKeyboardShortcutOptions;
+    declare public options: IBaseOptions & IKeyboardShortcutOptions & { showOnSelection?: () => boolean };
 
     /** Format tool icons configuration */
     private _icons: FormatToolIcon[] = icons;
@@ -95,7 +95,7 @@ export class InlineFormatToolbar extends BaseFloat {
      * @param muya - Muya editor instance
      * @param options - Toolbar options
      */
-    constructor(muya: Muya, options: Partial<IBaseOptions> & IKeyboardShortcutOptions = {}) {
+    constructor(muya: Muya, options: Partial<InlineFormatToolbar['options']> = {}) {
         const name = 'mu-format-picker';
         const opts = Object.assign({}, defaultOptions, options);
         super(muya, name, opts);
@@ -172,7 +172,8 @@ export class InlineFormatToolbar extends BaseFloat {
             this._searchSelection = null;
         const { anchorBlock, formats, isCollapsed, isSelectionInSameBlock, selectionCoords } = selection.context;
         // A result selected by Find is navigation rather than a formatting gesture.
-        if (this._dragging || this.muya.editor.isComposing || this.muya.isReadOnly || this._hasExternalFocus()
+        if (this.options.showOnSelection?.() === false
+            || this._dragging || this.muya.editor.isComposing || this.muya.isReadOnly || this._hasExternalFocus()
             || this._searchSelection !== null
             || isCollapsed || !isSelectionInSameBlock
             || !(anchorBlock instanceof Format) || !selectionCoords) {

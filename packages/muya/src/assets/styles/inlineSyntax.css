@@ -28,6 +28,32 @@
     text-decoration: none;
 }
 
+.mu-inline-blank {
+    cursor: text;
+    text-underline-offset: 0.2em;
+}
+
+.mu-inline-blank:empty::after {
+    content: attr(data-placeholder);
+}
+
+.mu-blank-editor {
+    position: fixed;
+    z-index: 10;
+
+    box-sizing: border-box;
+    width: 9em;
+    max-width: 100vw;
+    padding: 0.1em 0.35em;
+
+    color: var(--editor-color);
+    font: inherit;
+
+    background: var(--editor-bg-color);
+    border: 1px solid var(--theme-color);
+    border-radius: 4px;
+}
+
 .mu-hide,
 .mu-hide .mu-highlight,
 .mu-hide .mu-selection {
@@ -655,6 +681,33 @@ blockquote .mu-hide.mu-math > .mu-math-render {
 
 .mu-inline-image.mu-image-success.mu-inline-image-selected .mu-image-container img {
     filter: brightness(80%);
+}
+
+.mu-inline-image.mu-drawing-full-width:not(.mu-image-loading, .mu-image-fail) {
+    display: inline-block;
+    width: 100%;
+}
+
+.mu-inline-image.mu-drawing-full-width:not(.mu-image-loading, .mu-image-fail) > .mu-image-container,
+.mu-inline-image.mu-drawing-full-width:not(.mu-image-loading, .mu-image-fail) > .mu-image-container > img {
+    width: 100%;
+    height: auto;
+}
+
+.mu-inline-image.mu-drawing-sized:not(.mu-image-loading, .mu-image-fail) > .mu-image-container > img {
+    width: var(--mu-drawing-width);
+    max-width: 100%;
+    height: auto;
+}
+
+.mu-inline-image.mu-image-full-width:not(.mu-image-fail) {
+    width: 100%;
+}
+
+.mu-inline-image.mu-image-full-width:not(.mu-image-loading, .mu-image-fail) > .mu-image-container,
+.mu-inline-image.mu-image-full-width:not(.mu-image-loading, .mu-image-fail) > .mu-image-container > img {
+    width: 100%;
+    height: auto;
 }
 
 .mu-inline-image.mu-image-uploading .mu-image-container::before,

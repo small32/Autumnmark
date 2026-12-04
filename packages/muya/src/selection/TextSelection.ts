@@ -11,15 +11,24 @@ import { revealBlock } from '../block/folding';
 import { isHTMLElement, isMouseEvent } from '../utils';
 import logger from '../utils/logger';
 import {
+    caretAt,
     compareParagraphsOrder,
+    findHtmlPreviewFigure,
     getLegalOffset,
     getNodeAndOffset,
     lineAtPoint,
     resolveEndpoint,
+    resolveHtmlFigureBoundary,
 } from './dom';
 import { SelectionDirection } from './types';
 
 const debug = logger('textselection:');
+
+interface IHtmlPreviewDrag {
+    figure: HTMLElement;
+    start: NonNullable<ReturnType<typeof caretAt>>;
+    crossed: boolean;
+}
 
 // Code, table and tight-list content is newline-separated; anything else needs
 // a blank line, which is also what would re-parse a tight list as loose.
@@ -67,6 +76,8 @@ class TextSelection {
     public focus: Nullable<INodeOffset> = null;
 
     private _doc: Document = document;
+
+    private _htmlPreviewDrag: IHtmlPreviewDrag | null = null;
 
     private _selectInfo: {
         isSelect: boolean;
@@ -153,10 +164,16 @@ class TextSelection {
         if (!anchorNode || !focusNode)
             return null;
 
-        const anchor = resolveEndpoint(anchorNode, anchorOffset);
-        const focus = resolveEndpoint(focusNode, focusOffset);
+        const nativeCollapsed = selection.isCollapsed;
+        const anchor = resolveEndpoint(anchorNode, anchorOffset)
+            ?? (nativeCollapsed ? null : resolveHtmlFigureBoundary(anchorNode, anchorOffset));
+        if (!anchor)
+            return null;
 
-        if (!anchor || !focus)
+        const focus = nativeCollapsed
+            ? { ...anchor, path: [...anchor.path] }
+            : resolveEndpoint(focusNode, focusOffset) ?? resolveHtmlFigureBoundary(focusNode, focusOffset);
+        if (!focus)
             return null;
 
         const anchorBlock = anchor.block;
@@ -212,12 +229,15 @@ class TextSelection {
         return '';
     }
 
-    setSelection(anchor: IAnchorFocusInfo, focus: IAnchorFocusInfo) {
-        this._muya.editor.contentTabs.revealSelection(anchor.block, focus.block);
-        this._muya.editor.foldBlocks.revealSelection(anchor.block, focus.block);
+    setSelection(anchor: IAnchorFocusInfo, focus: IAnchorFocusInfo, { syncDom = true } = {}) {
+        const reveal = syncDom && !this._muya.isReadOnly;
+        if (reveal) {
+            this._muya.editor.contentTabs.revealSelection(anchor.block, focus.block);
+            this._muya.editor.foldBlocks.revealSelection(anchor.block, focus.block);
+        }
         if (anchor.block !== focus.block)
             this._muya.editor.activeContentBlock = null;
-        if (!this._muya.isReadOnly) {
+        if (reveal) {
             revealBlock(anchor.block);
             revealBlock(focus.block);
         }
@@ -231,7 +251,8 @@ class TextSelection {
         };
         this.focusBlock = focus.block;
         this.focusPath = focus.path;
-        this._updateSelection();
+        if (syncDom)
+            this._updateSelection();
         this._emitSelectionChange();
     }
 
@@ -243,6 +264,7 @@ class TextSelection {
         const { eventCenter, domNode } = this._muya;
 
         const handleMousedown = (event: Event) => {
+            this._htmlPreviewDrag = null;
             if (this._muya.isReadOnly)
                 return;
             this._selectInfo = {
@@ -250,8 +272,13 @@ class TextSelection {
                 selection: null,
             };
 
-            if (!isMouseEvent(event) || event.button !== 0 || event.detail < 3)
+            if (!isMouseEvent(event) || event.button !== 0)
                 return;
+            if (event.detail < 3) {
+                if (event.detail === 1 && !event.shiftKey && !event.defaultPrevented)
+                    this._startHtmlPreviewDrag(event);
+                return;
+            }
 
             const line = lineAtPoint(this._doc, event.clientX, event.clientY);
             if (!line)
@@ -263,6 +290,7 @@ class TextSelection {
         };
 
         const handleMouseupOrLeave = () => {
+            this._htmlPreviewDrag = null;
             if (this._muya.isReadOnly)
                 return;
             const { selection } = this._selectInfo;
@@ -287,6 +315,11 @@ class TextSelection {
 
             if (type === 'click' && !shiftKey)
                 return;
+
+            if (type === 'mousemove' && this._htmlPreviewDrag) {
+                this._extendHtmlPreviewDrag(event, this._htmlPreviewDrag);
+                return;
+            }
 
             const selection = this.getSelection();
             if (!selection)
@@ -327,6 +360,53 @@ class TextSelection {
         eventCenter.attachDOMEvent(domNode, 'mouseup', handleMouseupOrLeave);
         eventCenter.attachDOMEvent(domNode, 'mouseleave', handleMouseupOrLeave);
         eventCenter.attachDOMEvent(domNode, 'click', handleMousemoveOrClick);
+    }
+
+    private _startHtmlPreviewDrag(event: MouseEvent): void {
+        const target = event.target;
+        if (!(target instanceof Element) || target.closest('a[href], button, input, select, textarea, summary, video, audio, [draggable="true"]'))
+            return;
+
+        const figure = findHtmlPreviewFigure(target);
+        if (!figure)
+            return;
+
+        const start = caretAt(this._doc, event.clientX, event.clientY);
+        if (start && findHtmlPreviewFigure(start.node) === figure)
+            this._htmlPreviewDrag = { figure, start, crossed: false };
+    }
+
+    private _extendHtmlPreviewDrag(event: MouseEvent, drag: IHtmlPreviewDrag): void {
+        const { domNode } = this._muya;
+        if (!(event.buttons & 1) || !domNode.contains(drag.figure))
+            return;
+
+        const selection = this._doc.getSelection();
+        const caret = caretAt(this._doc, event.clientX, event.clientY);
+        if (!selection || !caret || !domNode.contains(caret.node))
+            return;
+
+        const targetFigure = findHtmlPreviewFigure(caret.node);
+        if (targetFigure === drag.figure) {
+            if (drag.crossed && drag.figure.contains(drag.start.node)) {
+                drag.crossed = false;
+                this._selection.clear();
+                event.preventDefault();
+                selection.setBaseAndExtent(drag.start.node, getLegalOffset(drag.start.node, drag.start.offset), caret.node, caret.offset);
+            }
+            return;
+        }
+        if (!targetFigure && !resolveEndpoint(caret.node, caret.offset))
+            return;
+
+        // Blink clamps a range whose anchor lies inside a noneditable preview.
+        // Use the editable figure boundary so the preview is selected as a unit across blocks.
+        const target = targetFigure ?? caret.node;
+        const forward = drag.figure.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING;
+        const focusOffset = targetFigure ? (forward ? targetFigure.childNodes.length : 0) : caret.offset;
+        event.preventDefault();
+        selection.setBaseAndExtent(drag.figure, forward ? 0 : drag.figure.childNodes.length, target, focusOffset);
+        drag.crossed = true;
     }
 
     private _selectRange(range: Range) {

@@ -4,7 +4,7 @@ import type { IHighlight, Token } from '../model/types';
 import { describe, expect, it, vi } from 'vitest';
 import { Muya } from '../../muya';
 import { union } from '../../utils';
-import { matchString } from '../../utils/search';
+import { createStringMatcher, matchString } from '../../utils/search';
 import { tokenizer } from '../lexer';
 
 function allTokens(tokens: Token[]): Token[] {
@@ -90,6 +90,16 @@ describe('search highlights in large paragraphs (#3211)', () => {
         expect(tokens.filter(token => token.type === 'text' && token.highlights?.length)).toHaveLength(count);
         // Count range accesses instead of wall time so slow CI runners use the same limit.
         expect(reads).toBeLessThan(count * 200);
+    });
+
+    it('starts each text at offset zero when reusing a pattern with zero-width matches', () => {
+        const match = createStringMatcher('(?=a)|😀', { isRegexp: true });
+        expect(match('a😀')).toEqual([
+            { index: 0, match: '', subMatches: [] },
+            { index: 1, match: '😀', subMatches: [] },
+        ]);
+        expect(match('nothing')).toEqual([]);
+        expect(match('😀a').map(result => result.index)).toEqual([0, 2]);
     });
 
     it.each([

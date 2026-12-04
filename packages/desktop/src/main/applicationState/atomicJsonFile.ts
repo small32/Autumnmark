@@ -3,9 +3,15 @@ import path from 'node:path'
 import writeFileAtomic from 'write-file-atomic'
 import type { LoadResult } from '@shared/types/applicationState'
 import { UnsupportedStateVersion } from './codec'
+import { writeFileChunks } from '../filesystem'
 
 export interface StorageHooks {
   beforeReplace?: (pathname: string, value: string) => Promise<void>
+}
+
+export interface AtomicJsonCodec<T> {
+  read(pathname: string): Promise<unknown>
+  write(value: T): AsyncIterable<Uint8Array>
 }
 
 export class AtomicJsonFile<T> {
@@ -18,7 +24,8 @@ export class AtomicJsonFile<T> {
     private readonly _pathname: string,
     private readonly _parse: (value: unknown) => T,
     defaults: () => T,
-    private readonly _hooks: StorageHooks = {}
+    private readonly _hooks: StorageHooks = {},
+    private readonly _codec?: AtomicJsonCodec<T>
   ) {
     this._fallback = defaults()
   }
@@ -33,7 +40,7 @@ export class AtomicJsonFile<T> {
     return task
   }
 
-  private async _read(): Promise<LoadResult<T>> {
+  private async _read(read?: (pathname: string) => Promise<unknown>): Promise<LoadResult<T>> {
     this._initialized = true
     // "unreadable" may come from a transient condition (anti-virus lock,
     // EMFILE, EAGAIN); retry it on the next read/write instead of disabling
@@ -47,22 +54,23 @@ export class AtomicJsonFile<T> {
         reason: this._protectedReason
       }
     }
-    let content: string
+    let input: unknown
     try {
-      content = await readFile(this._pathname, 'utf8')
+      const decode = read ?? this._codec?.read
+      input = decode ? await decode(this._pathname) : JSON.parse(await readFile(this._pathname, 'utf8'))
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
         return { status: 'defaulted', value: structuredClone(this._fallback), reason: 'missing' }
       }
-      this._protectedReason = 'unreadable'
+      this._protectedReason = error instanceof SyntaxError ? 'invalid-data' : 'unreadable'
       return {
         status: 'read-only-defaulted',
         value: structuredClone(this._fallback),
-        reason: 'unreadable'
+        reason: this._protectedReason
       }
     }
     try {
-      return { status: 'loaded', value: this._parse(JSON.parse(content)) }
+      return { status: 'loaded', value: this._parse(input) }
     } catch (error) {
       this._protectedReason =
         error instanceof UnsupportedStateVersion ? 'unsupported-version' : 'invalid-data'
@@ -74,21 +82,26 @@ export class AtomicJsonFile<T> {
     }
   }
 
-  load(): Promise<LoadResult<T>> {
-    return this._enqueue(() => this._read())
+  load(read?: (pathname: string) => Promise<unknown>): Promise<LoadResult<T>> {
+    return this._enqueue(() => this._read(read))
   }
 
   async write(value: T): Promise<void> {
     // Capture this request before earlier writes or initialization can yield control.
-    const serialized = JSON.stringify(this._parse(value))
+    const parsed = this._parse(value)
+    const serialize = this._codec && !this._hooks.beforeReplace ? undefined : JSON.stringify(parsed)
     return this._enqueue(async() => {
       // Re-attempt an unreadable file: the failure may have been transient, and
       // writing over data we never managed to read would lose it.
       if (!this._initialized || this._protectedReason === 'unreadable') await this._read()
       if (this._protectedReason) throw new Error(`State file is read-only: ${this._protectedReason}`)
       await mkdir(path.dirname(this._pathname), { recursive: true })
-      if (this._hooks.beforeReplace) await this._hooks.beforeReplace(this._pathname, serialized)
-      await writeFileAtomic(this._pathname, serialized, { encoding: 'utf8', mode: 0o600 })
+      if (serialize === undefined && this._codec) {
+        await writeFileChunks(this._pathname, this._codec.write(parsed), undefined, 0o600)
+      } else {
+        if (this._hooks.beforeReplace && serialize !== undefined) await this._hooks.beforeReplace(this._pathname, serialize)
+        await writeFileAtomic(this._pathname, serialize ?? '', { encoding: 'utf8', mode: 0o600 })
+      }
     })
   }
 

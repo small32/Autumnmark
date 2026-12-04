@@ -133,7 +133,9 @@
       "screenshot": "Cattura schermata",
       "lineEnding": "Carattere di fine riga",
       "lineEndingCrlf": "CRLF (Windows)",
-      "lineEndingLf": "LF (Mac)"
+      "lineEndingLf": "LF (Mac)",
+      "copyAsSingleNewline": "Copia (a capo singolo)",
+      "copyAsStandardMarkdown": "Copia (Markdown standard)"
     },
     "paragraph": {
       "title": "Paragrafo",
@@ -301,7 +303,9 @@
       "showInFolder": "Mostra nella cartella",
       "showInSideBar": "Mostra nella barra laterale",
       "openContainingFolder": "Apri la cartella contenente nella barra laterale"
-    }
+    },
+    "copyAsSingleNewline": "Copia (a capo singolo)",
+    "copyAsStandardMarkdown": "Copia (Markdown standard)"
   },
   "search": {
     "searchPlaceholder": "Cerca",
@@ -320,7 +324,15 @@
     "invalidRegex": "\"{pattern}\": espressione regolare non valida",
     "regexMatchEmpty": "\"{pattern}\": espressione regolare corrispondente a una stringa vuota",
     "searchResultInfo": "{matchCount} corrispondenze in {fileCount} file",
-    "searchLimited": "Ricerca limitata ai primi {count} risultati"
+    "searchLimited": "Ricerca limitata ai primi {count} risultati",
+    "regexShort": "Regex",
+    "jumpScanningHint": "Finora sono state trovate {count} corrispondenze. Puoi immettere un numero più alto per andarci quando verrà trovato.",
+    "jumpPositiveInteger": "Immetti un numero intero positivo.",
+    "jumpWaiting": "Ricerca in tutto il documento. Si passerà alla corrispondenza {target} non appena sarà trovata.",
+    "jumpLocating": "Individuazione della corrispondenza {target}…",
+    "jumpMissing": "Corrispondenza {target} non trovata. Il documento contiene {count} corrispondenze.",
+    "jumpCancel": "Annulla il salto",
+    "scanCount": "Ricerca in tutto il documento · {count} corrispondenze"
   },
   "sideBar": {
     "resize": "Ridimensiona la barra laterale",
@@ -363,7 +375,8 @@
       "resize": "Ridimensiona il sommario",
       "title": "Sommario",
       "expandAll": "Espandi tutto",
-      "collapseAll": "Comprimi tutto"
+      "collapseAll": "Comprimi tutto",
+      "unavailable": "Impossibile caricare la struttura"
     },
     "icons": {
       "files": "File",
@@ -554,9 +567,11 @@
         "restoreLayoutStateNote": "Al riavvio ripristina dimensioni, posizione e disposizione degli elementi (per es. la barra laterale).",
         "restoreEditors": "Ripristina i file aperti",
         "restoreEditorsNote": "Al riavvio riapre le schede dei file precedenti.",
-        "restoreViewState": "Ripristina le posizioni di lettura e le selezioni",
-        "restoreViewStateNote": "Ripristina l’ultima posizione di lettura e la selezione quando viene ripristinato un file.",
-        "failure": "Impossibile salvare le impostazioni. Restano in uso quelle precedenti."
+        "restoreViewState": "Ripristina la selezione e i titoli compressi",
+        "restoreViewStateNote": "Quando ripristini una sessione, recupera la selezione del testo e i titoli compressi nella struttura.",
+        "failure": "Impossibile salvare le impostazioni. Restano in uso quelle precedenti.",
+        "rememberDocumentScrollPosition": "Ricorda la posizione di scorrimento di ogni documento",
+        "rememberDocumentScrollPositionNote": "Riapri ogni documento dal punto in cui avevi interrotto la lettura, anche dopo aver riavviato l’app."
       },
       "pandoc": {
         "title": "Conversione Pandoc",
@@ -573,7 +588,7 @@
         "tocRight": "Destra",
         "showOpenedFiles": "Mostra i file aperti",
         "autoReveal": "Mostra il file attivo nella barra laterale",
-        "openFilesInPreviewMode": "Apri i file della barra laterale in schede di anteprima. La modifica o il doppio clic mantengono aperta la scheda",
+        "openFilesInPreviewMode": "Apri i file della barra laterale in schede di anteprima. Modificare l’anteprima o fare doppio clic sul file nella barra laterale mantiene aperta la scheda.",
         "excludePatterns": "Regole di esclusione dall’albero dei file",
         "excludePatternsNotes": "I percorsi (path) che corrispondono a una qualsiasi regola \"glob\" vengono esclusi dall’albero dei file. Premere ‘Invio’ per aggiungere una regola e fare clic su × per rimuoverla; le virgole all’interno di una regola vengono mantenute. Riaprire la cartella per applicare tutte le modifiche.",
         "removePattern": "Rimuovi",
@@ -652,7 +667,20 @@
         "title": "Preferenze di scrittura",
         "autoCloseBrackets": "Chiusura automatica delle parentesi",
         "autoCompleteMarkdown": "Completamento delle coppie di marcatori Markdown",
-        "autoCloseQuotes": "Chiusura automatica delle virgolette"
+        "autoCloseQuotes": "Chiusura automatica delle virgolette",
+        "selectAllBehavior": {
+          "title": "Comportamento di Seleziona tutto",
+          "progressive": "Selezione progressiva",
+          "document": "Seleziona tutto il documento (predefinito)",
+          "progressiveNote": "Nell’editor visuale seleziona prima il contenuto corrente, poi estende la selezione a ogni utilizzo.",
+          "documentNote": "Seleziona tutto il documento nell’editor visuale in un solo passaggio."
+        },
+        "copyParagraphNewlines": {
+          "title": "Interruzioni di paragrafo durante la copia",
+          "note": "Controlla la spaziatura dei paragrafi nella copia normale senza modificare i file Markdown salvati. La scorciatoia alternativa (predefinita Ctrl+Maiusc+C / ⌘⇧C) usa sempre l’altra modalità.",
+          "double": "Markdown standard (doppio a capo)",
+          "single": "Testo semplice visivo (a capo singolo)"
+        }
       },
       "fileRepresentation": {
         "title": "Rappresentazione dei file",
@@ -692,6 +720,53 @@
         "compactCodeMaxLines": "Numero massimo di righe di codice visibili",
         "wrapCodeBlocks": "Nei blocchi di codice è possibile andare a capo (word wrap)",
         "sourceCodeLineNumbers": "Mostra i numeri di linea in modalità codice-sorgente"
+      },
+      "layout": {
+        "title": "Layout di modifica",
+        "topFormatToolbar": "Barra di formattazione superiore",
+        "topFormatToolbarNote": "La barra è inizialmente compressa. Fai clic sulla freccia sopra l’editor per espanderla. Disattiva l’opzione per nascondere la barra e la freccia.",
+        "formatToolbar": {
+          "fontSizePresets": "Dimensioni predefinite del carattere",
+          "fontSizeHint": "Inserisci una dimensione positiva in px, pt, em, rem o %. Senza unità si usano i px. Svuota il campo per ripristinare la dimensione predefinita.",
+          "expand": "Espandi la barra di formattazione",
+          "collapse": "Comprimi la barra di formattazione",
+          "close": "Chiudi la barra di formattazione",
+          "closed": "Barra di formattazione chiusa",
+          "paragraphType": "Tipo di blocco",
+          "default": "Predefinito",
+          "mixed": "Misto",
+          "custom": "Personalizzato",
+          "small": "Piccolo",
+          "large": "Grande",
+          "fontFamily": "Famiglia di caratteri",
+          "serif": "Con grazie",
+          "sansSerif": "Senza grazie",
+          "monospace": "Monospaziato",
+          "colors": "Colori",
+          "textColor": "Colore del testo",
+          "backgroundColor": "Colore di sfondo",
+          "htmlDisabled": "Abilita HTML nelle impostazioni Markdown per usare colori, dimensioni e famiglie di caratteri.",
+          "Gray": "Grigio",
+          "Red": "Rosso",
+          "Orange": "Arancione",
+          "Yellow": "Giallo",
+          "Green": "Verde",
+          "Blue": "Blu",
+          "Purple": "Viola"
+        },
+        "wysiwyg": "WYSIWYG",
+        "split": "Vista divisa",
+        "sourcePosition": "Ordine dei riquadri",
+        "highlightCurrentBlock": "Evidenzia il blocco corrente nell’anteprima",
+        "highlightStyle": "Stile di evidenziazione dell’anteprima",
+        "highlightEdge": "Barra sul bordo sinistro",
+        "highlightLift": "Rilievo leggero",
+        "highlightEdgeColor": "Colore della barra a sinistra",
+        "highlightEdgeColorTheme": "Segui il tema",
+        "resizePanes": "Ridimensiona i riquadri",
+        "sourceLeft": "Sorgente a sinistra, anteprima a destra",
+        "sourceRight": "Anteprima a sinistra, sorgente a destra",
+        "preview": "Anteprima Markdown"
       }
     },
     "image": {
@@ -1002,7 +1077,8 @@
       "findPrevious": "Trova precedente",
       "replace": "Sostituisci",
       "findInFolder": "Trova nella cartella",
-      "screenshot": "Cattura schermata"
+      "screenshot": "Cattura schermata",
+      "copyAlternateNewlines": "Copia con a capo di paragrafo alternativo"
     },
     "paragraph": {
       "heading1": "Intestazione 1",
@@ -1312,7 +1388,8 @@
     },
     "tabs": {
       "close": "Chiudi {name}",
-      "preview": "Scheda di anteprima di {name}"
+      "preview": "Scheda di anteprima di {name}",
+      "loadingDocument": "Apertura di {name}…"
     }
   },
   "readingMode": {
@@ -1331,5 +1408,25 @@
     "viewImage": "Visualizza immagine",
     "copyLink": "Copia indirizzo del link",
     "resumed": "La modalità modifica è attiva. Il salvataggio automatico è ripreso."
+  },
+  "largeFile": {
+    "formattedCopyLimit": "La copia formattata non è disponibile per selezioni oltre la vista corrente. Usa Copia o seleziona un brano più breve.",
+    "statisticsUnavailable": "Statistiche dell’intero documento non disponibili",
+    "pdfLimit": "Il documento supera il limite di {limit} per l’esportazione in PDF.",
+    "pasteLimit": "Il testo negli appunti supera il limite di {limit} per l’incollaggio.",
+    "replaceBlockLimit": "Un blocco Markdown è troppo grande per Sostituisci tutto. Passa alla modalità sorgente per sostituire testo semplice.",
+    "diskSpace": "Lo spazio su disco non è sufficiente per salvare il documento o la cronologia di annullamento.",
+    "unbufferedOpenLimit": "Il documento è troppo grande per essere caricato senza paginazione. Controlla la codifica del file.",
+    "clipboardLimit": "Il testo selezionato supera il limite di copia di {limit}. Seleziona una porzione di testo più piccola e riprova.",
+    "searchScanning": "Ricerca in tutto il documento…",
+    "searchRegexScope": "Usa espressioni regolari (corrispondenze all’interno di ogni riga)",
+    "searchLongLine": "Una riga è troppo lunga per la ricerca con espressioni regolari. Usa una ricerca testuale.",
+    "searchFailed": "Non è stato possibile completare la ricerca nel documento.",
+    "locating": "Caricamento della posizione nel documento…",
+    "replacementScan": "Ricerca nel documento… {percent}%",
+    "replacementApply": "Applicazione delle sostituzioni…",
+    "editLimit": "Salva le modifiche in sospeso prima di aggiungere altro testo.",
+    "reopen": "Il file è cambiato sul disco. Riaprilo per caricare la versione corrente.",
+    "exportLimit": "Il documento è troppo grande per il formato di esportazione o stampa selezionato."
   }
 }

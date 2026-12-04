@@ -5,7 +5,7 @@ import type {
     IQuickInsertMenuItem,
 } from './config';
 import Fuse from 'fuse.js';
-import { canInsertLabel, replaceBlockByLabel } from '../../block/blockTransforms';
+import { canInsertLabel, insertInlineBlank, replaceBlockByLabel } from '../../block/blockTransforms';
 import ParagraphContent from '../../block/content/paragraphContent';
 import { deepClone } from '../../utils';
 import { query } from '../../utils/dom';
@@ -22,6 +22,18 @@ import './index.css';
 
 const checkQuickInsert = (text: string) => /^[/、]\S*$/.test(text);
 const checkShowPlaceholder = (text: string) => /^[/、]$/.test(text);
+
+function inlineBlankQuery(block: ParagraphContent) {
+    const cursor = block.getCursor();
+    if (!cursor || cursor.start.offset !== cursor.end.offset)
+        return null;
+    const end = cursor.start.offset;
+    const query = /(?:^|[\s\p{Script=Han}，。！？；：）】])\/([a-z填空]*)$/iu.exec(block.text.slice(0, end))?.[1];
+    if (query === undefined || (!'blank'.startsWith(query.toLowerCase()) && !'填空'.startsWith(query)))
+        return null;
+    return { query, start: end - query.length - 1, end };
+}
+
 function checkCanInsertFrontMatter(muya: Muya, block: ParagraphContent) {
     const { frontMatter } = muya.options;
 
@@ -38,6 +50,7 @@ export class ParagraphQuickInsertMenu extends BaseScrollFloat {
 
     public oldVNode: VNode | null = null;
     private _block: ParagraphContent | null = null;
+    private _inlineBlank: ReturnType<typeof inlineBlankQuery> = null;
     public override activeItem: IQuickInsertMenuItem['children'][number] | null = null;
     public override renderArray: IQuickInsertMenuItem['children'] = [];
     private _renderData: IQuickInsertMenuItem[] = [];
@@ -80,8 +93,10 @@ export class ParagraphQuickInsertMenu extends BaseScrollFloat {
                 return;
 
             const { text, domNode } = block;
-            const needToShowQuickInsert = checkQuickInsert(text);
-            const needToShowPlaceholder = checkShowPlaceholder(text);
+            const wholeParagraph = checkQuickInsert(text);
+            this._inlineBlank = wholeParagraph ? null : inlineBlankQuery(block);
+            const needToShowQuickInsert = wholeParagraph || this._inlineBlank !== null;
+            const needToShowPlaceholder = wholeParagraph && checkShowPlaceholder(text);
             if (needToShowPlaceholder)
                 domNode!.setAttribute('placeholder', i18n.t('Search keyword...'));
             else
@@ -90,7 +105,7 @@ export class ParagraphQuickInsertMenu extends BaseScrollFloat {
             if (needToShowQuickInsert) {
                 this._block = block;
                 this.show(domNode);
-                this._search(text.substring(1)); // remove `/` char
+                this._search(this._inlineBlank?.query ?? text.substring(1));
             }
             else {
                 this.hide();
@@ -224,6 +239,8 @@ export class ParagraphQuickInsertMenu extends BaseScrollFloat {
 
         for (const menu of menuConfig) {
             menu.children = menu.children.filter(({ label }) => {
+                if (this._inlineBlank)
+                    return label === 'inline-blank';
                 if (!canInsertLabel(label, muya))
                     return false;
                 return !(label.startsWith('github-alert ') || label === 'content-tabs' || label === 'fold-block') || block?.parent?.parent?.isScrollPage;
@@ -231,7 +248,7 @@ export class ParagraphQuickInsertMenu extends BaseScrollFloat {
         }
         const availableMenus = menuConfig.filter(menu => menu.children.length);
         let result = availableMenus;
-        if (text !== '') {
+        if (text !== '' && !this._inlineBlank) {
             result = [];
 
             for (const menu of availableMenus) {
@@ -272,7 +289,14 @@ export class ParagraphQuickInsertMenu extends BaseScrollFloat {
             return;
         const { label } = item;
         const { _block: block, muya } = this;
-        if (block?.outMostBlock) {
+        if (label === 'inline-blank' && block) {
+            const range = this._inlineBlank;
+            if (range && block.text.slice(range.start, range.end) === `/${range.query}`)
+                insertInlineBlank(block, range.start, range.end);
+            else if (!range && checkQuickInsert(block.text))
+                insertInlineBlank(block, 0, block.text.length);
+        }
+        else if (block?.outMostBlock) {
             replaceBlockByLabel({
                 label,
                 block: block.parent!,

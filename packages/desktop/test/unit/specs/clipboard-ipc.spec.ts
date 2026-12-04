@@ -24,6 +24,7 @@ vi.mock('main_renderer/ipc/clipboardImage', () => ({ writeClipboardImage: vi.fn(
 vi.mock('electron-log', () => ({ default: { error: vi.fn() } }))
 
 import { registerShellHandlers } from 'main_renderer/ipc/shell'
+import { LARGE_FILE_CLIPBOARD_MAX_UNITS } from '@shared/largeFile'
 
 const invoke = (channel: string, ...args: unknown[]) => {
   const handler = handlers.get(`mt::clipboard::${channel}`)
@@ -62,6 +63,23 @@ describe('asynchronous clipboard IPC', () => {
   it('returns empty text when an asynchronous read fails', async() => {
     clipboard.readText.mockRejectedValue(new Error('Clipboard unavailable'))
     expect(await invoke('read-text')).toBe('')
+  })
+
+  it('reads a normal plain-text paste without using the unbounded text bridge', async() => {
+    clipboard.read.mockResolvedValue([{ types: ['text/plain'], getType: async() => new Blob(['Paste 漢字']) }])
+    expect(await invoke('read-paste-text')).toBe('Paste 漢字')
+    expect(clipboard.readText).not.toHaveBeenCalled()
+  })
+
+  it('rejects an oversized paste before decoding the clipboard blob', async() => {
+    const text = vi.fn()
+    clipboard.read.mockResolvedValue([{
+      types: ['text/plain'],
+      getType: async() => ({ size: LARGE_FILE_CLIPBOARD_MAX_UNITS * 3 + 1, text })
+    }])
+
+    expect(await invoke('read-paste-text')).toBeNull()
+    expect(text).not.toHaveBeenCalled()
   })
 
   it('ignores comments and non-file entries in a copied URI list', async() => {

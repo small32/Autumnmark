@@ -227,38 +227,38 @@ test.describe('Find bar — option toggles re-run the search (items 185, 186, 18
     if (app) await app.close()
   })
 
-  test('case-sensitive toggle drops the match count and gains the active class', async() => {
+  test('case-sensitive toggle drops the match count and reports its pressed state', async() => {
     await seedDocClean(app, page, 'Apple and apple are different.\n')
     await openFind(app, page)
     await page.locator(FIND_INPUT).fill('apple')
     await expect.poll(() => counterText(page)).toContain('/ 2')
 
     const toggle = page.locator('.search-bar .is-case-sensitive')
-    await expect(toggle).not.toHaveClass(/active/)
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
     await toggle.click()
-    await expect(toggle).toHaveClass(/active/)
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
     await expect.poll(() => counterText(page)).toContain('/ 1')
 
     // Reset the toggle for subsequent tests in this shared app.
     await toggle.click()
-    await expect(toggle).not.toHaveClass(/active/)
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
     await closeFindBar(page)
   })
 
-  test('whole-word toggle excludes the substring match and gains the active class', async() => {
+  test('whole-word toggle excludes the substring match and reports its pressed state', async() => {
     await seedDocClean(app, page, 'a cat in a category\n')
     await openFind(app, page)
     await page.locator(FIND_INPUT).fill('cat')
     await expect.poll(() => counterText(page)).toContain('/ 2')
 
     const toggle = page.locator('.search-bar .is-whole-word')
-    await expect(toggle).not.toHaveClass(/active/)
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
     await toggle.click()
-    await expect(toggle).toHaveClass(/active/)
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
     await expect.poll(() => counterText(page)).toContain('/ 1')
 
     await toggle.click()
-    await expect(toggle).not.toHaveClass(/active/)
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
     await closeFindBar(page)
   })
 
@@ -268,7 +268,7 @@ test.describe('Find bar — option toggles re-run the search (items 185, 186, 18
 
     const regexToggle = page.locator('.search-bar .is-regex')
     await regexToggle.click()
-    await expect(regexToggle).toHaveClass(/active/)
+    await expect(regexToggle).toHaveAttribute('aria-pressed', 'true')
 
     const errorMsg = page.locator('.search-bar .error-msg')
 
@@ -296,7 +296,7 @@ test.describe('Find bar — option toggles re-run the search (items 185, 186, 18
 
     await page.locator(FIND_INPUT).fill('')
     await regexToggle.click()
-    await expect(regexToggle).not.toHaveClass(/active/)
+    await expect(regexToggle).toHaveAttribute('aria-pressed', 'false')
     await closeFindBar(page)
   })
 })

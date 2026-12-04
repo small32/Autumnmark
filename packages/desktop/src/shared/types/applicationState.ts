@@ -1,7 +1,9 @@
 import type { ProjectRootsSnapshot } from './project'
 
 import type { PreferenceUpdateResult, UserPreferences, UserPreferencesPatch } from './preferences'
-import type { DocumentViewState, DiskBaseline, SaveFormatState, SidebarOpenOptions } from './files'
+import type { DocumentScrollPosition, DocumentViewState, DiskBaseline, FileChangePayload, SaveFormatState, SidebarOpenOptions } from './files'
+import type { BufferedEditRequest, BufferedEditResult, BufferedFootnote, BufferedMarkdownContext, BufferedReferenceLookup, BufferedSaveProjection, BufferedTextRange, LargeFileMatch, LargeFilePage } from '../largeFile'
+import type { MarkdownEdit } from '../markdownEdits'
 /** UUID of a native editor window; independent of Electron process IDs. */
 export type WindowStateId = string
 /** UUID shared by windows belonging to one application launch. */
@@ -49,6 +51,8 @@ export interface WindowGeometryState {
   displayId: string | null
 }
 
+export type TabBarMode = 'auto' | 'visible' | 'hidden'
+
 /** Preferred window layout, before viewport clamps or temporary mode overrides. */
 export interface WindowLayoutState {
   sidebar: {
@@ -58,7 +62,12 @@ export interface WindowLayoutState {
     preferredWidthPx: number
     openedFiles: { expanded: boolean; preferredHeightPx: number }
   }
-  tabBar: { visible: boolean }
+  tabBar: {
+    // True only when explicitly locked visible; automatic visibility is derived at runtime.
+    visible: boolean
+    // Omit or 'auto' for automatic single/multi-tab visibility; 'visible'/'hidden' lock manual overrides.
+    mode?: TabBarMode
+  }
   // Store intent before focus/read-only modes temporarily suppress UI elements.
   modes: { sourceCode: boolean; focus: boolean; typewriter: boolean }
 }
@@ -94,6 +103,12 @@ export interface DocumentSnapshot {
   readOnly: boolean
   saveFormat: SaveFormatState
   view: DocumentViewState | null
+  scrollPosition?: DocumentScrollPosition
+  largeFile?: true
+  bufferedBase?: {
+    snapshot: string
+    baseline: Extract<DiskBaseline, { fileVersion: string }>
+  }
 }
 
 /** Serializable window identity, native placement, layout and ordered document membership. */
@@ -157,6 +172,8 @@ export interface ApplicationState {
   lastActiveWorkspaceId: WorkspaceId | null
   // Most recently active first. Active window snapshots do not depend on this cache.
   recentWorkspaces: WorkspaceRecentState[]
+  // Canonical file identities survive closing a tab or starting a different workspace.
+  documentScrollPositions: Record<ResourceKey, DocumentScrollPosition>
   recentEmptyWindowLayout: {
     updatedAtMs: TimestampMs
     layout: WindowLayoutState
@@ -222,6 +239,7 @@ export interface RendererDocumentCheckpoint {
   readOnly: boolean
   saveFormat: SaveFormatState
   view: DocumentViewState | null
+  scrollPosition?: DocumentScrollPosition
 }
 
 /** Offsets count UTF-16 units. Insert prior document slices at offsets in the transmitted Markdown. */
@@ -297,7 +315,15 @@ export interface ManagedDocumentPayload {
 
 /** A successful disk save includes its captured text and format, even if newer edits remain. */
 export type ManagedSaveResult =
-  | { status: 'saved'; document: DocumentSnapshot; savedMarkdown: string; savedFormat: SaveFormatState; metadataRevision: number }
+  | {
+    status: 'saved'
+    document: DocumentSnapshot
+    savedMarkdown: string
+    savedFormat: SaveFormatState
+    metadataRevision: number
+    bufferProjection?: BufferedSaveProjection
+  }
+  | { status: 'disk-changed'; change?: FileChangePayload }
   | { status: 'canceled' | 'failed' }
 
 /** Registration failure leaves renderer membership unchanged. */
@@ -307,6 +333,31 @@ export type RegisterUntitledResult =
 
 /** Request/response operations; the native sender determines window ownership. */
 export interface StateIpcInvokeChannels {
+  'mt::large-file::pages': { args: [documentId: string, first: number, count: number, snapshot?: string]; ret: LargeFilePage[] }
+  'mt::large-file::window': { args: [documentId: string, page: number, snapshot?: string]; ret: LargeFilePage[] }
+  'mt::large-file::context': {
+    args: [documentId: string, edits: string, first: number, last: number, labels: string[], request: number,
+      prewarm?: boolean, references?: BufferedReferenceLookup]
+    ret: BufferedMarkdownContext | null
+  }
+  'mt::large-file::cancel-context': { args: [documentId: string, request: number]; ret: void }
+  'mt::large-file::footnote': { args: [documentId: string, edits: string, identifier: string]; ret: BufferedFootnote | null }
+  'mt::large-file::prepare-edit': {
+    args: [documentId: string, edits: string, command: BufferedEditRequest, extents: Array<{ index: number; start: number; end: number }>]
+    ret: BufferedEditResult
+  }
+  'mt::large-file::cancel-edit': { args: [documentId: string]; ret: void }
+  'mt::large-file::append-edit-journal': { args: [documentId: string, token: string, edits: MarkdownEdit[]]; ret: void }
+  'mt::large-file::discard-edit-journal': { args: [documentId: string, token: string]; ret: void }
+  'mt::large-file::copy-range': { args: [documentId: string, edits: string, range: BufferedTextRange]; ret: boolean }
+  'mt::large-file::measure-offset': { args: [documentId: string, text: string, byteOffset?: number]; ret: number }
+  'mt::large-file::reload': { args: [documentId: string, version: string]; ret: DocumentSnapshot | null }
+  'mt::large-file::export-snapshot': { args: [documentId: string, edits: string]; ret: string | null }
+  'mt::large-file::find': {
+    args: [documentId: string, edits: string, query: string, page: number, offset: number, caseSensitive?: boolean]
+    ret: LargeFileMatch | null
+  }
+  'mt::large-file::cancel-find': { args: [documentId: string]; ret: void }
   'mt::state::get-window-initialization': {
     args: []
     ret: WindowInitialization
@@ -325,16 +376,19 @@ export interface StateIpcInvokeChannels {
     ret: PreferenceUpdateResult
   }
   'mt::preferences::choose-directory': { args: []; ret: string | null }
-  'mt::state::save-document': { args: [contextToken: string, documentId: string, saveAs: boolean]; ret: ManagedSaveResult }
+  'mt::state::save-document': { args: [contextToken: string, documentId: string, saveAs: boolean, preserveDiskChanges?: boolean]; ret: ManagedSaveResult }
   'mt::state::close-documents': { args: [contextToken: string, documentIds: string[]]; ret: { status: 'closed' | 'canceled' | 'failed' } }
 }
 
 /** Native state notifications; renderer revisions guard against out-of-order delivery. */
 export interface StateIpcMainEvents {
+  'mt::large-file::saving': [documentId: string, saving: boolean]
   'mt::state::document-relocated': [document: DocumentSnapshot, metadataRevision: number]
   'mt::state::document-opened': [payload: ManagedDocumentPayload]
   'mt::state::documents-ended': [documentIds: string[]]
   'mt::state::document-saved': [result: Extract<ManagedSaveResult, { status: 'saved' }>]
+  'mt::state::buffer-reloaded': [document: DocumentSnapshot]
+  'mt::state::buffer-conflict': [documentId: string, version: string]
   'mt::preferences::changed': [preferences: UserPreferences]
   'mt::state::prepare-close': [request: { contextToken: string; transactionId: string; closingWindow?: boolean }]
   'mt::state::context-changed': [initialization: WindowInitialization]

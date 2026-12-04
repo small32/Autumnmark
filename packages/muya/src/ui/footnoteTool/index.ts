@@ -38,6 +38,8 @@ export class FootnoteTool extends BaseFloat {
     private _oldVNode: VNode | null = null;
     private _identifier: string = '';
     private _footnotes: Map<string, Footnote> = new Map();
+    private _external: { preview: string; reveal: () => void } | null = null;
+    private _request = 0;
     private _hideTimer: ReturnType<typeof setTimeout> | null = null;
     private _showTimer: ReturnType<typeof setTimeout> | null = null;
     private _toolContainer: HTMLDivElement = document.createElement('div');
@@ -58,20 +60,29 @@ export class FootnoteTool extends BaseFloat {
             'muya-footnote-tool',
             ((payload: IFootnoteToolPayload) => {
                 const { reference, identifier, footnotes } = payload;
+                const request = ++this._request;
                 if (reference) {
                     this._identifier = identifier;
                     this._footnotes = footnotes;
+                    this._external = null;
                     // Defer through a microtask so the originating click can
                     // finish bubbling before BaseFloat's document-click hide
                     // handler races the open. Without this the float opens
                     // and immediately closes on the same tick.
-                    this._showTimer = setTimeout(() => {
+                    this._showTimer = setTimeout(async () => {
                         this._showTimer = null;
                         // The block may have been re-rendered between the click
                         // and this deferred open; showing on a detached node
                         // resurrects the tool over the wrong position.
                         if (reference instanceof Node && !reference.isConnected)
                             return;
+                        const lookup = this.muya.options.resolveExternalFootnote;
+                        if (lookup && !footnotes.has(identifier)) {
+                            const external = await lookup(identifier).catch(() => null);
+                            if (request !== this._request)
+                                return;
+                            this._external = external;
+                        }
                         this.show(reference);
                         this._render();
                     }, 0);
@@ -128,13 +139,11 @@ export class FootnoteTool extends BaseFloat {
     }
 
     private _render() {
-        const hasFootnote = this._footnotes.has(this._identifier);
+        const local = this._footnotes.get(this._identifier);
+        const hasFootnote = !!local || !!this._external;
         let previewText = `Can't find footnote with syntax [^${this._identifier}]:`;
-        if (hasFootnote) {
-            const block = this._footnotes.get(this._identifier)!;
-            const collected = collectFootnoteText(block);
-            previewText = collected || 'Input the footnote definition...';
-        }
+        if (hasFootnote)
+            previewText = (local ? collectFootnoteText(local) : this._external?.preview) || 'Input the footnote definition...';
 
         const textNode = h('span.text', previewText);
         const button = h(
@@ -170,8 +179,10 @@ export class FootnoteTool extends BaseFloat {
 
     private _goTo() {
         const block = this._footnotes.get(this._identifier);
-        if (!block)
+        if (!block) {
+            this._external?.reveal();
             return;
+        }
         block.domNode?.scrollIntoView({ behavior: 'smooth' });
         const content = block.firstContentInDescendant();
         content?.setCursor(0, 0, true);

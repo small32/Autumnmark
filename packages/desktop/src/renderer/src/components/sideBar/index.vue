@@ -85,6 +85,32 @@
         aria-labelledby="sidebar-tab-outline"
         tabindex="0"
       >
+        <div class="outline-heading">
+          <h2>{{ t('sideBar.toc.title') }}</h2>
+          <icon-tooltip
+            v-if="tocRef?.hasHeadings"
+            :content="bulkLabel"
+          >
+            <button
+              type="button"
+              class="plain-button sidebar-panel-action outline-bulk-toggle"
+              :aria-label="bulkLabel"
+              :disabled="!tocRef?.canToggleAll"
+              @click="tocRef?.toggleAll()"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                aria-hidden="true"
+              >
+                <path d="M8 4h12v12M4 8h12v12H4z" />
+                <path :d="tocRef?.allCollapsed ? 'M7 14h6m-3-3v6' : 'M7 14h6'" />
+              </svg>
+            </button>
+          </icon-tooltip>
+        </div>
         <toc
           ref="tocRef"
           :visible="showToc"

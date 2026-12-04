@@ -10,6 +10,7 @@ import type { IAffiliationEntry, IEndpointBlockInfo } from './affiliation';
 export enum SelectionType {
     TEXT = 'text',
     TABLE = 'table',
+    TABLE_END = 'table-end',
     IMAGE = 'image',
 }
 
@@ -85,7 +86,13 @@ export interface ITableRectSelectionState {
     readonly focus: ITableCellPosition;
 }
 
-export type TSelectionState = ITextSelectionState | IImageSelectionState | ITableRectSelectionState;
+/** Collapsed caret immediately after the table grid, outside its editable cells. */
+export interface ITableEndSelectionState {
+    readonly kind: SelectionType.TABLE_END;
+    readonly tablePath: Readonly<TBlockPath>;
+}
+
+export type TSelectionState = ITextSelectionState | IImageSelectionState | ITableRectSelectionState | ITableEndSelectionState;
 
 export type TSelectionCoords = Readonly<Pick<DOMRectReadOnly, 'x' | 'y' | 'width' | 'height' | 'top' | 'right' | 'bottom' | 'left'>>;
 
@@ -138,7 +145,11 @@ export interface ITableRectSelection extends ITableRectSelectionState {
     readonly context: ITableRectSelectionContext;
 }
 
-export type TSelection = ITextSelection | IImageSelection | ITableRectSelection;
+export interface ITableEndSelection extends ITableEndSelectionState {
+    readonly context: ISelectionContext & { readonly table: Table };
+}
+
+export type TSelection = ITextSelection | IImageSelection | ITableRectSelection | ITableEndSelection;
 
 export interface ISelectionChangePayload {
     readonly selection: TSelection | null;

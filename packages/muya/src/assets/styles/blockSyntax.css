@@ -38,6 +38,12 @@
     container-type: inline-size;
 }
 
+.mu-defer-block-layout > :not(.mu-active, .mu-layout-buffered, :hover, :focus-within) {
+    contain-intrinsic-block-size: auto var(--mu-retained-block-size, 2lh);
+    content-visibility: auto;
+    overflow-clip-margin: 100px;
+}
+
 .mu-container p,
 .mu-container blockquote,
 .mu-container ul,
@@ -278,6 +284,9 @@
 .mu-code-block {
     --mu-code-caption-inset: 1em;
     --mu-code-line-highlight: rgb(33 181 111 / 9%);
+}
+
+.mu-code-panel {
     font-size: var(--mu-code-font-size, 90%);
     font-family: var(--mu-code-font-family, var(--mu-default-code-font-family));
 }
@@ -310,7 +319,7 @@
     border-radius: 8px 8px 0 0;
 }
 
-.mu-code-block .mu-code {
+.mu-code-panel > .mu-code {
     display: block;
     overflow: auto;
 
@@ -319,28 +328,28 @@
 }
 
 /* wrapCodeBlocks → `.mu-code-wrap`; wraps long lines (overrides prism's `pre`). */
-.mu-code-wrap .mu-code-block .mu-code {
+.mu-code-wrap .mu-code-panel > .mu-code {
     white-space: pre-wrap;
     overflow-wrap: break-word;
 }
 
-.mu-code-block .mu-code::-webkit-scrollbar {
+.mu-code-panel > .mu-code::-webkit-scrollbar {
     display: block;
     width: 6px;
     height: 6px;
 }
 
-.mu-code-block .mu-code::-webkit-scrollbar-track {
+.mu-code-panel > .mu-code::-webkit-scrollbar-track {
     background: var(--editor-color-10);
     border-radius: 3px;
 }
 
-.mu-code-block .mu-code::-webkit-scrollbar-thumb {
+.mu-code-panel > .mu-code::-webkit-scrollbar-thumb {
     background: var(--editor-color-30);
     border-radius: 3px;
 }
 
-.mu-code-block .mu-code::-webkit-scrollbar-thumb:hover {
+.mu-code-panel > .mu-code::-webkit-scrollbar-thumb:hover {
     background: var(--editor-color-50);
 }
 
@@ -802,6 +811,26 @@ li.mu-task-list-item > span.mu-checkbox-checked::before {
     font-weight: bold;
 }
 
+.mu-table:has(.mu-table-end-caret) {
+    caret-color: transparent;
+}
+
+.mu-table-end-caret {
+    position: absolute;
+    bottom: 0;
+    z-index: 1;
+
+    width: 2px;
+    height: 1.2em;
+
+    pointer-events: none;
+    inset-inline-end: 0;
+}
+
+.mu-editor:focus-within:not(.mu-read-only) .mu-table-end-caret {
+    background: currentcolor;
+}
+
 .mu-table-inner tr th::before,
 .mu-table-inner tr td::before {
     position: absolute;
@@ -868,7 +897,7 @@ li.mu-task-list-item > span.mu-checkbox-checked::before {
 /* html block and math block, diagram block */
 figure.mu-html-block > .mu-html-container,
 figure.mu-math-block > .mu-math-container,
-figure.mu-diagram-block > .mu-diagram-container {
+figure.mu-diagram-block:not(.mu-diagram-card) > .mu-diagram-container {
     position: absolute;
     z-index: -1;
 
@@ -881,10 +910,16 @@ figure.mu-diagram-block > .mu-diagram-container {
     opacity: 0;
 }
 
+figure:not(.mu-active, .mu-disable-html-render).mu-html-block .mu-html-container,
+figure:not(.mu-active).mu-math-block .mu-math-container,
+figure.mu-diagram-block:not(.mu-diagram-card):not(.mu-active) > .mu-diagram-container {
+    overflow: hidden;
+}
+
 figure.mu-active.mu-html-block .mu-html-container,
 figure.mu-disable-html-render.mu-html-block .mu-html-container,
 figure.mu-active.mu-math-block .mu-math-container,
-figure.mu-active.mu-diagram-block .mu-diagram-container {
+figure.mu-active.mu-diagram-block:not(.mu-diagram-card) > .mu-diagram-container {
     position: relative;
     z-index: 1;
 
@@ -1025,7 +1060,7 @@ figure.mu-diagram-block .mu-diagram-preview svg.sequence path[fill='#fff'] {
 }
 
 figure.mu-active.mu-math-block > div.mu-math-preview,
-figure.mu-active.mu-diagram-block > div.mu-diagram-preview {
+figure.mu-active.mu-diagram-block:not(.mu-diagram-card) > div.mu-diagram-preview {
     position: absolute;
     top: calc(100% + 20px);
     left: 50%;
@@ -1040,6 +1075,132 @@ figure.mu-active.mu-diagram-block > div.mu-diagram-preview {
     border-radius: 4px;
     box-shadow: 0 2px 12px 0 rgb(0 0 0 / 10%);
     transform: translateX(-50%);
+}
+
+.mu-diagram-card {
+    overflow: hidden;
+
+    border: 1px solid var(--editor-color-10);
+    border-radius: 8px;
+}
+
+.mu-diagram-header {
+    display: flex;
+    gap: 0.5em;
+    align-items: center;
+    padding: 0.5em 0.75em;
+
+    line-height: 1.4;
+
+    background: var(--editor-color-04);
+    border-bottom: 1px solid var(--editor-color-10);
+
+    user-select: none;
+}
+
+.mu-diagram-icon {
+    flex: none;
+    width: 1.125em;
+    height: 1.125em;
+    object-fit: contain;
+}
+
+.mu-diagram-title {
+    flex: 1;
+    min-width: 0;
+
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.mu-diagram-source-toggle {
+    display: inline-flex;
+    flex: none;
+    gap: 0.5em;
+    align-items: center;
+    min-height: 28px;
+    padding: 0.25em 0.5em;
+
+    color: inherit;
+    font: inherit;
+    font-size: 0.875em;
+
+    background: transparent;
+    border: 0;
+    border-radius: 4px;
+
+    cursor: pointer;
+}
+
+.mu-diagram-source-toggle::after {
+    width: 0.4em;
+    height: 0.4em;
+
+    border-right: 1px solid;
+    border-bottom: 1px solid;
+    transform: translateY(-0.1em) rotate(45deg);
+
+    content: '';
+}
+
+.mu-diagram-source-toggle[aria-expanded='true']::after {
+    transform: translateY(0.1em) rotate(225deg);
+}
+
+.mu-diagram-source-toggle:hover {
+    background: var(--float-hover-color);
+}
+
+.mu-diagram-source-toggle:focus-visible {
+    outline: 2px solid var(--theme-color);
+}
+
+.mu-diagram-card > .mu-diagram-source {
+    margin: 0;
+    padding: 0.65em 1em 1em;
+
+    border: 0;
+    border-radius: 0;
+}
+
+/* A zero-size source stays addressable by selection and keyboard navigation. */
+.mu-diagram-card:not(.mu-diagram-source-open) > .mu-diagram-source,
+.mu-read-only .mu-diagram-card > .mu-diagram-source {
+    position: absolute;
+    top: 0;
+
+    width: 0;
+    height: 0;
+    padding: 0;
+    overflow: hidden;
+
+    opacity: 0;
+
+    pointer-events: none;
+}
+
+.mu-diagram-preview-panel {
+    padding: 0.75em 1em;
+}
+
+.mu-diagram-source-open > .mu-diagram-preview-panel {
+    border-top: 1px solid var(--editor-color-10);
+}
+
+.mu-diagram-caption {
+    display: block;
+    margin-bottom: 0.35em;
+
+    color: var(--editor-color-80);
+    font: 500 12px/1.4 var(--mu-font-family, system-ui, sans-serif);
+
+    user-select: none;
+}
+
+.mu-read-only .mu-diagram-source-toggle,
+.mu-read-only .mu-diagram-preview-panel > .mu-diagram-caption,
+.mu-diagram-card:not(.mu-diagram-source-open) .mu-diagram-preview-panel > .mu-diagram-caption {
+    display: none;
 }
 
 figure.mu-math-block span.mu-codeblock-content:first-of-type:empty::after {
@@ -1068,25 +1229,8 @@ pre.mu-active.mu-math-container::after {
     content: '$$';
 }
 
-pre.mu-active[data-role='mermaid']::before {
-    content: '``` mermaid';
-}
-
-pre.mu-active[data-role='vega-lite']::before {
-    content: '``` vega-lite';
-}
-
-pre.mu-active[data-role='mermaid']::after,
-pre.mu-active[data-role='vega-lite']::after {
-    content: '```';
-}
-
 pre.mu-active.mu-frontmatter::before,
 pre.mu-active.mu-frontmatter::after,
-pre.mu-active[data-role='mermaid']::before,
-pre.mu-active[data-role='mermaid']::after,
-pre.mu-active[data-role='vega-lite']::before,
-pre.mu-active[data-role='vega-lite']::after,
 pre.mu-active.mu-math-container::before,
 pre.mu-active.mu-math-container::after {
     position: absolute;
@@ -1097,15 +1241,11 @@ pre.mu-active.mu-math-container::after {
 }
 
 pre.mu-active.mu-frontmatter::before,
-pre.mu-active[data-role='mermaid']::before,
-pre.mu-active[data-role='vega-lite']::before,
 pre.mu-active.mu-math-container::before {
     top: -20px;
 }
 
 pre.mu-active.mu-frontmatter::after,
-pre.mu-active[data-role='mermaid']::after,
-pre.mu-active[data-role='vega-lite']::after,
 pre.mu-active.mu-math-container::after {
     bottom: -23px;
 }
@@ -1140,7 +1280,7 @@ pre.mu-active.mu-math-container::after {
     outline: none;
 }
 
-.mu-code-block .mu-content {
+.mu-code-panel .mu-content {
     white-space: inherit;
 }
 

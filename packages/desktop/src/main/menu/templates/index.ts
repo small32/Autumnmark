@@ -30,12 +30,12 @@ export default function(
   return [
     ...(process.platform === 'darwin' ? [marktext(keybindings)] : []),
     file(keybindings, preferences, recentlyUsedFiles),
-    edit(keybindings),
+    edit(keybindings, preferences),
     paragraph(keybindings, preferences),
     format(keybindings),
     window(keybindings),
     theme(preferences),
-    view(keybindings),
+    view(keybindings, preferences.getItem('editorLayout') === 'split'),
     help()
   ]
 }

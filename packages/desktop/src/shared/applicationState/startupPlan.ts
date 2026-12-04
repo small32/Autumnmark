@@ -78,6 +78,7 @@ const mergeRecovery = (
         record.updatedAtMs <= window.updatedAtMs
       ) {
         recovered.view = structuredClone(existing.view)
+        recovered.scrollPosition = structuredClone(existing.scrollPosition)
         recovered.readOnly = existing.readOnly
       }
       documents.set(record.documentId, recovered)

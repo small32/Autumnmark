@@ -16,6 +16,8 @@
   --proseAccent: #11977d;
 
   /* The original light palette still applies inside tables and media tools. */
+  --editorAreaWidth: 100%;
+  --editor-area-width: var(--editorAreaWidth);
   --link-color: var(--theme-color);
   --blockquote-border-color: var(--theme-color);
 }
@@ -40,42 +42,38 @@
   color: var(--proseAccent);
 }
 
-.source-code {
-  background: #183055;
-}
-
 .source-code .CodeMirror.cm-s-default {
-  color: white;
-  --selection-color: rgb(255 255 255 / 18%);
-  --floatHoverColor: #1c375f;
+  color: var(--editorColor);
+  --selection-color: var(--themeColor20);
+  --floatHoverColor: var(--themeColor10);
 }
 
 .source-code .cm-s-default .CodeMirror-cursor {
-  border-color: white;
+  border-color: currentColor;
 }
 
-.source-code .cm-s-default :is(.cm-comment, .cm-formatting) {
-  color: #9daab6;
+.source-code .cm-s-default :is(.CodeMirror-linenumber, .cm-comment, .cm-formatting) {
+  color: #414d58;
 }
 
 .source-code .cm-s-default :is(.cm-header, .cm-tag, .cm-quote) {
-  color: #b4f6d6;
+  color: #255d4f;
 }
 
 .source-code .cm-s-default :is(.cm-variable-2, .cm-variable-3, .cm-string, .cm-string-2) {
-  color: #71a7ff;
+  color: #24578e;
 }
 
 .source-code .cm-s-default :is(.cm-link, .cm-url, .cm-keyword) {
-  color: #61e3a5;
+  color: #17604d;
 }
 
 .source-code .cm-s-default :is(.cm-number, .cm-attribute, .cm-operator) {
-  color: #ff9d3d;
+  color: #80450e;
 }
 
 .source-code .cm-s-default :is(.cm-atom, .cm-def) {
-  color: #bd93f9;
+  color: #654383;
 }
 
 .use-theme-font .mu-container {
@@ -84,7 +82,7 @@
 
 /* Each block keeps the editor's base metrics for sizing embedded content. */
 @scope (.mu-container) to (pre, figure, table, :is(.mu-paragraph, .mu-atx-heading, .mu-setext-heading):has(.mu-inline-image, .mu-embedded-image, .mu-embedded-video, video)) {
-  :scope :is(.mu-paragraph, .mu-atx-heading, .mu-setext-heading) {
+  :scope :is(.mu-paragraph, .mu-atx-heading, .mu-setext-heading, .mu-input-box) {
     --link-color: var(--themeColor);
     --strong-color: var(--proseAccent);
     font-family: var(--proseFont, var(--mu-font-family));
@@ -107,7 +105,7 @@
     margin-block: 1.5rem 0.5rem;
   }
 
-  :scope :is(.mu-atx-heading, .mu-setext-heading):not(.mu-active) > .mu-content {
+  :scope :is(.mu-atx-heading, .mu-setext-heading):not(h1, .mu-active) > .mu-content {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -261,7 +259,9 @@
   }
 
   :scope .mu-content:not(.mu-hide)::selection,
-  :scope .mu-content :not(.mu-hide)::selection {
+  :scope .mu-content :not(.mu-hide)::selection,
+  :scope .mu-content:not(.mu-hide)::highlight(format-toolbar-selection),
+  :scope .mu-content :not(.mu-hide)::highlight(format-toolbar-selection) {
     color: white;
     background: var(--proseAccent);
   }

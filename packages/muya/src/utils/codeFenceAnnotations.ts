@@ -1,4 +1,4 @@
-import { firstWordOfInfo } from './index';
+import { firstWordOfInfo } from './fenceLine';
 
 export interface ICodeLineRange {
     start: number;

@@ -1,18 +1,23 @@
 import type Content from './block/base/content';
 import type Parent from './block/base/parent';
 import type { IHeadingFoldState } from './block/folding';
+import type { IRenderedScrollAnchor } from './block/scrollPage';
+import type { IActivateDocumentOptions, IActivateDocumentResult, IIdleDocumentPrewarm, IPrewarmDocumentOptions } from './editor/documentSession';
 import type { Listener, TEventListener } from './event/types';
+import type { ISerializedHistory } from './history';
 import type { ILocale } from './i18n/types';
 import type { IReplaceOption, ISearchOption } from './search/types';
-import type { IIndexCursor } from './selection/offsetCursor';
-import type { TSelectionState } from './selection/types';
+import type { IIndexCursor, IIndexPosition } from './selection/offsetCursor';
+import type { ITextSelection, ITextSelectionState, TSelectionState } from './selection/types';
 import type { ITocItem } from './state/getTOC';
 import type { IBulletListState, IOrderListState, ITableState, ITaskListState, TState } from './state/types';
-import type { IMuyaOptions, Nullable } from './types';
+import type { IDocumentContext, IMuyaOptions, Nullable } from './types';
+import type { InlineStyleProperty, TInlineStyleSelection } from './utils/colorSpan';
 import Format from './block/base/format';
 import { canTurnInto, insertBlockBelowByLabel, insertFrontMatterAtStart, replaceBlockByLabel } from './block/blockTransforms';
 import { getHeadingFoldState, revealBlock, setHeadingFoldState } from './block/folding';
 import { canConvertGithubAlert, convertGithubAlert } from './block/githubAlerts';
+import { canMakeHeadingFromSelection, makeHeadingFromSelection } from './block/headingSelection';
 import { ScrollPage } from './block/scrollPage';
 import emptyStates from './config/emptyStates';
 import {
@@ -25,14 +30,16 @@ import { Editor } from './editor/index';
 import { attachReadingEvents, prepareReadingLinks } from './editor/readOnly';
 import EventCenter from './event/index';
 import I18n from './i18n/index';
-
+import { readInlineStyles } from './inline/styleText';
 import {
+    createCursorToken,
     injectSentinels,
     injectStateSentinels,
     locateSentinelOffsets,
-    resolveSentinelCursor,
+    resolveSentinelCursorFromState,
 } from './selection/offsetCursor';
-import { createTextSelectionState } from './selection/state';
+import { contentPath, createTextSelectionState } from './selection/state';
+import { SelectionType } from './selection/types';
 import { atxHeadingBody, atxHeadingBodyRange } from './state/headings';
 import { isAnyListState, isAtxHeadingState, isCodeBlockState, isSetextHeadingState, markdownListMarker } from './state/types';
 import { ChangeSource } from './types';
@@ -48,6 +55,7 @@ import './assets/styles/inlineSyntax.css';
 import './assets/styles/githubAlerts.css';
 import './assets/styles/contentTabs.css';
 import './assets/styles/compactBlocks.css';
+import './assets/styles/inputBox.css';
 import './assets/styles/foldBlocks.css';
 import './assets/styles/dragDropText.css';
 import './assets/styles/prismjs/light.theme.css';
@@ -216,7 +224,15 @@ export class Muya {
         this._cancelReadingLink = attachReadingEvents(this);
     }
 
-    private _refreshReadingPresentation(modeChanged = false): void {
+    /**
+     * Align root and block reading-mode attributes for DocumentSessionPool.
+     * @internal
+     */
+    syncReadingPresentation(modeChanged = false, refreshBlocks = true): void {
+        this._refreshReadingPresentation(modeChanged, refreshBlocks);
+    }
+
+    private _refreshReadingPresentation(modeChanged = false, refreshBlocks = true): void {
         const { domNode, isReadOnly } = this;
         const contentEditable = String(!isReadOnly);
         // Reassigning editability on a connected tree makes Chromium revisit every descendant (#5860).
@@ -226,13 +242,17 @@ export class Muya {
         domNode.setAttribute('tabindex', '0');
         domNode.setAttribute('role', isReadOnly ? 'document' : 'textbox');
         domNode.setAttribute('aria-label', this.i18n.t(isReadOnly ? 'Read-only document' : 'Document'));
+        if (!refreshBlocks)
+            return;
         this.editor.scrollPage?.breadthFirstTraverse((node) => {
             if (node.isParent() && isReadOnly)
                 node.active = false;
             if (node.isContent()) {
                 if (node.domNode?.getAttribute('contenteditable') !== contentEditable)
                     node.domNode?.setAttribute('contenteditable', contentEditable);
-                if (isReadOnly || (modeChanged && node.blockName === 'codeblock.content' && node.parent?.parent?.blockName === 'code-block'))
+                // Fresh trees created by setContent/init already render with current `isReadOnly`;
+                // only re-render content blocks when toggling read-only on an existing live tree.
+                if (modeChanged && (isReadOnly || (node.blockName === 'codeblock.content' && node.parent?.parent?.blockName === 'code-block')))
                     node.update({});
             }
         });
@@ -249,10 +269,10 @@ export class Muya {
         });
     }
 
-    init(options: { focus?: boolean } = {}) {
+    init(options: { focus?: boolean; plugins?: boolean } = {}) {
         this.runDocumentUpdate(() => this.editor.init({ ...options, focus: !this.isReadOnly && options.focus !== false }));
         this._refreshReadingPresentation();
-        if (Muya.plugins.length) {
+        if (options.plugins !== false) {
             for (const { plugin: Plugin, options: opts } of Muya.plugins)
                 this._uiPlugins[Plugin.pluginName] = new Plugin(this, opts);
         }
@@ -267,6 +287,7 @@ export class Muya {
         if (this.editor.scrollPage)
             this._prepareDocumentRebuild();
         this.i18n.locale(object);
+        this.editor.documentSessions.invalidateAll();
         if (this.editor.scrollPage)
             this._forceRender();
     }
@@ -309,6 +330,62 @@ export class Muya {
 
     getTOC(): ITocItem[] {
         return this.editor.jsonState.getTOC();
+    }
+
+    getCachedTOC(): ITocItem[] {
+        return this.editor.documentSessions.getCachedTOC();
+    }
+
+    bindActiveDocument(id: string, markdown: string, context: IDocumentContext): void {
+        this.editor.documentSessions.bindActive(id, markdown, context);
+    }
+
+    setViewportSuspended(suspended: boolean): void {
+        this.editor.setViewportSuspended(suspended);
+    }
+
+    updateDocumentContext(context: IDocumentContext, onEvict?: (id: string, history: ISerializedHistory) => void): void {
+        this.editor.documentSessions.changeContext(context, onEvict);
+    }
+
+    markActiveDocumentModified(markdown: string): void {
+        this.editor.documentSessions.markActiveModified(markdown);
+    }
+
+    activateDocument(options: IActivateDocumentOptions): IActivateDocumentResult {
+        return this.editor.documentSessions.activate(options);
+    }
+
+    prewarmDocument(options: IPrewarmDocumentOptions): boolean {
+        return this.editor.documentSessions.prewarm(options);
+    }
+
+    createIdleDocumentPrewarm(options: IPrewarmDocumentOptions): IIdleDocumentPrewarm | null {
+        return this.editor.documentSessions.createIdlePrewarm(options);
+    }
+
+    requiresDocumentParsing(options: IPrewarmDocumentOptions): boolean {
+        return this.editor.documentSessions.requiresDocumentParsing(options);
+    }
+
+    prepareDocumentActivation(options: IPrewarmDocumentOptions): IIdleDocumentPrewarm | null {
+        return this.editor.documentSessions.prepareActivation(options);
+    }
+
+    hasRetainedDocument(id: string, markdown: string, pathname?: string, dirname?: string): boolean {
+        return this.editor.documentSessions.hasRetained(id, markdown, pathname, dirname);
+    }
+
+    canActivateRetainedDocument(options: Pick<IActivateDocumentOptions, 'id' | 'markdown' | 'context' | 'readOnly'>): boolean {
+        return this.editor.documentSessions.canActivateRetained(options);
+    }
+
+    evictDocument(id: string, onEvict?: (id: string, history: ISerializedHistory) => void): void {
+        this.editor.documentSessions.evict(id, onEvict);
+    }
+
+    invalidateDocuments(): void {
+        this.editor.documentSessions.invalidateAll();
     }
 
     /** Capture transient section folds before switching documents. */
@@ -384,6 +461,46 @@ export class Muya {
         this._refreshReadingPresentation();
     }
 
+    /** The matching source anchors let a host retain the live blocks shared by two viewports. */
+    updateViewportContent(
+        state: TState[],
+        overlap?: { previous: number; next: number },
+        outside?: { before: readonly TState[]; after: readonly TState[] },
+    ): void {
+        const { inlineEngine } = this.editor;
+        const revision = inlineEngine.referenceContextRevision;
+        inlineEngine.setViewportReferenceDefinitions(outside?.before ?? [], outside?.after ?? []);
+        const canRetain = !!overlap && inlineEngine.referenceContextRevision === revision;
+        this.runDocumentUpdate(() => this.editor.setContent(state, false, canRetain, canRetain ? overlap : undefined));
+    }
+
+    /** Update the presentation of external definitions without replacing the mounted document. */
+    updateViewportReferenceDefinitions(outside: { before: readonly TState[]; after: readonly TState[] }): void {
+        const { inlineEngine, scrollPage } = this.editor;
+        const revision = inlineEngine.referenceContextRevision;
+        inlineEngine.setViewportReferenceDefinitions(outside.before, outside.after);
+        if (inlineEngine.referenceContextRevision === revision)
+            return;
+
+        inlineEngine.collectReferenceDefinitions();
+        const selection = this.getSelectionState();
+        scrollPage?.breadthFirstTraverse((block) => {
+            if (block instanceof Format && block.domNode?.isConnected && block.text.includes('['))
+                block.update();
+        });
+        if (selection)
+            this.setSelection(selection, { preventScroll: true, preserveFocus: true });
+        this.editor.searchModule.refresh();
+    }
+
+    /** Apply parsed source to a read-only pane, keeping blocks unaffected by small edits. */
+    updatePreviewContent(state: TState[]): void {
+        if (!this.isReadOnly)
+            return;
+        this.runDocumentUpdate(() => this.editor.setContent(state, false, true));
+        this._refreshReadingPresentation();
+    }
+
     /**
      * Replace the document as one undo step, preserving existing history.
      * No-op when the content is unchanged.
@@ -391,10 +508,15 @@ export class Muya {
      * `recordSelection` is the selection restored by undo. Omit it to use the
      * live selection, or pass the saved WYSIWYG selection when focus has moved
      * to source mode.
+     * Set `preventScroll` for updates that should keep the viewport independent of the caret.
      *
      * @returns Whether an undo boundary was recorded.
      */
-    replaceContent(content: TState[] | string, recordSelection?: Nullable<TSelectionState>): boolean {
+    replaceContent(
+        content: TState[] | string,
+        recordSelection?: Nullable<TSelectionState>,
+        { preventScroll = false, preserveFocus = false } = {},
+    ): boolean {
         this.editor.transactions.assertStandalone();
         this.flush();
         const { jsonState } = this.editor;
@@ -409,6 +531,8 @@ export class Muya {
             this.editor.rebuildContents(op, this.isReadOnly ? null : selection, ChangeSource.Api, {
                 history: 'separate',
                 recordSelection: boundarySelection,
+                preventScroll,
+                preserveFocus,
             });
         });
         this._refreshReadingPresentation();
@@ -442,11 +566,14 @@ export class Muya {
         }
 
         applyAppearance(this.domNode, options);
-        if ('compactMode' in options || 'compactImageMaxHeight' in options || 'compactCodeMaxLines' in options)
+        if ('compactMode' in options || 'compactImageMaxHeight' in options || 'compactCodeMaxLines' in options) {
             this.editor.compactBlocks.refresh();
+            this.editor.documentSessions.invalidateAll();
+        }
         if (!forceRender)
             return;
 
+        this.editor.documentSessions.invalidateAll();
         if (reparse) {
             const { jsonState } = this.editor;
             jsonState.setContent(jsonState.markdownToState(this.getMarkdown()));
@@ -497,8 +624,9 @@ export class Muya {
         this.options.focusMode = focusMode;
     }
 
-    selectAll() {
-        this.editor.selection.selectAll();
+    /** A host that renders a document in slices can supply its own whole-document selection. */
+    selectAll(selectDocument?: () => void): void {
+        this.editor.selection.selectAll(selectDocument);
     }
 
     format(type: string) {
@@ -530,6 +658,54 @@ export class Muya {
             Math.max(anchor.offset, focus.offset),
             true,
         );
+    }
+
+    getInlineBlockSelection(block: Content) {
+        if (!(block instanceof Format))
+            return null;
+        const { start, end } = this._headingBodyRange(block) ?? { start: 0, end: block.text.length };
+        if (!block.text.slice(start, end).trim())
+            return null;
+
+        const path = block.path;
+        const anchor = { offset: start, path, block };
+        const focus = { offset: end, path, block };
+        const { formats, tokens } = block.getFormatsInRange({ start: anchor, end: focus });
+        return {
+            selection: createTextSelectionState(anchor, focus),
+            formats,
+            styles: this.options.disableHtml ? null : readInlineStyles(tokens, { start, end }),
+        };
+    }
+
+    getInlineStyleSelection(): TInlineStyleSelection | null {
+        const range = this._inlineStyleRange();
+        return range ? range.block.inlineStylesInRange(range.start, range.end) : null;
+    }
+
+    setInlineStyle(property: InlineStyleProperty, value: string | null): void {
+        if (!this.canMutate || this.editor.isComposing)
+            return;
+        const range = this._inlineStyleRange();
+        if (range)
+            this.transact(() => range.block.setInlineStyle(property, value, range.start, range.end, range.reversed));
+    }
+
+    private _inlineStyleRange() {
+        if (this.options.disableHtml)
+            return null;
+        const selection = this.editor.selection.getTextSelection();
+        if (!selection || selection.isCollapsed || !selection.isSelectionInSameBlock)
+            return null;
+        const { anchor, focus } = selection;
+        const block = anchor.block;
+        if (!(block instanceof Format))
+            return null;
+
+        const body = this._headingBodyRange(block);
+        const start = Math.max(Math.min(anchor.offset, focus.offset), body?.start ?? 0);
+        const end = Math.min(Math.max(anchor.offset, focus.offset), body?.end ?? block.text.length);
+        return start < end ? { block, start, end, reversed: anchor.offset > focus.offset } : null;
     }
 
     private _formatAcrossBlocks(type: string) {
@@ -673,7 +849,19 @@ export class Muya {
         return this.editor.selection.getSelectionState();
     }
 
-    setSelection(state: TSelectionState | null, options?: { preventScroll?: boolean }): boolean {
+    completeEstimatedLayout(): void {
+        this.editor.scrollPage?.completeEstimatedLayout();
+    }
+
+    captureEstimatedScrollAnchor(): IRenderedScrollAnchor | null {
+        return this.editor.scrollPage?.captureEstimatedScrollAnchor() ?? null;
+    }
+
+    scrollTopForAnchor(anchor: IRenderedScrollAnchor): number | null {
+        return this.editor.scrollPage?.scrollTopForAnchor(anchor) ?? null;
+    }
+
+    setSelection(state: TSelectionState | null, options?: { preventScroll?: boolean; preserveFocus?: boolean }): boolean {
         return this.editor.selection.setSelection(state, options);
     }
 
@@ -699,8 +887,10 @@ export class Muya {
      * bar do not linger after the editor is blurred.
      */
     blur(isRemoveAllRange = false, unSelect = false) {
-        if (isRemoveAllRange)
+        if (isRemoveAllRange) {
             document.getSelection()?.removeAllRanges();
+            this.editor.selection.markNativeSelectionCleared();
+        }
 
         if (unSelect)
             this.editor.selection.clearImage();
@@ -716,11 +906,22 @@ export class Muya {
 
     /** Reload images whose files changed on disk despite cached bitmaps. */
     invalidateImageCache() {
+        this.editor.documentSessions.invalidateAll();
         this.editor.inlineEngine.invalidateImageCache();
     }
 
+    /** Revalidate one preview key in place without clearing unrelated cached images. */
+    /**
+     * Update a single embedded drawing block in place without rebuilding the document.
+     * Returns false without modifying document state when target verification fails.
+     */
     copyAsMarkdown() {
         this.editor.clipboard.copyAsMarkdown();
+    }
+
+    /** Copy using the opposite paragraph newline mode from `copyParagraphNewlines`. */
+    copyWithAlternateNewlines() {
+        this.editor.clipboard.copyWithAlternateNewlines();
     }
 
     /** Copy rendered HTML as literal markup in the plain-text clipboard slot. */
@@ -1116,34 +1317,41 @@ export class Muya {
     }
 
     /**
-     * Restore a source-mode line/ch cursor without changing the document or
-     * undo history. Returns false when the cursor cannot be resolved.
+     * Restore a selection using source coordinates or editable document edges.
+     * Returns false if either endpoint cannot be resolved.
      */
-    setCursorByOffset(indexCursor: IIndexCursor): boolean {
+    setCursorByOffset(
+        { anchor, focus }: IIndexCursor<IIndexPosition | 'start' | 'end'>,
+        options?: { preventScroll?: boolean; preserveFocus?: boolean },
+    ): boolean {
         const { scrollPage } = this.editor;
-        if (!scrollPage)
+        if (!scrollPage || !anchor || !focus)
             return false;
 
-        const cleanMarkdown = this.getMarkdown();
-        const sentinelMarkdown = injectSentinels(cleanMarkdown, indexCursor);
-        if (sentinelMarkdown == null)
+        const edge = (side: 'start' | 'end') => {
+            const block = side === 'start' ? scrollPage.firstContentInDescendant() : scrollPage.lastContentInDescendant();
+            return block && { path: contentPath(block), offset: side === 'start' ? 0 : block.text.length };
+        };
+
+        const anchorIndex = typeof anchor === 'string' ? null : anchor;
+        const focusIndex = typeof focus === 'string' ? null : focus;
+        let cursor: ITextSelectionState | null = null;
+        if (anchorIndex || focusIndex) {
+            const token = createCursorToken();
+            const sentinelMarkdown = injectSentinels(this.getMarkdown(), {
+                anchor: anchorIndex ?? focusIndex,
+                focus: focusIndex ?? anchorIndex,
+            }, token);
+            if (sentinelMarkdown != null)
+                cursor = resolveSentinelCursorFromState(this.editor.jsonState.markdownToState(sentinelMarkdown), token);
+        }
+
+        const start = typeof anchor === 'string' ? edge(anchor) : cursor?.anchor;
+        const end = typeof focus === 'string' ? edge(focus) : cursor?.focus;
+        if (!start || !end)
             return false;
 
-        // The tree has no source-line map; a synchronous sentinel rebuild resolves it
-        // without an intermediate paint. setContent clears history, so preserve it here.
-        const savedHistory = this.getHistory();
-
-        const expanded = this.editor.compactBlocks.expandedPaths();
-        this.editor.setContent(sentinelMarkdown);
-        const cursor = resolveSentinelCursor(this.editor.scrollPage!);
-        this.editor.setContent(cleanMarkdown);
-        this.editor.compactBlocks.restoreExpandedPaths(expanded);
-        this.setHistory(savedHistory);
-
-        if (!cursor)
-            return false;
-
-        return this.setSelection(cursor);
+        return this.setSelection({ kind: SelectionType.TEXT, anchor: start, focus: end }, options);
     }
 
     /**
@@ -1196,11 +1404,27 @@ export class Muya {
      * `table`, `front-matter`, `ul-bullet`/`ol-order`/`ul-task`,
      * `loose-list-item`, `reset-to-paragraph`, and the diagram types.
      */
-    updateParagraph(type: string) {
-        return this.transact(() => this._updateParagraph(type));
+    canConvertParagraph(type: string): boolean {
+        const block = this._immediateBlockAtCursor();
+        const label = PARAGRAPH_LABEL_MAP[type];
+        if (!block || !label || WHOLE_BLOCK_NAMES.has(block.blockName))
+            return false;
+        return (label.endsWith('-list') && !!this._closestListAtCursor()) || canTurnInto(block, label);
     }
 
-    private _updateParagraph(type: string) {
+    canMakeHeadingFromSelection(selection: ITextSelection): boolean {
+        return canMakeHeadingFromSelection(this, selection);
+    }
+
+    makeHeadingFromSelection(level: number): void {
+        makeHeadingFromSelection(this, level);
+    }
+
+    updateParagraph(type: string, { toggle = true } = {}) {
+        return this.transact(() => this._updateParagraph(type, toggle));
+    }
+
+    private _updateParagraph(type: string, toggle: boolean) {
         if (!this.canMutate)
             return;
         const block = this._outmostBlockAtCursor();
@@ -1251,8 +1475,11 @@ export class Muya {
         if (label === 'paragraph')
             return this._convertLeafToParagraph();
 
-        if (this._toggleIfActive(label))
-            return;
+        if (toggle) {
+            const toggled = this._toggleIfActive(label);
+            if (toggled)
+                return;
+        }
 
         if (label.endsWith('-list')) {
             const list = this._closestListAtCursor();
@@ -1598,6 +1825,8 @@ export class Muya {
     }
 
     destroy() {
+        this.editor.documentSessions.dispose();
+        this.editor.codeLayoutScheduler.dispose();
         this.editor.compactBlocks.dispose();
         this.editor.contentTabs.dispose();
         this.editor.foldBlocks.dispose();

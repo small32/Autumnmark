@@ -1,6 +1,7 @@
 /// <reference lib="esnext.typedarrays" />
 import { findEmbeddedMedia, type IEmbeddedImageEdit, wordCount } from '@muyajs/core'
 import type { ReusedContent } from '@shared/types/applicationState'
+import { pageTextEdit } from '@shared/markdownEdits'
 import { getHash } from './fileSystem'
 import { diskVideoDirectory, diskVideoInfo, diskVideoReferences } from '@shared/diskVideo'
 import { encodeDirnameForUrl, localPathToFileUrl } from './fileUrl'
@@ -87,7 +88,17 @@ export class VideoAttachments {
   }
 
   checkpoint(text: string, base: { markdown: string; revision: number } | null): { markdown: string; reuse?: ReusedContent } {
-    if (!this.attachments.size || !base) return { markdown: this.expand(text) }
+    if (!base) return { markdown: this.expand(text) }
+    if (!this.attachments.size) {
+      const patch = pageTextEdit(base.markdown, text)
+      if (!patch) return { markdown: '', reuse: { revision: base.revision, spans: text.length
+        ? [{ at: 0, from: 0, length: text.length }] : [] } }
+      const spans: ReusedContent['spans'] = []
+      if (patch.start) spans.push({ at: 0, from: 0, length: patch.start })
+      if (patch.end < base.markdown.length)
+        spans.push({ at: patch.text.length, from: patch.end, length: base.markdown.length - patch.end })
+      return spans.length ? { markdown: patch.text, reuse: { revision: base.revision, spans } } : { markdown: text }
+    }
     const offsets = new Map<string, number[]>()
     let delta = 0
     for (const match of base.markdown.matchAll(reference)) {

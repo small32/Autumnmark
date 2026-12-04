@@ -9,6 +9,10 @@
         class="pref-setting-name"
       >
         <span>{{ description }}</span>
+        <kbd
+          v-if="shortcut"
+          class="pref-setting-shortcut"
+        >{{ shortcut }}</kbd>
         <help-link
           v-if="more"
           :href="more"
@@ -39,6 +43,7 @@ import type { PrefControlBaseProps } from './types'
 defineProps<PrefControlBaseProps & {
   disabled?: boolean
   compact?: boolean
+  shortcut?: string
 }>()
 const { t } = useI18n()
 const notesId = `preference-note-${useId()}`
@@ -63,6 +68,16 @@ const notesId = `preference-note-${useId()}`
   gap: 4px;
   min-height: 32px;
   line-height: 1.5;
+}
+.pref-setting-shortcut {
+  flex: none;
+  margin-inline-start: 4px;
+  padding: 0 5px;
+  border: 1px solid var(--editorColor10);
+  border-radius: 4px;
+  color: var(--editorColor80);
+  font-size: 12px;
+  white-space: nowrap;
 }
 .pref-setting-label,
 .pref-setting-control {

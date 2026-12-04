@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { PagePreviews } from '../../editor/pagePreviews';
 import { ImageMounts } from '../resources/imageMounts';
 
 let root: HTMLElement;
@@ -164,4 +165,50 @@ it('disposal disconnects observation and prevents future subscriptions', async (
     expect(mounts.size).toBe(0);
     expect(observe).toHaveBeenCalledOnce();
     expect(disconnect).toHaveBeenCalledOnce();
+});
+
+it('batches ready images at the top of an activated page with one scroll read', async () => {
+    const readScroll = vi.fn(() => 0);
+    Object.defineProperty(root, 'scrollTop', { get: readScroll });
+    const page = new PagePreviews(root, root);
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+        frames.push(callback);
+        return frames.length;
+    });
+    const apply = vi.fn();
+    try {
+        for (const id of ['first', 'second', 'third']) {
+            const placeholder = document.createElement('span');
+            placeholder.id = mounts.watch(root, Promise.resolve({ id, isSuccess: true }), apply, page);
+            root.append(placeholder);
+        }
+        page.setActive(true);
+        await vi.waitFor(() => expect(frames).toHaveLength(1));
+        expect(apply).not.toHaveBeenCalled();
+        frames[0]!(performance.now());
+        expect(apply).toHaveBeenCalledTimes(3);
+        expect(readScroll).toHaveBeenCalledOnce();
+        await vi.waitFor(() => expect(mounts.size).toBe(0));
+    }
+    finally {
+        page.dispose();
+    }
+});
+
+it('installs an eagerly decoded image while its prewarmed page is detached', async () => {
+    root.remove();
+    const page = new PagePreviews(root, root);
+    const apply = vi.fn();
+    const result = { id: 'decoded', isSuccess: true };
+    const placeholder = document.createElement('span');
+    placeholder.id = mounts.watch(root, Promise.resolve(result), apply, page);
+    root.append(placeholder);
+    try {
+        await vi.waitFor(() => expect(apply).toHaveBeenCalledWith(placeholder, result));
+        expect(mounts.size).toBe(0);
+    }
+    finally {
+        page.dispose();
+    }
 });

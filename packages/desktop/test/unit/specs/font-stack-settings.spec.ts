@@ -3,7 +3,7 @@ import { createApp, h, nextTick, ref, type App } from 'vue'
 import { createI18n } from 'vue-i18n'
 import ElementPlus from 'element-plus'
 import FontStack from '@/prefComponents/common/fontTextBox/fontStack.vue'
-import { parseFontFamilies, serializeFontFamilies } from '@/prefComponents/common/fontTextBox/fontFamilies'
+import { parseFontFamilies, serializeFontFamilies } from '@/util/fontFamilies'
 
 let app: App | undefined
 

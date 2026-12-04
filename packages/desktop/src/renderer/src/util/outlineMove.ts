@@ -7,17 +7,21 @@ export interface SectionEdit { from: number; to: number; text: string }
 
 export interface OutlineMoveSession {
   outline: Outline
+  firstHeading?: number
+  accepts?(cuts: SectionCuts): boolean
   apply(cuts: SectionCuts): void
 }
 
 export type BeginOutlineMove = (session: OutlineMoveSession) => void
 
 export function sectionCuts(
-  { outline: { headings, endScope, length } }: OutlineMoveSession,
-  source: number,
-  target: number,
+  { outline: { headings, endScope, length }, firstHeading = 0, accepts }: OutlineMoveSession,
+  sourceIndex: number,
+  targetIndex: number,
   side: DropSide
 ): SectionCuts | undefined {
+  const source = sourceIndex - firstHeading
+  const target = targetIndex - firstHeading
   if (!headings[source] || !headings[target] || source === target) return
   const afterSection = (index: number): number => {
     let end = index + 1
@@ -31,15 +35,16 @@ export function sectionCuts(
   const scopes = cuts.map(index => headings[index]?.scope ?? endScope)
   if (scopes.some(scope => scope !== scopes[0])) return
   const offset = (index: number) => headings[index]?.sectionStart ?? length
-  return [offset(cuts[0]), offset(cuts[1]), offset(cuts[2])]
+  const result: SectionCuts = [offset(cuts[0]), offset(cuts[1]), offset(cuts[2])]
+  if (!accepts || accepts(result)) return result
 }
 
 /** Keep the separator and the final newline in place, including when the last section ends at EOF. */
 export function sectionEdit(markdown: string, [from, pivot, to]: SectionCuts): SectionEdit {
   const left = markdown.slice(from, pivot)
   const right = markdown.slice(pivot, to)
-  const leftBody = left.replace(/\n+$/, '')
-  const rightBody = right.replace(/\n+$/, '')
+  const leftBody = left.replace(/[\r\n]+$/, '')
+  const rightBody = right.replace(/[\r\n]+$/, '')
   return {
     from,
     to,

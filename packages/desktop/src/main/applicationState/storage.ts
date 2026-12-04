@@ -1,5 +1,6 @@
 import { RecoveryStatus } from '@shared/types/applicationState'
-import { readdir, rmdir } from 'node:fs/promises'
+import { mkdir, open, readdir, rm, rmdir, stat } from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { createEmptyApplicationState } from '@shared/applicationState/defaults'
 import type {
@@ -10,8 +11,11 @@ import type {
   RecoveryRecord
 } from '@shared/types/applicationState'
 import { AtomicJsonFile, type StorageHooks } from './atomicJsonFile'
-import { parseApplicationState, parseRecoveryRecord, validIdentity } from './codec'
+import { parseApplicationState, parseDocument, parseRecoveryRecord, validIdentity } from './codec'
 import { createStateId } from './identity'
+import { decodeRecoveryJson, recoveryJsonCodec, type RecoveryMarkdownSink } from './recoveryJsonCodec'
+import { largeFileBaseline } from '../filesystem/largeFile'
+import { LARGE_FILE_RECOVERY_CHARS } from '@shared/largeFile'
 
 export class ApplicationStateStore implements ApplicationStateStorage {
   private readonly _file: AtomicJsonFile<ApplicationState>
@@ -68,14 +72,15 @@ export class RecoveryStore implements DocumentRecoveryStorage {
           return record
         },
         () => null,
-        this._hooks
+        this._hooks,
+        recoveryJsonCodec
       )
       this._files.set(pathname, file)
     }
     return file
   }
 
-  async readWindow(windowId: string): Promise<RecoveryRecord[]> {
+  async readWindow(windowId: string, stageLargeUnsaved = false): Promise<RecoveryRecord[]> {
     if (!validIdentity(windowId)) throw new Error('Invalid recovery identity')
     let names: string[]
     try {
@@ -88,10 +93,61 @@ export class RecoveryStore implements DocumentRecoveryStorage {
     for (const name of names.sort()) {
       const documentId = name.endsWith('.json') ? name.slice(0, -5) : ''
       if (!validIdentity(documentId)) continue
-      const result = await this._file(windowId, documentId).load()
+      const file = this._file(windowId, documentId)
+      const result = await file.load(stageLargeUnsaved ? async pathname => {
+        const info = await stat(pathname)
+        const stage = info.size > LARGE_FILE_RECOVERY_CHARS
+          ? (metadata: Record<string, unknown>) => this._stageUnsaved(windowId, documentId, metadata) : undefined
+        return decodeRecoveryJson(pathname, stage)
+      } : undefined)
       if (result.status === 'loaded' && result.value) records.push(result.value)
     }
     return records
+  }
+
+  private async _stageUnsaved(
+    windowId: string, documentId: string, metadata: Record<string, unknown>
+  ): Promise<RecoveryMarkdownSink | undefined> {
+    const document = parseDocument(metadata.document)
+    if (metadata.status !== RecoveryStatus.DIRTY || metadata.ownerWindowId !== windowId || metadata.documentId !== documentId ||
+      !document || document.id !== documentId || document.resource.kind !== 'untitled' || document.largeFile ||
+      document.saveFormat.encoding.encoding !== 'utf8' || document.saveFormat.encoding.isBom) return
+    const key = createHash('sha256').update(documentId).digest('hex')
+    const directory = path.join(this._userDataPath, 'buffered-edit-history', key)
+    await mkdir(directory, { recursive: true })
+    const snapshot = randomUUID()
+    const pathname = path.join(directory, snapshot + '.md')
+    const file = await open(pathname, 'wx', 0o600)
+    const digest = createHash('sha256')
+    let pending = ''
+    const append = async(text: string): Promise<void> => {
+      const bytes = Buffer.from(text)
+      digest.update(bytes)
+      if (bytes.length) await file.writeFile(bytes)
+    }
+    return {
+      async append(text) {
+        const value = pending + text
+        const last = value.charCodeAt(value.length - 1)
+        pending = last >= 0xd800 && last <= 0xdbff ? value.slice(-1) : ''
+        await append(pending ? value.slice(0, -1) : value)
+      },
+      async finish() {
+        await append(pending)
+        if (digest.digest('hex') !== metadata.contentSha256) throw new SyntaxError('Invalid recovery document checksum')
+        await file.sync()
+        await file.close()
+        const baseline = await largeFileBaseline(pathname)
+        return {
+          ...metadata, markdown: '', contentSha256: createHash('sha256').digest('hex'),
+          document: { ...document, largeFile: true, bufferedBase: { snapshot, baseline } }
+        }
+      },
+      async abort() {
+        await file.close().catch(() => {})
+        await rm(pathname, { force: true })
+      }
+    }
   }
 
   async write(record: RecoveryRecord): Promise<void> {

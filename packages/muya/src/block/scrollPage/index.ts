@@ -5,13 +5,21 @@ import type Content from '../base/content';
 import type TreeNode from '../base/treeNode';
 import type { IConstructor, TBlockPath } from '../types';
 import { BLOCK_DOM_PROPERTY, CLASS_NAMES } from '../../config';
+import { PagePreviews } from '../../editor/pagePreviews';
 import { ChangeSource } from '../../types';
 import { isHTMLElement, isMouseEvent } from '../../utils';
 import logger from '../../utils/logger';
 import Parent from '../base/parent';
 import { refreshFoldVisibility } from '../folding';
+import { ViewportLayoutBuffer } from './viewportLayoutBuffer';
 
 const debug = logger('scrollpage:');
+const MIN_BLOCKS_FOR_DEFERRED_LAYOUT = 100;
+
+export interface IRenderedScrollAnchor {
+    blockIndex: number;
+    offsetPx: number;
+}
 
 interface IBlurFocus {
     blur: Nullable<Content>;
@@ -20,6 +28,10 @@ interface IBlurFocus {
 
 export class ScrollPage extends Parent {
     private _blurFocus: IBlurFocus = { blur: null, focus: null };
+    private _clickEventId = '';
+    private _retainedLayoutKey: string | null = null;
+    private _estimatedOffscreenLayout = false;
+    private _viewportLayoutBuffer: ViewportLayoutBuffer | null = null;
 
     static override blockName = 'scrollpage';
 
@@ -41,17 +53,156 @@ export class ScrollPage extends Parent {
     }
 
     static create(muya: Muya, state: TState[]) {
+        const scrollPage = this.createDetached(muya, state);
+        scrollPage.parent!.domNode!.appendChild(scrollPage.domNode!);
+        return scrollPage;
+    }
+
+    /** Build a complete block tree and DOM subtree without attaching it to `muya.domNode`. */
+    static createDetached(muya: Muya, state: readonly TState[]) {
         const scrollPage = new ScrollPage(muya);
 
-        scrollPage.append(
-            ...state.map((block) => {
-                return this.loadBlock(block.name).create(muya, block);
-            }),
-        );
-
-        scrollPage.parent!.domNode!.appendChild(scrollPage.domNode!);
+        try {
+            scrollPage.appendDetachedBlocks(state);
+        }
+        catch (error) {
+            scrollPage.disposeDetachedResources();
+            throw error;
+        }
 
         return scrollPage;
+    }
+
+    appendDetachedBlocks(state: readonly TState[]): void {
+        this.append(...this._buildBlocks(state, this.previewScope!));
+    }
+
+    prepareOffscreenLayout({ measureBlocks = true } = {}): void {
+        const root = this.domNode;
+        if (!this.muya.options.deferOffscreenBlockLayout || !root || (measureBlocks && !root.isConnected)
+            || root.childElementCount < MIN_BLOCKS_FOR_DEFERRED_LAYOUT
+            || this._retainedLayoutKey !== null || !globalThis.CSS?.supports('content-visibility', 'auto')) {
+            return;
+        }
+
+        this._retainedLayoutKey = this._layoutKey();
+        if (!measureBlocks)
+            this._estimatedOffscreenLayout = true;
+        if (measureBlocks)
+            this._saveBlockHeights(root);
+        root.classList.add('mu-defer-block-layout');
+        if (this._estimatedOffscreenLayout)
+            root.classList.add('mu-estimated-block-layout');
+    }
+
+    setViewportLayoutActive(active: boolean): void {
+        if (!active || !this._estimatedOffscreenLayout || !this.domNode?.isConnected) {
+            this._viewportLayoutBuffer?.stop();
+            return;
+        }
+        this._viewportLayoutBuffer ??= new ViewportLayoutBuffer(this.domNode, this._scrollViewport);
+        this._viewportLayoutBuffer.start();
+    }
+
+    private _saveBlockHeights(root: HTMLElement): void {
+        // Seed the offscreen boxes from the live layout so positions above the
+        // saved scroll offset survive detaching and reattaching the page.
+        const sizes = new Map<HTMLElement, number>();
+        for (const block of root.children) {
+            if (!(block instanceof HTMLElement))
+                continue;
+            const style = getComputedStyle(block);
+            const height = Number.parseFloat(style.blockSize);
+            if (!Number.isFinite(height) || style.display === 'none')
+                continue;
+            const insets = style.boxSizing === 'border-box'
+                ? [style.paddingBlockStart, style.paddingBlockEnd, style.borderBlockStartWidth, style.borderBlockEndWidth]
+                        .reduce((sum, value) => sum + (Number.parseFloat(value) || 0), 0)
+                : 0;
+            sizes.set(block, Math.max(0, height - insets));
+        }
+        for (const [block, height] of sizes)
+            block.style.setProperty('--mu-retained-block-size', `${height}px`);
+    }
+
+    invalidateOffscreenLayoutIfNeeded(): void {
+        if (this._retainedLayoutKey === null || this._retainedLayoutKey === this._layoutKey())
+            return;
+        this._clearOffscreenLayout();
+    }
+
+    completeEstimatedLayout(): void {
+        if (!this._estimatedOffscreenLayout || !this.domNode?.isConnected)
+            return;
+        // Preserve the visible block when an explicit jump needs exact document geometry.
+        const anchor = this.captureEstimatedScrollAnchor();
+        this._clearOffscreenLayout();
+        if (anchor) {
+            const scrollTop = this.scrollTopForAnchor(anchor);
+            if (scrollTop !== null)
+                this._scrollViewport.scrollTop = scrollTop;
+        }
+    }
+
+    private _clearOffscreenLayout(): void {
+        this._retainedLayoutKey = null;
+        this._estimatedOffscreenLayout = false;
+        this._viewportLayoutBuffer?.stop();
+        this._viewportLayoutBuffer = null;
+        this.domNode?.classList.remove('mu-defer-block-layout', 'mu-estimated-block-layout');
+    }
+
+    captureEstimatedScrollAnchor(): IRenderedScrollAnchor | null {
+        const viewport = this._scrollViewport;
+        if (!this._estimatedOffscreenLayout || !this.domNode?.isConnected || viewport.scrollTop <= 0 || viewport.clientHeight === 0)
+            return null;
+
+        const top = viewport.getBoundingClientRect().top + viewport.clientTop;
+        const bottom = top + viewport.clientHeight;
+        let blockIndex = 0;
+        for (const block of this.children.iterator()) {
+            const bounds = block.domNode?.getBoundingClientRect();
+            if (bounds && bounds.height > 0 && bounds.bottom > top && bounds.top < bottom)
+                return { blockIndex, offsetPx: bounds.top - top };
+            blockIndex++;
+        }
+        return null;
+    }
+
+    scrollTopForAnchor(anchor: IRenderedScrollAnchor): number | null {
+        const block = this.find(anchor.blockIndex)?.domNode;
+        if (!block?.isConnected)
+            return null;
+        const bounds = block.getBoundingClientRect();
+        if (bounds.height === 0)
+            return null;
+        const viewport = this._scrollViewport;
+        const top = viewport.getBoundingClientRect().top + viewport.clientTop;
+        return Math.max(0, viewport.scrollTop + bounds.top - top - anchor.offsetPx);
+    }
+
+    private _layoutKey(): string {
+        const { domNode, options } = this.muya;
+        const style = getComputedStyle(domNode);
+        return JSON.stringify([
+            domNode.offsetWidth,
+            style.getPropertyValue('--editor-area-width'),
+            style.fontFamily,
+            style.fontSize,
+            style.lineHeight,
+            options.wrapCodeBlocks,
+            options.compactMode,
+            options.compactCodeMaxLines,
+            options.compactImageMaxHeight,
+            options.compactVideoMaxHeight,
+        ]);
+    }
+
+    disposeDetachedResources(): void {
+        this._viewportLayoutBuffer?.stop();
+        this.previewScope?.dispose();
+        this.muya.eventCenter.detachDOMEvent(this._clickEventId);
+        this._clickEventId = '';
     }
 
     override get path() {
@@ -69,7 +220,33 @@ export class ScrollPage extends Parent {
         this.classList = ['mu-container'];
 
         this.createDomNode();
+        this.previewScope = this._newPreviewScope();
         this._listenDomEvent();
+    }
+
+    private _newPreviewScope(): PagePreviews {
+        return new PagePreviews(this.domNode!, this.muya.options.deferOffscreenPreviews ? this._scrollViewport : undefined);
+    }
+
+    private get _scrollViewport(): HTMLElement {
+        return this.muya.options.scrollViewport ?? this.muya.domNode;
+    }
+
+    private _buildBlocks(state: readonly TState[], scope: PagePreviews): Parent[] {
+        const { muya } = this;
+        const previous = muya.editor.buildingPreviewScope;
+        muya.editor.buildingPreviewScope = scope;
+        try {
+            return state.map(block => ScrollPage.loadBlock(block.name).create(muya, block));
+        }
+        catch (error) {
+            if (scope !== this.previewScope)
+                scope.dispose();
+            throw error;
+        }
+        finally {
+            muya.editor.buildingPreviewScope = previous;
+        }
     }
 
     override getState() {
@@ -82,12 +259,34 @@ export class ScrollPage extends Parent {
         const { eventCenter } = this.muya;
         const { domNode } = this;
 
-        eventCenter.attachDOMEvent(domNode!, 'click', this._clickHandler.bind(this));
+        this._clickEventId = eventCenter.attachDOMEvent(domNode!, 'click', this._clickHandler.bind(this));
     }
 
-    updateState(state: TState[]) {
+    updateState(state: TState[], previous?: readonly TState[], overlap?: { previous: number; next: number }) {
+        if (previous) {
+            try {
+                if (overlap && this._patchViewportBlocks(previous, state, overlap))
+                    return;
+                if (this._patchPreviewBlocks(previous, state))
+                    return;
+            }
+            catch (error) {
+                debug.warn(`Preview block reuse failed; rebuilding from state: ${String(error)}`);
+            }
+        }
         const { muya } = this;
-        const blocks = state.map(block => ScrollPage.loadBlock(block.name).create(muya, block));
+        const candidate = this._newPreviewScope();
+        const blocks = this._buildBlocks(state, candidate);
+        // Swap the DOM before changing block ownership so a failed replacement leaves the old page valid.
+        try {
+            this.domNode!.replaceChildren(...blocks.map(block => block.domNode!));
+        }
+        catch (error) {
+            candidate.dispose();
+            throw error;
+        }
+        this.previewScope?.dispose();
+        this.previewScope = candidate;
         muya.editor.contentTabs.dispose();
         muya.editor.foldBlocks.dispose();
         muya.ui.hideAllFloatTools();
@@ -99,10 +298,85 @@ export class ScrollPage extends Parent {
         for (const block of blocks)
             block.parent = this;
         this.children.append(...blocks);
-        // Atomic swap avoids a zero-child layout clamp while still removing stray native DOM nodes.
-        this.domNode!.replaceChildren(...blocks.map(block => block.domNode!));
         refreshFoldVisibility(this);
         muya.editor.refreshBlockViews(true);
+        muya.editor.syncPreviewVisibility();
+    }
+
+    private _patchViewportBlocks(
+        previous: readonly TState[],
+        next: readonly TState[],
+        overlap: { previous: number; next: number },
+    ): boolean {
+        const equal = (oldIndex: number, newIndex: number) =>
+            JSON.stringify(previous[oldIndex]) === JSON.stringify(next[newIndex]);
+        let oldStart = overlap.previous;
+        let newStart = overlap.next;
+        if (!previous[oldStart] || !next[newStart] || !equal(oldStart, newStart))
+            return false;
+        while (oldStart > 0 && newStart > 0 && equal(oldStart - 1, newStart - 1)) {
+            oldStart--;
+            newStart--;
+        }
+        let oldEnd = overlap.previous + 1;
+        let newEnd = overlap.next + 1;
+        while (oldEnd < previous.length && newEnd < next.length && equal(oldEnd, newEnd)) {
+            oldEnd++;
+            newEnd++;
+        }
+        const before = next.slice(0, newStart);
+        const after = next.slice(newEnd);
+        // Definition changes can invalidate the inline state of retained blocks.
+        if (JSON.stringify([previous.slice(0, oldStart), previous.slice(oldEnd), before, after]).includes(']:'))
+            return false;
+        const retained = this.find(oldStart) as Parent;
+        const added = this._buildBlocks([...before, ...after], this.previewScope!);
+        const removed = [
+            ...this.children.iterator(this.find(0), oldStart),
+            ...this.children.iterator(this.find(oldEnd), previous.length - oldEnd),
+        ];
+        for (const block of removed)
+            block.remove(ChangeSource.Api);
+        for (const block of added.slice(0, before.length))
+            this.insertBefore(block, retained, ChangeSource.Api);
+        for (const block of added.slice(before.length))
+            this.insertBefore(block, null, ChangeSource.Api);
+        this.muya.editor.refreshBlockViews();
+        return true;
+    }
+
+    private _patchPreviewBlocks(previous: readonly TState[], next: readonly TState[]): boolean {
+        const equal = (index: number, nextIndex: number) =>
+            JSON.stringify(previous[index]) === JSON.stringify(next[nextIndex]);
+        let first = 0;
+        const shared = Math.min(previous.length, next.length);
+        while (first < shared && equal(first, first))
+            first++;
+        let oldEnd = previous.length;
+        let newEnd = next.length;
+        while (oldEnd > first && newEnd > first && equal(oldEnd - 1, newEnd - 1)) {
+            oldEnd--;
+            newEnd--;
+        }
+        if (first === oldEnd && first === newEnd)
+            return true;
+        if (oldEnd + newEnd - 2 * first > 32)
+            return false;
+
+        const changed = next.slice(first, newEnd);
+        // A changed reference definition can affect inline rendering outside the replaced blocks.
+        if (JSON.stringify([previous.slice(first, oldEnd), changed]).includes(']:'))
+            return false;
+
+        const replacements = this._buildBlocks(changed, this.previewScope!);
+        const following = this.find(oldEnd) as Parent | null;
+        const removed = [...this.children.iterator(this.find(first), oldEnd - first)];
+        for (const block of removed)
+            block.remove(ChangeSource.Api);
+        for (const block of replacements)
+            this.insertBefore(block, following, ChangeSource.Api);
+        this.muya.editor.refreshBlockViews();
+        return true;
     }
 
     /** One undo step, preserving adjacent block instances; the caller restores the replacement's selection. */

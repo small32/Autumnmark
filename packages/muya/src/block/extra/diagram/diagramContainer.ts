@@ -35,6 +35,7 @@ class DiagramContainer extends Parent {
         this.tagName = 'pre';
         this.meta = meta;
         this.classList = ['mu-diagram-container'];
+        this.classList.push('mu-diagram-source', 'mu-code-panel');
         this.createDomNode();
     }
 

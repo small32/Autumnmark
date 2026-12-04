@@ -3,6 +3,75 @@
     <h4 v-if="!embedded">
       {{ t('preferences.editor.title') }}
     </h4>
+    <compound v-if="show('layout')">
+      <template #children>
+        <cur-select
+          id="setting-editorLayout"
+          :description="preferenceLabel('editorLayout')"
+          :value="editorLayout"
+          :options="[
+            { label: t('preferences.editor.layout.wysiwyg'), value: 'wysiwyg' },
+            { label: t('preferences.editor.layout.split'), value: 'split' }
+          ]"
+          :on-change="(value) => onSelectChange('editorLayout', value)"
+        />
+        <bool
+          id="setting-showTopFormatToolbar"
+          :description="preferenceLabel('showTopFormatToolbar')"
+          :notes="preferenceNotes('showTopFormatToolbar')"
+          :bool="showTopFormatToolbar"
+          :on-change="(value) => onSelectChange('showTopFormatToolbar', value)"
+        />
+        <cur-select
+          v-show="editorLayout === 'split'"
+          id="setting-splitSourcePosition"
+          :description="preferenceLabel('splitSourcePosition')"
+          :value="splitSourcePosition"
+          :options="[
+            { label: t('preferences.editor.layout.sourceLeft'), value: 'left' },
+            { label: t('preferences.editor.layout.sourceRight'), value: 'right' }
+          ]"
+          :on-change="(value) => onSelectChange('splitSourcePosition', value)"
+        />
+        <bool
+          v-show="editorLayout === 'split'"
+          id="setting-splitPreviewHighlight"
+          :description="preferenceLabel('splitPreviewHighlight')"
+          :bool="splitPreviewHighlight !== false"
+          :on-change="(value) => onSelectChange('splitPreviewHighlight', value)"
+        />
+        <cur-select
+          v-show="editorLayout === 'split'"
+          id="setting-splitPreviewHighlightStyle"
+          :description="preferenceLabel('splitPreviewHighlightStyle')"
+          :disable="splitPreviewHighlight === false"
+          :value="splitPreviewHighlightStyle ?? 'edge'"
+          :options="[
+            { label: t('preferences.editor.layout.highlightEdge'), value: 'edge' },
+            { label: t('preferences.editor.layout.highlightLift'), value: 'lift' }
+          ]"
+          :on-change="(value) => onSelectChange('splitPreviewHighlightStyle', value)"
+        />
+        <setting-row
+          v-if="editorLayout === 'split' && splitPreviewHighlight !== false && (splitPreviewHighlightStyle ?? 'edge') === 'edge'"
+          id="setting-splitPreviewHighlightEdgeColor"
+          :description="preferenceLabel('splitPreviewHighlightEdgeColor')"
+        >
+          <div class="highlight-edge-color">
+            <el-config-provider :locale="highlightColorLocale">
+              <el-color-picker
+                :model-value="splitPreviewHighlightEdgeColor"
+                :aria-label="preferenceLabel('splitPreviewHighlightEdgeColor')"
+                color-format="hex"
+                popper-class="pref-dropdown"
+                @change="(value) => onSelectChange('splitPreviewHighlightEdgeColor', value ?? '')"
+              />
+            </el-config-provider>
+            <span>{{ splitPreviewHighlightEdgeColor || t('preferences.editor.layout.highlightEdgeColorTheme') }}</span>
+          </div>
+        </setting-row>
+      </template>
+    </compound>
     <compound v-if="show('typography')">
       <template #head>
         <h6 class="title">
@@ -172,6 +241,26 @@
           :bool="autoCheck"
           :on-change="(value) => onSelectChange('autoCheck', value)"
         />
+        <cur-select
+          id="setting-selectAllBehavior"
+          :description="preferenceLabel('selectAllBehavior')"
+          :shortcut="selectAllShortcut"
+          :notes="selectAllNote"
+          :value="selectAllBehavior"
+          :options="[
+            { label: t('preferences.editor.writingBehavior.selectAllBehavior.document'), value: 'document' },
+            { label: t('preferences.editor.writingBehavior.selectAllBehavior.progressive'), value: 'progressive' }
+          ]"
+          :on-change="(value) => onSelectChange('selectAllBehavior', value)"
+        />
+        <cur-select
+          id="setting-copyParagraphNewlines"
+          :description="preferenceLabel('copyParagraphNewlines')"
+          :notes="preferenceNotes('copyParagraphNewlines')"
+          :value="copyParagraphNewlines"
+          :options="getCopyParagraphNewlinesOptions()"
+          :on-change="(value) => onSelectChange('copyParagraphNewlines', value)"
+        />
       </template>
     </compound>
 
@@ -252,7 +341,15 @@
 </template>
 
 <script setup lang="ts">
+import { ElColorPicker } from 'element-plus'
+import elementLocale from 'element-plus/es/locale/lang/en'
+import 'element-plus/es/components/color-picker/style/css'
+import { computed, onMounted } from 'vue'
+import COMMANDS from 'common/commands/constants'
 import { preferenceLabel, preferenceNotes } from '@/prefComponents/registry'
+import { useKeybindingsStore } from '@/store/keybindings'
+import { isMac } from '@/util'
+import { acceleratorToLabel } from '@/util/accelerator'
 
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
@@ -264,10 +361,12 @@ import Range from '../common/range/index.vue'
 import CurSelect from '../common/select/index.vue'
 import Bool from '../common/bool/index.vue'
 import TextBox from '../common/textBox/index.vue'
+import SettingRow from '../common/settingRow.vue'
 import {
   getTabSizeOptions,
   getEndOfLineOptions,
   getTextDirectionOptions,
+  getCopyParagraphNewlinesOptions,
   getTrimTrailingNewlineOptions,
   getDefaultEncodingOptions
 } from './config'
@@ -280,10 +379,36 @@ const show = (group: string): boolean => props.groups.includes('all') || props.g
 
 const { t } = useI18n()
 const preferenceStore = usePreferencesStore()
+const keybindings = useKeybindingsStore()
+const selectAllShortcut = computed(() => {
+  const binding = keybindings.commands.find(command => command.id === COMMANDS.EDIT_SELECT_ALL)
+  return acceleratorToLabel(binding?.accelerator ?? '', isMac)
+})
+onMounted(() => {
+  if (show('writing')) void keybindings.ensureLoaded()
+})
+
+const highlightColorLocale = computed(() => ({
+  ...elementLocale,
+  el: {
+    ...elementLocale.el,
+    colorpicker: {
+      ...elementLocale.el.colorpicker,
+      confirm: t('common.ok'),
+      clear: t('preferences.editor.layout.highlightEdgeColorTheme')
+    }
+  }
+}))
 
 const defaultEncodingOptions = getDefaultEncodingOptions()
 
 const {
+  editorLayout,
+  showTopFormatToolbar,
+  splitSourcePosition,
+  splitPreviewHighlight,
+  splitPreviewHighlightStyle,
+  splitPreviewHighlightEdgeColor,
   fontSize,
   editorFontFamily,
   lineHeight,
@@ -300,6 +425,8 @@ const {
   hideQuickInsertHint,
   hideLinkPopup,
   autoCheck,
+  selectAllBehavior,
+  copyParagraphNewlines,
   sourceCodeLineNumbers,
   autoNormalizeLineEndings,
   compactMode,
@@ -309,6 +436,10 @@ const {
   autoGuessEncoding,
   trimTrailingNewline
 } = storeToRefs(preferenceStore)
+
+const selectAllNote = computed(() => selectAllBehavior.value === 'progressive'
+  ? t('preferences.editor.writingBehavior.selectAllBehavior.progressiveNote')
+  : preferenceNotes('selectAllBehavior'))
 
 const onSelectChange = (type: keyof PreferencesState, value: unknown): void => {
   preferenceStore.SET_SINGLE_PREFERENCE({ type, value })
@@ -328,6 +459,22 @@ const changeLimit = (key: typeof compactLimitKeys[number], event: Event): void =
 </script>
 
 <style scoped>
+.highlight-edge-color {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--editorColor80);
+}
+
+.highlight-edge-color :deep(.el-color-picker) {
+  --el-component-size: var(--pref-control-height);
+  --el-border-color: var(--editorColor10);
+  --el-border-color-hover: var(--editorColor30);
+  --el-color-primary: var(--themeColor);
+  --el-text-color-placeholder: var(--editorColor80);
+  flex: none;
+}
+
 .compact-limits {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -133,7 +133,9 @@
       "screenshot": "Screenshot",
       "lineEnding": "Line Ending",
       "lineEndingCrlf": "CRLF(Windows)",
-      "lineEndingLf": "LF(Mac)"
+      "lineEndingLf": "LF(Mac)",
+      "copyAsSingleNewline": "Copy (Single Newline)",
+      "copyAsStandardMarkdown": "Copy (Standard Markdown)"
     },
     "paragraph": {
       "title": "Paragraph",
@@ -301,7 +303,9 @@
       "showInFolder": "Show in folder",
       "showInSideBar": "Show in Side Bar",
       "openContainingFolder": "Open Containing Folder in Side Bar"
-    }
+    },
+    "copyAsSingleNewline": "Copy (Single Newline)",
+    "copyAsStandardMarkdown": "Copy (Standard Markdown)"
   },
   "search": {
     "searchPlaceholder": "Search",
@@ -320,7 +324,15 @@
     "invalidRegex": "Invalid regular expression \"{pattern}\"",
     "regexMatchEmpty": "Regular expression matches empty string \"{pattern}\"",
     "searchResultInfo": "{matchCount} matches in {fileCount} files",
-    "searchLimited": "Searched limited to first {count} results"
+    "searchLimited": "Searched limited to first {count} results",
+    "regexShort": "Regex",
+    "jumpScanningHint": "Found {count} so far. You can enter a higher number to jump when it’s found.",
+    "jumpPositiveInteger": "Enter a positive whole number.",
+    "jumpWaiting": "Searching the entire document. Will jump when match {target} is found.",
+    "jumpLocating": "Locating match {target}…",
+    "jumpMissing": "Match {target} could not be found. The document has {count} matches.",
+    "jumpCancel": "Cancel jump",
+    "scanCount": "Searching the entire document · {count} found"
   },
   "sideBar": {
     "resize": "Resize sidebar",
@@ -363,7 +375,8 @@
       "resize": "Resize table of contents",
       "title": "Outline",
       "expandAll": "Expand all",
-      "collapseAll": "Collapse all"
+      "collapseAll": "Collapse all",
+      "unavailable": "Could not load the outline"
     },
     "icons": {
       "files": "Files",
@@ -554,9 +567,11 @@
         "restoreLayoutStateNote": "Restore window size, position, and layouts such as the sidebar on restart.",
         "restoreEditors": "Restore opened files",
         "restoreEditorsNote": "Reopen the previous file tabs on restart.",
-        "restoreViewState": "Restore reading positions and selections",
-        "restoreViewStateNote": "Return to the previous reading position and selection when restoring a file.",
-        "failure": "The settings could not be saved. Your previous settings are still in use."
+        "restoreViewState": "Restore selections and outline folding",
+        "restoreViewStateNote": "Restore the selection and collapsed headings when reopening a session.",
+        "failure": "The settings could not be saved. Your previous settings are still in use.",
+        "rememberDocumentScrollPosition": "Remember document scroll positions",
+        "rememberDocumentScrollPositionNote": "Reopen each document where you left off, even after restarting the app."
       },
       "pandoc": {
         "title": "Pandoc Conversion",
@@ -573,7 +588,7 @@
         "tocRight": "Right",
         "showOpenedFiles": "Show opened files",
         "autoReveal": "Reveal the active file in the sidebar",
-        "openFilesInPreviewMode": "Open sidebar files in preview tabs. Editing or double-clicking keeps the tab open.",
+        "openFilesInPreviewMode": "Open sidebar files in preview tabs. Editing the preview, or double-clicking the file in the sidebar, keeps the tab open.",
         "excludePatterns": "File tree exclusion rules",
         "excludePatternsNotes": "Paths matching any glob rule are excluded from the file tree. Press Enter to add a rule and click × to remove one; commas within a rule are preserved. Reopen the folder to fully apply changes.",
         "removePattern": "Remove",
@@ -652,7 +667,20 @@
         "title": "Writing preferences",
         "autoCloseBrackets": "Auto close brackets",
         "autoCompleteMarkdown": "Auto-pair Markdown markers",
-        "autoCloseQuotes": "Auto close quotes"
+        "autoCloseQuotes": "Auto close quotes",
+        "selectAllBehavior": {
+          "title": "Select All behavior",
+          "progressive": "Progressive selection",
+          "document": "Select entire document (default)",
+          "progressiveNote": "In the visual editor, select the current content first, then expand the selection with each press.",
+          "documentNote": "Select the entire document in the visual editor in one step."
+        },
+        "copyParagraphNewlines": {
+          "title": "Paragraph newlines when copying",
+          "note": "Controls paragraph spacing for normal copy without changing saved Markdown files. The alternate copy shortcut (default Ctrl+Shift+C / ⌘⇧C) always uses the other mode.",
+          "double": "Standard Markdown (double newline)",
+          "single": "Plain-text visual (single newline)"
+        }
       },
       "fileRepresentation": {
         "title": "File Representation",
@@ -692,6 +720,53 @@
         "compactCodeMaxLines": "Maximum visible code lines",
         "wrapCodeBlocks": "Wrap code blocks",
         "sourceCodeLineNumbers": "Show line numbers in source code mode"
+      },
+      "layout": {
+        "title": "Editing layout",
+        "topFormatToolbar": "Top formatting toolbar",
+        "topFormatToolbarNote": "Starts collapsed. Click the arrow above the editor to expand it. Turning this off hides the toolbar and the arrow.",
+        "formatToolbar": {
+          "fontSizePresets": "Font size presets",
+          "fontSizeHint": "Enter a positive size in px, pt, em, rem or %. A number alone uses px. Clear the field to restore the default.",
+          "expand": "Expand formatting toolbar",
+          "collapse": "Collapse formatting toolbar",
+          "close": "Close formatting toolbar",
+          "closed": "Top formatting toolbar closed",
+          "paragraphType": "Block type",
+          "default": "Default",
+          "mixed": "Mixed",
+          "custom": "Custom",
+          "small": "Small",
+          "large": "Large",
+          "fontFamily": "Font family",
+          "serif": "Serif",
+          "sansSerif": "Sans serif",
+          "monospace": "Monospace",
+          "colors": "Colors",
+          "textColor": "Text color",
+          "backgroundColor": "Background color",
+          "htmlDisabled": "Enable HTML in Markdown settings to use text colors, sizes, and fonts.",
+          "Gray": "Gray",
+          "Red": "Red",
+          "Orange": "Orange",
+          "Yellow": "Yellow",
+          "Green": "Green",
+          "Blue": "Blue",
+          "Purple": "Purple"
+        },
+        "wysiwyg": "WYSIWYG",
+        "split": "Split view",
+        "sourcePosition": "Split view order",
+        "highlightCurrentBlock": "Highlight current block in preview",
+        "highlightStyle": "Preview highlight style",
+        "highlightEdge": "Left edge bar",
+        "highlightLift": "Soft lift",
+        "highlightEdgeColor": "Left edge bar color",
+        "highlightEdgeColorTheme": "Follow theme",
+        "resizePanes": "Resize split panes",
+        "sourceLeft": "Source left, preview right",
+        "sourceRight": "Preview left, source right",
+        "preview": "Markdown preview"
       }
     },
     "image": {
@@ -1002,7 +1077,8 @@
       "findPrevious": "Find Previous",
       "replace": "Replace",
       "findInFolder": "Find in Folder",
-      "screenshot": "Screenshot"
+      "screenshot": "Screenshot",
+      "copyAlternateNewlines": "Copy with Alternate Paragraph Newlines"
     },
     "paragraph": {
       "heading1": "Heading 1",
@@ -1312,7 +1388,8 @@
     },
     "tabs": {
       "close": "Close {name}",
-      "preview": "{name}, preview tab"
+      "preview": "{name}, preview tab",
+      "loadingDocument": "Opening {name}…"
     }
   },
   "readingMode": {
@@ -1331,5 +1408,25 @@
     "viewImage": "View Image",
     "copyLink": "Copy Link Address",
     "resumed": "Edit Mode is on. Auto-save has resumed."
+  },
+  "largeFile": {
+    "formattedCopyLimit": "Formatted copy is unavailable for selections beyond the current view. Use Copy or select a smaller range.",
+    "statisticsUnavailable": "Full document statistics unavailable",
+    "pdfLimit": "The document exceeds the {limit} input limit for PDF export.",
+    "pasteLimit": "The clipboard text exceeds the {limit} paste limit.",
+    "replaceBlockLimit": "A Markdown block is too large for Replace All. For plain-text replacement, switch to source mode.",
+    "diskSpace": "There is not enough disk space to save the document or its undo history.",
+    "unbufferedOpenLimit": "The document is too large to load without paging. Check the file encoding.",
+    "clipboardLimit": "The selected text exceeds the {limit} clipboard limit. Select a smaller range and try again.",
+    "locating": "Locating in document…",
+    "searchScanning": "Searching the entire document…",
+    "searchRegexScope": "Use query as RegEx (matches within each line)",
+    "searchLongLine": "A line is too long for regular expression search. Use a text query.",
+    "searchFailed": "Could not finish searching the document.",
+    "replacementScan": "Scanning document… {percent}%",
+    "replacementApply": "Applying replacements…",
+    "editLimit": "Save pending edits before adding more text.",
+    "reopen": "The file changed on disk. Reopen it to load the current version.",
+    "exportLimit": "This document is too large for the requested export or print format."
   }
 }

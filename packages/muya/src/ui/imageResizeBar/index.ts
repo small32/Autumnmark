@@ -1,6 +1,8 @@
 import type { Muya } from '../../index';
+import type { TImageWidth } from '../../utils/image';
 import { autoUpdate } from '@floating-ui/dom';
 import { linkedImageAt } from '../../inline/linkedImage';
+import { findContentDOM } from '../../selection/dom';
 import { SelectionType } from '../../selection/types';
 import { isHTMLElement, isMouseEvent } from '../../utils';
 
@@ -13,24 +15,66 @@ const VERTICAL_BAR = ['left', 'right'];
 
 const CIRCLE_RADIO = 5;
 const BAR_HEIGHT = 50;
+const FULL_WIDTH_SNAP_PX = 2;
+
+function measureAvailableWidth(container: HTMLElement): number {
+    const style = getComputedStyle(container);
+    const padding = (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0);
+    const inner = container.clientWidth > 0
+        ? container.clientWidth - padding
+        : container.getBoundingClientRect().width - padding;
+    return Math.max(0, Math.round(inner));
+}
+
+function measureImageAvailableWidth(image: HTMLImageElement): number {
+    const compactBody = image.closest<HTMLElement>('.mu-compact-image-body');
+    const content = findContentDOM(image);
+    const compactWidth = compactBody ? measureAvailableWidth(compactBody) : 0;
+    const container = compactWidth > 0 ? compactBody : content;
+    if (!container)
+        return 0;
+    const cell = container.closest<HTMLElement>('.mu-table-cell');
+    if (cell) {
+        const table = cell.closest<HTMLElement>('.mu-table-inner');
+        const hasCustomColumns = !!table?.querySelector('.mu-table-cell-fill, .mu-table-cell[style*="--mu-cell-width"]');
+        const cellHasExplicitWidth = cell.classList.contains('mu-table-cell-fill')
+            || cell.style.getPropertyValue('--mu-cell-width').trim().length > 0;
+        // Companion columns in custom-width tables shrink-wrap their image, so dragging right would immediately snap to 100%.
+        if (hasCustomColumns && !cellHasExplicitWidth)
+            return 0;
+    }
+    return compactWidth > 0 ? compactWidth : measureAvailableWidth(container);
+}
 
 export class ImageResizeBar {
     static pluginName = 'transformer';
     private _reference: HTMLElement | null = null;
-    private _commitWidth: ((width: number, height?: number) => void) | null = null;
+    private _commitWidth: ((width: TImageWidth, height?: number) => void) | null = null;
     private _height?: number;
     private _readout?: HTMLElement;
     private _snap: ReturnType<typeof snapPictureWidth>;
 
     private _movingAnchor: string | null = null;
     private _status: boolean = false;
-    private _width: number | null = null;
+    private _width: TImageWidth | null = null;
     // Pointer position and image width as of mousedown. Writing a width moves
     // the image's own edges, so live geometry is not a usable reference while
     // dragging — only this snapshot is (#5392).
-    private _dragStart: { clientX: number; width: number; ratio: number; explicitHeight: boolean; lastX?: number; peers: ReturnType<typeof picturesOnRow> } | null = null;
+    private _dragStart: {
+        clientX: number;
+        width: number;
+        maxWidth: number;
+        ratio: number;
+        explicitHeight: boolean;
+        wrapper: HTMLElement | null;
+        initialFullWidth: boolean;
+        initialWidthAttr: string | null;
+        initialHeightAttr: string | null;
+        lastX?: number;
+        peers: ReturnType<typeof picturesOnRow>;
+    } | null = null;
+
     private _eventId: string[] = [];
-    private _lastScrollTop: number | null = null;
     private _resizing: boolean = false;
     // Stops the autoUpdate reposition loop set up in `_render`.
     private _cleanup: (() => void) | null = null;
@@ -48,31 +92,14 @@ export class ImageResizeBar {
     private _listen() {
         const { eventCenter, domNode } = this.muya;
 
-        const scrollHandler = (event: Event) => {
-            if (!isHTMLElement(event.target))
-                return;
-            if (typeof this._lastScrollTop !== 'number') {
-                this._lastScrollTop = event.target.scrollTop;
-
-                return;
-            }
-
-            // only when scroll distance great than 50px, then hide the float box.
-            if (
-                !this._resizing
-                && this._status
-                && Math.abs(event.target.scrollTop - this._lastScrollTop) > 50
-            ) {
-                this.hide();
-            }
-        };
-
         eventCenter.on('selection-change', ({ selection }) => {
             const image = selection?.kind === SelectionType.IMAGE ? selection.context : null;
             if (!this.muya.isReadOnly && image?.domNode) {
                 const { block, imageInfo, domNode } = image;
                 this._show(domNode, (width, height) => {
-                    if (height === undefined)
+                    if (width === '100%')
+                        block.updateImageAttributes(imageInfo, { width: '100%', height: undefined });
+                    else if (height === undefined)
                         block.updateImage(imageInfo, 'width', String(width));
                     else
                         block.updateImageAttributes(imageInfo, { width: String(width), height: String(height) });
@@ -109,13 +136,12 @@ export class ImageResizeBar {
                 return;
             this.hide();
         });
-        eventCenter.attachDOMEvent(findScrollContainer(domNode), 'scroll', scrollHandler);
         eventCenter.attachDOMEvent(this._container, 'dragstart', event =>
             event.preventDefault());
         eventCenter.attachDOMEvent(document.body, 'mousedown', this._mouseDown);
     }
 
-    private _show(reference: HTMLElement, commit: (width: number, height?: number) => void) {
+    private _show(reference: HTMLElement, commit: (width: TImageWidth, height?: number) => void) {
         if (this._reference !== reference)
             this.hide();
         this._reference = reference;
@@ -145,18 +171,21 @@ export class ImageResizeBar {
         this._update();
         // Reposition the handles whenever the image moves (window/ancestor
         // resize, sidebar toggle, scroll), so they stay attached to it (#2939).
-        const viewport = this._reference.closest('.mu-compact-image-body')?.parentElement;
+        const compactViewport = this._reference.closest('.mu-compact-image-body')?.parentElement;
+        const editorViewport = findScrollContainer(this.muya.domNode, document.documentElement);
         const update = () => this._update();
         const stopPositioning = autoUpdate(this._reference, this._container, update);
-        const observer = viewport && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
-        if (viewport) {
-            observer?.observe(viewport);
-            viewport.addEventListener('scroll', update);
+        const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+        if (editorViewport !== document.documentElement)
+            observer?.observe(editorViewport);
+        if (compactViewport) {
+            observer?.observe(compactViewport);
+            compactViewport.addEventListener('scroll', update);
         }
         this._cleanup = () => {
             stopPositioning();
             observer?.disconnect();
-            viewport?.removeEventListener('scroll', update);
+            compactViewport?.removeEventListener('scroll', update);
         };
         eventCenter.emit('muya-float', this, true);
     }
@@ -172,23 +201,37 @@ export class ImageResizeBar {
     }
 
     private _update() {
-        if (!this._reference?.isConnected) {
+        const reference = this._reference;
+        if (!reference?.isConnected) {
             this.hide();
             return;
         }
-        const rect = this._reference!.getBoundingClientRect();
-        // A compact preview can crop or scroll the bitmap without changing its intrinsic dimensions.
-        const viewport = this._reference!.closest<HTMLElement>('.mu-compact-limited:not(.mu-compact-expanded)');
-        const clip = viewport?.getBoundingClientRect();
-        const top = clip ? Math.max(rect.top, clip.top) : rect.top;
-        const bottom = clip ? Math.min(rect.bottom, clip.bottom) : rect.bottom;
-        const height = clip ? Math.min(BAR_HEIGHT, Math.max(0, bottom - top)) : BAR_HEIGHT;
+        const rect = reference.getBoundingClientRect();
+        const viewport = findScrollContainer(this.muya.domNode, document.documentElement);
+        const viewportRect = viewport === document.documentElement ? null : viewport.getBoundingClientRect();
+        const scrollportTop = viewportRect ? viewportRect.top + viewport.clientTop : 0;
+        const viewportTop = Math.max(0, scrollportTop);
+        const viewportBottom = viewportRect ? Math.min(window.innerHeight, scrollportTop + viewport.clientHeight) : window.innerHeight;
+        const compact = reference.closest('.mu-compact-limited:not(.mu-compact-expanded)')?.getBoundingClientRect();
+        const top = Math.max(rect.top, viewportTop, compact?.top ?? viewportTop);
+        const bottom = Math.min(rect.bottom, viewportBottom, compact?.bottom ?? viewportBottom);
+        this._container.hidden = bottom <= top;
+        if (this._container.hidden)
+            return;
+
+        // The overlay lives under document.body, outside the editor's overflow clip.
+        this._container.style.top = `${viewportTop}px`;
+        this._container.style.bottom = `${window.innerHeight - viewportBottom}px`;
+        let height = Math.min(BAR_HEIGHT, viewportBottom - viewportTop);
+        if (compact || top > rect.top || bottom < rect.bottom)
+            height = Math.min(height, bottom - top);
+        const barTop = Math.min(Math.max(viewportTop, (top + bottom - height) / 2), viewportBottom - height);
         // Tiny pictures still need a click target between their two handles.
         const overlap = rect.width < 4 * CIRCLE_RADIO ? 0 : CIRCLE_RADIO;
         VERTICAL_BAR.forEach((c) => {
             const bar: HTMLDivElement = this._container.querySelector(`.${c}`)!;
             bar.style.height = `${height}px`;
-            bar.style.top = `${(top + bottom - height) / 2}px`;
+            bar.style.top = `${barTop - viewportTop}px`;
 
             switch (c) {
                 case 'left':
@@ -222,11 +265,18 @@ export class ImageResizeBar {
         if (!image || !isMouseEvent(event))
             return;
         const rect = image.getBoundingClientRect();
+        const wrapper = image.closest<HTMLElement>('.mu-inline-image, .mu-embedded-picture');
+        const fullWidthTarget = wrapper ?? image;
         this._dragStart = {
             clientX: event.clientX,
             width: rect.width,
+            maxWidth: measureImageAvailableWidth(image),
             ratio: rect.height > 0 ? rect.width / rect.height : 1,
             explicitHeight: image.hasAttribute('height'),
+            wrapper,
+            initialFullWidth: fullWidthTarget.classList.contains('mu-image-full-width'),
+            initialWidthAttr: image.getAttribute('width'),
+            initialHeightAttr: image.getAttribute('height'),
             peers: picturesOnRow(image, rect.top),
         };
         this._readout = document.createElement('output');
@@ -286,12 +336,14 @@ export class ImageResizeBar {
         const requested = dragStart.width + delta;
         const freeWidth = Math.max(50, Math.trunc(requested));
         let snap = shift ? snapPictureWidth(requested, dragStart.ratio, image.getBoundingClientRect().top, dragStart.peers) : undefined;
-        this._setDisplayWidth(image, snap?.width ?? freeWidth);
-        if (snap && Math.abs(snap.element.getBoundingClientRect().top - image.getBoundingClientRect().top) >= 2) {
-            // Crossing a wrap boundary can move the proposed match onto the next row.
-            snap = undefined;
-            this._setDisplayWidth(image, freeWidth);
-        }
+        snap = this._applyResizedWidth(
+            image,
+            requested,
+            freeWidth,
+            dragStart.maxWidth,
+            snap,
+            width => this._setDisplayWidth(image, width),
+        );
         if (this._snap?.element !== snap?.element) {
             this._snap?.element.classList.remove('mu-image-snap-target');
             snap?.element.classList.add('mu-image-snap-target');
@@ -300,13 +352,62 @@ export class ImageResizeBar {
         this._update();
     }
 
-    private _setDisplayWidth(image: HTMLImageElement, width: number) {
+    private _applyResizedWidth(
+        image: HTMLImageElement,
+        requested: number,
+        freeWidth: number,
+        maxWidth: number,
+        snap: ReturnType<typeof snapPictureWidth>,
+        apply: (width: TImageWidth) => void,
+    ): ReturnType<typeof snapPictureWidth> {
+        const fullWidth = maxWidth > 0 && requested >= maxWidth - FULL_WIDTH_SNAP_PX;
+        let nextSnap = snap && maxWidth > 0 && snap.width >= maxWidth - FULL_WIDTH_SNAP_PX ? undefined : snap;
+        const fallbackWidth: TImageWidth = fullWidth ? '100%' : freeWidth;
+        apply(nextSnap?.width ?? fallbackWidth);
+        if (nextSnap && Math.abs(nextSnap.element.getBoundingClientRect().top - image.getBoundingClientRect().top) >= 2) {
+            // Crossing a wrap boundary can move the proposed match onto the next row.
+            nextSnap = undefined;
+            apply(fallbackWidth);
+        }
+        return nextSnap;
+    }
+
+    private _setDisplayWidth(image: HTMLImageElement, width: TImageWidth) {
+        const fullWidthTarget = this._dragStart?.wrapper ?? image;
         this._width = width;
+        if (width === '100%') {
+            fullWidthTarget.classList.add('mu-image-full-width');
+            image.setAttribute('width', '100%');
+            this._height = undefined;
+            image.removeAttribute('height');
+            return;
+        }
+        fullWidthTarget.classList.remove('mu-image-full-width');
         image.setAttribute('width', String(width));
         if (this._dragStart?.explicitHeight && this._dragStart.ratio > 0) {
             this._height = Math.max(1, Math.round(width / this._dragStart.ratio));
             image.setAttribute('height', String(this._height));
         }
+        else {
+            this._height = undefined;
+        }
+    }
+
+    private _restoreDisplayWidth() {
+        const image = this._image;
+        const dragStart = this._dragStart;
+        if (!image || !dragStart)
+            return;
+        const fullWidthTarget = dragStart.wrapper ?? image;
+        fullWidthTarget.classList.toggle('mu-image-full-width', dragStart.initialFullWidth);
+        if (dragStart.initialWidthAttr === null)
+            image.removeAttribute('width');
+        else
+            image.setAttribute('width', dragStart.initialWidthAttr);
+        if (dragStart.initialHeightAttr === null)
+            image.removeAttribute('height');
+        else
+            image.setAttribute('height', dragStart.initialHeightAttr);
     }
 
     private _showSize(rect: DOMRect, axis: 'width' | 'height' | null) {
@@ -315,13 +416,19 @@ export class ImageResizeBar {
         if (!output || !handle)
             return;
         const status = axis ? this.muya.i18n.t(axis === 'width' ? 'Same width' : 'Same height') : '';
-        const label = `${Math.round(rect.width)} × ${Math.round(rect.height)} px${status ? ` · ${status}` : ''}`;
+        const dimensions = `${Math.round(rect.width)} × ${Math.round(rect.height)} px`;
+        const isFullWidth = this._width === '100%';
+        const label = isFullWidth
+            ? `100% (${dimensions})`
+            : `${dimensions}${status ? ` · ${status}` : ''}`;
         if (output.textContent !== label)
             output.textContent = label;
         const bar = handle.getBoundingClientRect();
+        const viewport = this._container.getBoundingClientRect();
         const x = this._movingAnchor === 'left' ? bar.left - output.offsetWidth - 6 : bar.right + 6;
-        output.style.left = `${Math.max(4, Math.min(x, window.innerWidth - output.offsetWidth - 4))}px`;
-        output.style.top = `${Math.max(4, Math.min(bar.top + (bar.height - output.offsetHeight) / 2, window.innerHeight - output.offsetHeight - 4))}px`;
+        const y = bar.top - viewport.top + (bar.height - output.offsetHeight) / 2;
+        output.style.left = `${Math.max(4, Math.min(x, viewport.width - output.offsetWidth - 4))}px`;
+        output.style.top = `${Math.max(0, Math.min(y, viewport.height - output.offsetHeight))}px`;
     }
 
     private _mouseUp = (event: Event) => {
@@ -331,18 +438,21 @@ export class ImageResizeBar {
             return;
         }
         this._detachResizeListeners();
+        this._resizing = false;
 
-        if (typeof this._width === 'number' && this._commitWidth && !this.muya.isReadOnly) {
-            if (this._height === undefined)
+        if (this._width !== null && this._commitWidth && !this.muya.isReadOnly) {
+            if (this._width === '100%' || this._height === undefined)
                 this._commitWidth(this._width);
             else
                 this._commitWidth(this._width, this._height);
             this.hide();
         }
+        else if (this._width !== null) {
+            this._restoreDisplayWidth();
+        }
 
         this._width = null;
         this._dragStart = null;
-        this._resizing = false;
         this._movingAnchor = null;
     };
 
@@ -360,6 +470,9 @@ export class ImageResizeBar {
 
     hide() {
         const { eventCenter } = this.muya;
+        if (this._resizing) {
+            this._restoreDisplayWidth();
+        }
         this._cleanup?.();
         this._cleanup = null;
         this._detachResizeListeners();

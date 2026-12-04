@@ -37,6 +37,26 @@ export function getReferenceDefinition(blockOrState: Pick<IParagraphState, 'text
     };
 }
 
+function* paragraphsIn(state: readonly TState[]): Generator<IParagraphState> {
+    const stack: Iterator<TState>[] = [state[Symbol.iterator]()];
+    while (stack.length) {
+        const next = stack[stack.length - 1].next();
+        if (next.done) {
+            stack.pop();
+            continue;
+        }
+        const block = next.value;
+        if (block.name === 'paragraph')
+            yield block;
+        else if ('children' in block && Array.isArray(block.children))
+            stack.push(block.children[Symbol.iterator]());
+    }
+}
+
+export function getReferenceDefinitionParagraphs(block: TState): IParagraphState[] {
+    return Array.from(paragraphsIn([block])).filter(paragraph => parseReferenceDefinition(paragraph.text));
+}
+
 export class ReferenceDefinitionIndex {
     private _labelsState: readonly TState[] | null = null;
     private _labels: Labels = new Map();
@@ -47,22 +67,10 @@ export class ReferenceDefinitionIndex {
             return this._labels;
 
         const labels = new Map();
-        const stack: Iterator<TState>[] = [state[Symbol.iterator]()];
-        while (stack.length) {
-            const next = stack[stack.length - 1].next();
-            if (next.done) {
-                stack.pop();
-                continue;
-            }
-            const state = next.value;
-            if (state.name === 'paragraph') {
-                const { label, info } = read(state);
-                if (label && info && !labels.has(label))
-                    labels.set(label, info);
-            }
-            else if ('children' in state && Array.isArray(state.children)) {
-                stack.push(state.children[Symbol.iterator]());
-            }
+        for (const paragraph of paragraphsIn(state)) {
+            const { label, info } = read(paragraph);
+            if (label && info && !labels.has(label))
+                labels.set(label, info);
         }
 
         this._labels = labels;

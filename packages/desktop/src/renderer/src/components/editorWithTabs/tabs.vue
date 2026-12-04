@@ -12,18 +12,21 @@
           v-for="file of tabs"
           :key="file.id"
           :title="file.pathname"
-          :aria-current="currentFile?.id === file.id || undefined"
+          :aria-current="selectedTabId === file.id || undefined"
           :aria-label="
             file.isPreview ? t('editor.tabs.preview', { name: file.filename }) : file.filename
           "
           :class="{
-            active: currentFile?.id === file.id,
+            active: selectedTabId === file.id,
             preview: file.isPreview,
             unsaved: !file.isSaved
           }"
           :data-id="file.id"
-          @click.stop="selectFile(file)"
+          @pointerenter="handleTabPointerEnter($event, file)"
+          @pointerleave="cancelTabHover"
+          @click.stop="selectFile($event, file)"
           @click.middle.stop.prevent="removeFileInTab(file)"
+          @dblclick.stop="handleTabDblClick($event, file)"
           @contextmenu.prevent="handleContextMenu($event, file)"
         >
           <el-icon
@@ -35,12 +38,16 @@
             <Lock />
           </el-icon>
           <span>{{ file.filename }}</span>
-          <span class="unsaved-dot" />
+          <span
+            class="unsaved-dot"
+            aria-hidden="true"
+          />
           <button
             type="button"
             class="plain-button close-icon"
             :aria-label="t('editor.tabs.close', { name: file.filename })"
             @click.stop="removeFileInTab(file)"
+            @dblclick.stop
           >
             <el-icon :size="12">
               <Close />
@@ -66,32 +73,96 @@
 
 <script setup lang="ts">
 import { ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
-import { useEditorStore } from '@/store/editor'
+import { useEditorStore, type PrepareTabActivation } from '@/store/editor'
 import { storeToRefs } from 'pinia'
 import { useTabReorder } from '../useTabReorder'
 import { Plus, Close, Lock } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
 import IconTooltip from '@/components/iconTooltip/index.vue'
 import { showContextMenu } from '../../contextMenu/tabs'
+import { cancelTabHover, notifyTabHover } from '@/services/tabPrewarm'
 import type { IFileState } from '@shared/types/files'
 
 const { t } = useI18n()
 const editorStore = useEditorStore()
+const props = defineProps<{
+  canActivateImmediately: (file: IFileState) => boolean
+  prepareTabActivation: PrepareTabActivation
+}>()
 
-const { currentFile, tabs } = storeToRefs(editorStore)
+const { selectedTabId, tabs } = storeToRefs(editorStore)
+
+// Delay scrolling a pointer-clicked overflow tab until the OS double-click window passes (Windows default 500ms).
+const CLICK_SCROLL_DELAY_MS = 500
 
 const tabContainer = ref<HTMLElement | null>(null)
 const tabDropContainer = ref<HTMLElement | null>(null)
-useTabReorder(tabDropContainer, tabContainer, 'horizontal')
+const tabReorder = useTabReorder(tabDropContainer, tabContainer, 'horizontal')
 
-const selectFile = (file: IFileState) => {
-  if (file.id !== currentFile.value?.id) {
-    editorStore.UPDATE_CURRENT_FILE(file)
+let lastPrimaryClickTabId: string | null = null
+let pendingClickScrollTabId: string | null = null
+let scrollDelayTimer: ReturnType<typeof setTimeout> | null = null
+
+const cancelDeferredScroll = (): void => {
+  if (scrollDelayTimer !== null) {
+    clearTimeout(scrollDelayTimer)
+    scrollDelayTimer = null
   }
 }
 
-const removeFileInTab = (file: IFileState) => {
+const scheduleDeferredScroll = (): void => {
+  cancelDeferredScroll()
+  scrollDelayTimer = setTimeout(() => {
+    scrollDelayTimer = null
+    pendingClickScrollTabId = null
+    nextTick(scrollActiveTabIntoView)
+  }, CLICK_SCROLL_DELAY_MS)
+}
+
+const handleTabPointerEnter = (event: PointerEvent, file: IFileState): void => {
+  if (event.pointerType !== 'touch' && file.id && file.id !== selectedTabId.value) {
+    notifyTabHover(file.id)
+  }
+}
+
+const selectFile = (event: MouseEvent, file: IFileState): void => {
+  const isSelected = file.id === selectedTabId.value
+  if (event.detail === 1) {
+    lastPrimaryClickTabId = file.id
+    if (isSelected) {
+      pendingClickScrollTabId = file.id
+      scheduleDeferredScroll()
+    }
+  } else if (lastPrimaryClickTabId !== file.id) {
+    lastPrimaryClickTabId = null
+  }
+
+  if (!isSelected) {
+    pendingClickScrollTabId = file.id
+    if (props.canActivateImmediately(file)) {
+      editorStore.UPDATE_CURRENT_FILE(file)
+    } else {
+      editorStore.SELECT_TAB_AFTER_PAINT(file.id, props.prepareTabActivation)
+    }
+  }
+}
+
+const removeFileInTab = (file: IFileState): void => {
   editorStore.CLOSE_TAB(file)
+}
+
+const handleTabDblClick = (event: MouseEvent, file: IFileState): void => {
+  const clickedTabId = lastPrimaryClickTabId
+  lastPrimaryClickTabId = null
+
+  if (event.button !== 0) return
+  if (event.target instanceof Element && event.target.closest('button')) return
+  if (tabReorder.isDblClickSuppressed()) {
+    tabReorder.clearDblClickSuppression()
+    return
+  }
+  if (clickedTabId !== file.id) return
+  removeFileInTab(file)
 }
 
 const newFile = () => {
@@ -118,6 +189,10 @@ const scrollActiveTabIntoView = () => {
 }
 
 const handleTabScroll = (event: WheelEvent) => {
+  cancelDeferredScroll()
+  pendingClickScrollTabId = null
+  lastPrimaryClickTabId = null
+
   // Use mouse wheel value first but prioritize X value more (e.g. touchpad input).
   let delta = event.deltaY
   if (event.deltaX !== 0) {
@@ -137,9 +212,24 @@ const handleContextMenu = (event: MouseEvent, tab: IFileState) => {
 }
 
 watch(
-  () => currentFile.value?.id,
-  () => {
+  selectedTabId,
+  (activeId) => {
+    const deferScroll = !!activeId && activeId === pendingClickScrollTabId
+    pendingClickScrollTabId = null
+    cancelDeferredScroll()
+    if (deferScroll) {
+      scheduleDeferredScroll()
+      return
+    }
+    lastPrimaryClickTabId = null
     nextTick(scrollActiveTabIntoView)
+  }
+)
+
+watch(
+  () => tabs.value.map((tab) => tab.id).join('\0'),
+  () => {
+    lastPrimaryClickTabId = null
   }
 )
 
@@ -148,6 +238,8 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  cancelDeferredScroll()
+  cancelTabHover()
   tabContainer.value?.removeEventListener('wheel', handleTabScroll)
 })
 </script>
@@ -210,6 +302,7 @@ onBeforeUnmount(() => {
   & > li {
     transition: background-color 0.15s ease-in-out;
     position: relative;
+    isolation: isolate;
     padding: 0 28px 0 8px;
     cursor: pointer;
     color: var(--editorColor60);
@@ -219,6 +312,17 @@ onBeforeUnmount(() => {
     border-radius: 6px;
     display: flex;
     align-items: center;
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: inherit;
+      background: var(--themeColor10);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.15s ease-in-out;
+    }
     &[aria-grabbed='true'] {
       color: var(--editorColor30) !important;
     }
@@ -236,7 +340,7 @@ onBeforeUnmount(() => {
     &:focus {
       outline: none;
     }
-    &:hover {
+    &:not(.active):hover {
       background: var(--editorColor04);
     }
     &:hover > .close-icon,
@@ -259,27 +363,27 @@ onBeforeUnmount(() => {
       border-radius: 50%;
       background: var(--themeColor);
       flex-shrink: 0;
+      pointer-events: none;
     }
   }
   & > li.unsaved {
-    & > .close-icon {
-      opacity: 0;
-    }
     & > .unsaved-dot {
       display: block;
     }
-    &:has(> .close-icon:hover) > .close-icon,
-    & > .close-icon:focus-visible {
-      opacity: 1;
-    }
-    &:has(> .close-icon:hover) > .unsaved-dot,
-    &:focus-within > .unsaved-dot {
+    &:hover > .unsaved-dot,
+    &:has(> .close-icon:focus-visible) > .unsaved-dot {
       visibility: hidden;
     }
   }
   & > li.active {
-    background: var(--themeColor10);
+    animation: none;
+    transition: none;
     color: var(--editorColor80);
+    &::before {
+      opacity: 1;
+      animation: none;
+      transition: none;
+    }
   }
   & > li.preview > span {
     font-style: italic;

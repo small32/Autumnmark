@@ -72,6 +72,27 @@ export function resolveEndpoint(node: Node, offset: number): IAnchorFocusInfo | 
     };
 }
 
+export function findHtmlPreviewFigure(node: Node): HTMLElement | null {
+    const element = node instanceof Element ? node : node.parentElement;
+    const preview = getBlock(element?.closest(`.${CLASS_NAMES.MU_HTML_PREVIEW}`));
+    return preview?.blockName === 'html-preview' ? preview.parent?.domNode ?? null : null;
+}
+
+export function resolveHtmlFigureBoundary(node: Node, offset: number): IAnchorFocusInfo | null {
+    if (!(node instanceof Element) || (offset !== 0 && offset !== node.childNodes.length))
+        return null;
+
+    const figure = getBlock(node);
+    if (!figure?.isParent() || figure.blockName !== 'html-block')
+        return null;
+
+    const block = figure.firstContentInDescendant();
+    if (!block?.outMostBlock)
+        return null;
+
+    return { offset: offset === 0 ? 0 : block.text.length, block, path: block.path };
+}
+
 function textLengthBeforeChild(element: Node, index: number): number {
     const children = element.childNodes;
     const end = Math.min(index, children.length);
@@ -86,7 +107,7 @@ function textLengthBeforeChild(element: Node, index: number): number {
     return length;
 }
 
-function caretAt(doc: Document, x: number, y: number): { node: Node; offset: number } | null {
+export function caretAt(doc: Document, x: number, y: number): { node: Node; offset: number } | null {
     const position = doc.caretPositionFromPoint?.(x, y);
     if (position)
         return { node: position.offsetNode, offset: position.offset };

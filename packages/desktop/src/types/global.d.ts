@@ -51,6 +51,7 @@ declare global {
     readImageInput(kind?: 'video'): Promise<ClipboardImageInput>
     writeText(text: string): Promise<boolean>
     readText(): Promise<string>
+    readPasteText(): Promise<string | null>
     guessFilePath(): Promise<string | null>
     writeImage(bytes: Uint8Array, options?: ClipboardImageWriteOptions): Promise<boolean>
     beginImageCopy(marker?: string): Promise<number | null>
@@ -215,13 +216,18 @@ declare global {
     // Set by the legacy editor store at runtime; consumed by muya internals.
     DIRNAME: string
     marktext?: {
-      env?: { windowId: number; type?: string | null; micaTitleBar?: boolean; [key: string]: unknown }
+      env?: {
+        windowId: number
+        type?: string | null
+        micaTitleBar?: boolean
+        readonly titleBarStyle?: 'custom' | 'native'
+        [key: string]: unknown
+      }
       initialState?: {
         codeFontFamily?: string | null
         codeFontSize?: string | null
         hideScrollbar?: boolean
         theme?: string | null
-        titleBarStyle?: string | null
         [key: string]: unknown
       }
       paths?: { ripgrepBinaryPath?: string; [key: string]: unknown }

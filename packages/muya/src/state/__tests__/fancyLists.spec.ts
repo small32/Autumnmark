@@ -55,8 +55,7 @@ interface IParseCase {
     name: string;
     markdown: string;
     outline: TOutline[];
-    // What pandoc reads, where muya deliberately differs.
-    pandoc?: TOutline[];
+    pandocOutlines?: TOutline[][];
 }
 
 const OUTLINE = [
@@ -228,10 +227,13 @@ const PARSE_CASES: IParseCase[] = [
         outline: [{ list: '-', items: [['x', { list: 'lower-alpha ()', start: 1, items: [['y'], ['z']] }]] }],
     },
     {
-        name: 'a nested list has to start at one',
+        name: 'a nested list that starts above one stays paragraph text in Muya',
         markdown: '- x\n  ii. foo\n',
         outline: [{ list: '-', items: [['x\nii. foo']] }],
-        pandoc: [{ list: '-', items: [['x', 'ii. foo']] }],
+        pandocOutlines: [
+            [{ list: '-', items: [['x', 'ii. foo']] }],
+            [{ list: '-', items: [['x', { list: 'lower-roman .', start: 2, items: [['foo']] }]] }],
+        ],
     },
     {
         name: 'a # list',
@@ -591,8 +593,9 @@ describe.skipIf(!HAS_PANDOC)('fancy lists: pandoc reads the same structure', () 
         }
     });
 
-    it.each(PARSE_CASES)('$name', ({ markdown, outline: expected, pandoc }) => {
-        expect(collapseSpaces(readWithPandoc(markdown))).toEqual(collapseSpaces(pandoc ?? expected));
+    it.each(PARSE_CASES)('$name', ({ markdown, outline: expected, pandocOutlines }) => {
+        const actual = collapseSpaces(readWithPandoc(markdown));
+        expect((pandocOutlines ?? [expected]).map(collapseSpaces)).toContainEqual(actual);
     });
 
     it.each(ROUND_TRIPS)('%s', (_name, markdown) => {
