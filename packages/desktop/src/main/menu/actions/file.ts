@@ -121,7 +121,7 @@ const handleResponseForExport = async(e: IpcMainInvokeEvent, payload: ExportPayl
   const pathname = buffer?.pathname ?? payload.pathname
   const extension = (EXTENSION_HASN as Record<string, string>)[type]
   const dirname = pathname ? path.dirname(pathname) : getPath('documents')
-  const nakedFilename = sanitizeFilename(pathname ? path.basename(pathname, '.md') : title)
+  const nakedFilename = sanitizeFilename(pathname ? path.basename(pathname, path.extname(pathname)) : title)
 
   const defaultPath = path.join(dirname, `${nakedFilename}${extension}`)
   let filePath: string | undefined
@@ -130,8 +130,8 @@ const handleResponseForExport = async(e: IpcMainInvokeEvent, payload: ExportPayl
       defaultPath,
       filters: getExportExtensionFilter(type)
     })
-    filePath = result.filePath
-    if (result.canceled || !filePath) return
+    if (result.canceled || !result.filePath) return
+    filePath = result.filePath.toLowerCase().endsWith(extension) ? result.filePath : result.filePath + extension
 
     await assertExportDestination(pathname, filePath)
     if (type === 'pdf') {
@@ -145,14 +145,13 @@ const handleResponseForExport = async(e: IpcMainInvokeEvent, payload: ExportPayl
       const data = buffer && bufferedPdf ? await renderBufferedPDF(buffer.text, {
         ...bufferedPdf, options: { ...bufferedPdf.options, documentPath: buffer.pathname }
       }, options) : content ? await renderExportPDF(content, options) : await win.webContents.printToPDF(options)
-      await writeFile(filePath, data, extension, 'binary')
+      await writeFile(filePath, data, undefined, 'binary')
     } else if (!content) {
       throw new Error('No HTML content found.')
     } else if (diskVideoReferences().test(content)) {
-      const target = filePath.endsWith(extension) ? filePath : filePath + extension
-      await writeFileChunks(target, expandDiskVideos(content, 'utf8', false))
+      await writeFileChunks(filePath, expandDiskVideos(content, 'utf8', false))
     } else {
-      await writeFile(filePath, content, extension, 'utf8')
+      await writeFile(filePath, content)
     }
     if (!win.isDestroyed()) win.webContents.send('mt::export-success', { type, filePath })
   } catch (err) {

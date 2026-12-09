@@ -27,7 +27,7 @@ test.describe('Native title bar keeps the word counter', () => {
     const bar = page.locator('.title-bar.native-menubar')
     await expect(bar).toHaveCSS('-webkit-app-region', 'no-drag')
     await expect(bar.getByRole('menubar')).toBeVisible()
-    await expect(bar.locator('.announcement-trigger')).toBeVisible()
+
   })
 
   test('uses Alt and Escape to return to the Markdown selection after closing a submenu', async() => {
@@ -112,7 +112,7 @@ test.describe('Native title bar keeps the word counter', () => {
     await expect.poll(() => nativeWindow.evaluate(win => win.getBackgroundColor().toLowerCase())).toBe('#808080')
   })
 
-  test('shows the update percentage beside the bell when there is room', async() => {
+  test('shows the update percentage when the title bar has room', async() => {
     const nativeWindow = await app.browserWindow(page)
     const bar = page.locator('.native-menubar')
     const label = bar.locator('.update-trigger > span')
@@ -123,7 +123,7 @@ test.describe('Native title bar keeps the word counter', () => {
     try {
       await expect(label).toBeVisible()
       await expect(label).toHaveText('42%')
-      await expect(bar.locator('.announcement-trigger')).toBeVisible()
+
 
       await nativeWindow.evaluate(win => win.setSize(800, 700))
       await expect(label).toBeHidden()

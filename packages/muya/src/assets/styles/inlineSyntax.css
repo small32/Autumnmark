@@ -700,6 +700,8 @@ blockquote .mu-hide.mu-math > .mu-math-render {
     height: auto;
 }
 
+.mu-embedded-picture.mu-image-full-width,
+.mu-embedded-picture.mu-image-full-width > .mu-embedded-picture-surface,
 .mu-inline-image.mu-image-full-width:not(.mu-image-fail) {
     width: 100%;
 }

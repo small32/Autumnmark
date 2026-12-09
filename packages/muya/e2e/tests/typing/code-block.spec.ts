@@ -94,12 +94,9 @@ test.describe('code block', () => {
         await expect(page.locator(editor.languageInput).first()).toBeVisible();
         expect(await getMarkdown(page)).toContain('~~~');
 
-        // The active block draws its own fence character in the marker.
         await page.locator(editor.codeContent).first().click();
-        const marker = await codeBlock.evaluate(
-            el => getComputedStyle(el, '::before').content,
-        );
-        expect(marker).toBe('"~~~"');
+        await page.keyboard.type('echo test');
+        expect(await getMarkdown(page)).toContain('~~~\necho test\n~~~');
     });
 
     test('loads and saves a tilde fence without rewriting it to backticks', async ({ page }) => {

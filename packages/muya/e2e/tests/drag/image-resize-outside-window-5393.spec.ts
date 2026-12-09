@@ -62,9 +62,8 @@ test.describe('image resize released outside the window (#5393)', () => {
         await expect.poll(() => getMarkdown(page), {
             timeout: 5_000,
             intervals: [50, 100, 250, 500],
-        }).toMatch(/<img\s[^>]*width="(\d+)"/i);
-
-        const width = Number.parseInt((await getMarkdown(page)).match(/<img\s[^>]*width="(\d+)"/i)![1]);
-        expect(width).toBeGreaterThan(Math.round(startBox.width));
+        }).toMatch(/<img\s[^>]*width="100%"/i);
+        await expect.poll(async () => (await innerImg.boundingBox())?.width ?? 0)
+            .toBeGreaterThan(Math.round(startBox.width));
     });
 });

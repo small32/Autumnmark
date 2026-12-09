@@ -10,7 +10,7 @@ import type { BrowserWindow } from 'electron'
 import type { LineEnding } from '@shared/types/files'
 import type Preference from '../preferences'
 import type { ProjectRootWatch } from '@shared/types/project'
-import { LARGE_FILE_PAGE_BYTES } from '@shared/largeFile'
+import { LARGE_FILE_PAGE_BYTES, LARGE_FILE_UNBUFFERED_OPEN_MAX_BYTES } from '@shared/largeFile'
 import { probeLargeMarkdown } from './largeFile'
 export interface FileWatchChange {
   type: string
@@ -74,6 +74,7 @@ const add = async(
   autoGuessEncoding: boolean,
   trimTrailingNewline: number,
   autoNormalizeLineEndings: boolean,
+  minimumBufferBytes: number,
   emit: WatchEmit
 ): Promise<void> => {
   const sequence = nextRead(win, pathname, type)
@@ -102,7 +103,7 @@ const add = async(
   }
   if (type === 'file') {
     try {
-      file.buffer = isMarkdown ? (await probeLargeMarkdown(pathname, false, autoGuessEncoding, LARGE_FILE_PAGE_BYTES)) ?? undefined : undefined
+      file.buffer = isMarkdown ? (await probeLargeMarkdown(pathname, false, autoGuessEncoding, minimumBufferBytes)) ?? undefined : undefined
       if (!file.buffer)
         file.data = await loadMarkdownFile(pathname, endOfLine, autoGuessEncoding, trimTrailingNewline, autoNormalizeLineEndings)
     } catch (err) {
@@ -135,6 +136,7 @@ const change = async(
   autoGuessEncoding: boolean,
   trimTrailingNewline: number,
   autoNormalizeLineEndings: boolean,
+  minimumBufferBytes: number,
   emit: WatchEmit
 ): Promise<void> => {
   const sequence = nextRead(win, pathname, type)
@@ -156,7 +158,7 @@ const change = async(
   if (type === 'file' || isMarkdown) {
     try {
       const stats = await fsPromises.stat(pathname)
-      const buffer = isMarkdown ? (await probeLargeMarkdown(pathname, false, autoGuessEncoding, LARGE_FILE_PAGE_BYTES)) ?? undefined : undefined
+      const buffer = isMarkdown ? (await probeLargeMarkdown(pathname, false, autoGuessEncoding, minimumBufferBytes)) ?? undefined : undefined
       const data = buffer
         ? undefined
         : await loadMarkdownFile(pathname, endOfLine, autoGuessEncoding, trimTrailingNewline, autoNormalizeLineEndings)
@@ -256,7 +258,9 @@ class Watcher {
     }
   }
 
-  watch(win: BrowserWindow, watchPath: string, type: WatchType = 'dir', context?: ProjectRootWatch): () => void {
+  watch(win: BrowserWindow, watchPath: string, type: WatchType = 'dir', context?: ProjectRootWatch, buffered?: boolean): () => void {
+    // Keep an open tab's storage mode when another editor resizes its file.
+    const minimumBufferBytes = buffered === undefined ? LARGE_FILE_PAGE_BYTES : buffered ? 0 : LARGE_FILE_UNBUFFERED_OPEN_MAX_BYTES + 1
     const usePolling =
       isOsx || isUncPath(watchPath) ? true : this._preferences.getItem<boolean>('watcherUsePolling')
 
@@ -344,7 +348,7 @@ class Watcher {
       const { autoGuessEncoding = true, trimTrailingNewline = 2, autoNormalizeLineEndings = false } = this._preferences.getAll()
       await (event === 'add' ? add : change)(win, pathname, type,
         this._preferences.getPreferredEol() as LineEnding,
-        autoGuessEncoding, trimTrailingNewline, autoNormalizeLineEndings, emit)
+        autoGuessEncoding, trimTrailingNewline, autoNormalizeLineEndings, minimumBufferBytes, emit)
     }
     watcher
       .on('add', (pathname: string) => read(handleFileEvent(pathname, 'add')))

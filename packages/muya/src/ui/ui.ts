@@ -43,7 +43,7 @@ export class Ui {
     // Iterate the registry instead of `shownFloat`: a float that is queued to
     // open is not shown yet, so it would survive the teardown and pop up
     // afterwards.
-        for (const tool of this._floats)
+        for (const tool of new Set([...this._floats, ...this.shownFloat]))
             tool.hide();
 
         for (const btn of this._shownButton)

@@ -5,6 +5,7 @@ import CodeMirror from 'codemirror'
 import 'codemirror/lib/codemirror.css'
 import 'codemirror/mode/markdown/markdown'
 import 'codemirror/theme/railscasts.css'
+import ridgeMap from '../../../static/theme-preview/ridge-map.png?inline'
 import './assets/themes/codemirror/one-dark.css'
 import './codeMirror/index.css'
 import { builtinThemeCss } from './util/builtinTheme'
@@ -56,6 +57,7 @@ const muya = new Muya(document.querySelector<HTMLElement>('#editor')!, {
   markdown: '',
   readOnly: true,
   hideQuickInsertHint: true,
+  resolvePreviewImage: src => src === './ridge-map.png' ? ridgeMap : undefined
 })
 muya.init({ focus: false })
 const cm = CodeMirror.fromTextArea(document.querySelector('textarea')!, { readOnly: 'nocursor', lineWrapping: true, mode: 'markdown' })
@@ -109,9 +111,14 @@ window.addEventListener('message', event => {
     label.hidden = !filename
   }
   const nextDemo = data.demo === true
-  if (nextDemo !== demo) muya.setOptions({ footnote: nextDemo, githubAlerts: nextDemo, highlightSyntax: nextDemo })
-  if (lastMarkdown !== data.markdown || nextDemo !== demo) {
-    muya.setContent(data.markdown)
+  const contentChanged = lastMarkdown !== data.markdown || nextDemo !== demo
+  const mermaidTheme = isDarkThemeId(base) ? 'dark' : 'default'
+  if (nextDemo !== demo || muya.options.mermaidTheme !== mermaidTheme) {
+    muya.setOptions({ footnote: nextDemo, githubAlerts: nextDemo, highlightSyntax: nextDemo,
+      inlineDiff: nextDemo, mermaidTheme }, !contentChanged)
+  }
+  if (contentChanged) {
+    muya.setContent(data.markdown.replace(/\r\n?/g, '\n'))
     cm.setValue(data.markdown)
     lastMarkdown = data.markdown
     demo = nextDemo

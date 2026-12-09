@@ -13,6 +13,8 @@ const LONG_LINE = `const x = "${'a'.repeat(400)}";`;
 
 test.beforeEach(async ({ page }) => {
     await page.goto('/');
+    await page.waitForFunction(() => !!window.muya?.editor?.scrollPage);
+    await page.evaluate(() => window.muya!.setOptions({ wrapCodeBlocks: false }));
     await loadMarkdown(page, `\`\`\`js\n${LONG_LINE}\n\`\`\`\n`);
 });
 

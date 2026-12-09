@@ -367,8 +367,8 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
     onInternalChannel('watcher-unwatch-all-by-id', (windowId: number) => {
       this._watcher.unwatchByWindowId(windowId)
     })
-    onInternalChannel('watcher-watch-file', (win: IBrowserWindow, filePath: string) => {
-      this._watcher.watch(win, filePath, 'file')
+    onInternalChannel('watcher-watch-file', (win: IBrowserWindow, filePath: string, buffered?: boolean) => {
+      this._watcher.watch(win, filePath, 'file', undefined, buffered)
     })
     onInternalChannel('watcher-watch-directory', (win: IBrowserWindow, pathname: string, context?: ProjectRootWatch) => {
       this._watcher.watch(win, pathname, 'dir', context)

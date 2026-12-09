@@ -133,7 +133,6 @@
 }
 
 .mu-container pre.mu-code-panel {
-  --mu-code-font-family: 'Cascadia Code', Consolas, monospace;
   color: var(--violet-diary-ink);
   background: var(--violet-diary-code);
 }
@@ -146,7 +145,7 @@
   color: var(--violet-diary-secondary);
   background-color: transparent;
   text-align: center;
-  font-family: var(--mu-code-font-family);
+  font-family: var(--mu-code-font-family, var(--mu-default-code-font-family));
   font-size: 0.88em;
 }
 .mu-container pre.mu-code-panel > code.mu-code {

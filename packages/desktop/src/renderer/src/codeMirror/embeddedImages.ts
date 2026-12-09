@@ -78,10 +78,13 @@ export function installEmbeddedImages(cm: CodeMirror.Editor, edit: (image: IEmbe
     if (packed !== text) change.update(from, to, packed.split('\n'))
     else if (from !== change.from || to !== change.to) change.update(from, to)
   }
-  refresh(cm.firstLine(), cm.lastLine())
+  const refreshDocument = () => refresh(cm.firstLine(), cm.lastLine())
+  refreshDocument()
+  cm.on('swapDoc', refreshDocument)
   cm.on('changes', changed)
   cm.on('beforeChange', expand)
   return () => {
+    cm.off('swapDoc', refreshDocument)
     cm.off('changes', changed)
     cm.off('beforeChange', expand)
   }

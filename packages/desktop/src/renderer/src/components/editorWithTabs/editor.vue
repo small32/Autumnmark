@@ -368,7 +368,7 @@ const largeViewport = new LargeFileViewport({
     loadingContent = true
     try {
       const sameDocument = renderedDocumentId === file.id
-      const freshDraft = file.bufferedMemory && !file.pathname && !file.readOnly && !sameDocument
+      const freshDocument = !sameDocument && !file.readOnly && !file.viewState && !file.scrollPosition
       muya.bindActiveDocument(file.id, markdown, documentContextFor(file.id, file.pathname))
       muya.setReadOnly(file.readOnly || !!file.largeFileSaving || !!file.bufferedHistoryRebasing)
       muya.setViewportSuspended(false)
@@ -384,7 +384,7 @@ const largeViewport = new LargeFileViewport({
       else editorStore.UPDATE_TOC(toc)
       documentViewChanged()
       emit('largeFileMounted', file.id)
-      if (freshDraft && document.activeElement === document.body) focusFreshEditor()
+      if (freshDocument && document.activeElement === document.body) focusFreshEditor(true)
     } finally {
       loadingContent = false
     }
@@ -579,8 +579,8 @@ defineExpose({
   seekLargeFile: (progress: number, continuingOpen = false) => largeViewport.seek(progress, continuingOpen),
   finishLargeFileSeek: () => largeViewport.finishSeek(),
   scrollLargeFileSource: (position: LargeFileSourceScroll) => largeViewport.onSourceScroll(position),
-  rememberLargeFileSelection: (revision: number, anchor: number, focus: number) =>
-    largeViewport.rememberSourceSelection(revision, anchor, focus),
+  rememberLargeFileSelection: (revision: number, anchor: number, focus: number, anchorSticky?: string, focusSticky?: string) =>
+    largeViewport.rememberSourceSelection(revision, anchor, focus, anchorSticky, focusSticky),
   editLargeFileSource: (revision: number, markdown: string) => largeViewport.editSource(revision, markdown),
   largeFileKeydown: (event: KeyboardEvent) => largeViewport.keydown(event),
   largeFileBeforeInput: (event: InputEvent) => largeViewport.beforeInput(event),
@@ -2461,10 +2461,10 @@ const focusEditor = () => {
 // visible; then take DOM focus (the engine's `focus()` only sets the selection
 // range — the contenteditable also needs focus or no caret blinks) and place
 // the caret at the document start.
-const focusFreshEditor = () => {
+const focusFreshEditor = (onlyIfUnfocused = false) => {
+  const ed = editor.value
   requestAnimationFrame(() => {
-    const ed = editor.value
-    if (!ed) return
+    if (!ed || ed !== editor.value || (onlyIfUnfocused && document.activeElement !== document.body)) return
     ed.domNode.focus()
     ed.focus()
   })
@@ -2659,6 +2659,7 @@ onMounted(() => {
   // Keep the engine outside Vue proxies: DOM/block identity is required by rendering.
   const muya = markRaw(new Muya(ele, options))
   const initialFile = currentFile.value
+  const pendingViewport = usesMarkdownViewport(initialFile)
   if (initialFile?.id && !deferredWysiwyg) {
     muya.bindActiveDocument(
       initialFile.id,
@@ -2690,8 +2691,8 @@ onMounted(() => {
 
   const container = getScrollContainer()!
   lastWysiwygDocumentId = currentFile.value?.id ?? null
-  renderedDocumentId = deferredWysiwyg ? null : lastWysiwygDocumentId
-  renderedMarkdown = currentFile.value?.markdown ?? ''
+  renderedDocumentId = deferredWysiwyg || pendingViewport ? null : lastWysiwygDocumentId
+  renderedMarkdown = renderedDocumentId ? currentFile.value?.markdown ?? '' : ''
   releaseViewState = registerRenderedViewState({ documentId: () => renderedDocumentId, markdown: () => renderedMarkdown, view: { engine: muya, container, refreshToc: () => editorStore.UPDATE_TOC(muya.getTOC()) } })
   prewarmScheduler = new TabPrewarmScheduler({
     getMuya: () => editor.value,

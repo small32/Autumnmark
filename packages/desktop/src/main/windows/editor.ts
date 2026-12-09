@@ -299,17 +299,17 @@ class EditorWindow extends BaseWindow {
     this.openTabs(fileList)
   }
 
-  addToOpenedFiles(filePath: string): void {
+  addToOpenedFiles(filePath: string, buffered?: boolean): void {
     const { _openedFiles, browserWindow } = this
     if (_openedFiles.includes(filePath)) return
     _openedFiles.push(filePath)
-    ipcMain.emit('watcher-watch-file', browserWindow, filePath)
+    ipcMain.emit('watcher-watch-file', browserWindow, filePath, buffered)
   }
 
-  changeOpenedFilePath(pathname: string, oldPathname: string): void {
+  changeOpenedFilePath(pathname: string, oldPathname: string, buffered?: boolean): void {
     if (pathname === oldPathname) return
     this.removeFromOpenedFiles(oldPathname)
-    this.addToOpenedFiles(pathname)
+    this.addToOpenedFiles(pathname, buffered)
   }
 
   removeFromOpenedFiles(pathname: string): void {

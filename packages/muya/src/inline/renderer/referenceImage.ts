@@ -24,7 +24,7 @@ export default function referenceImage(
     const rawSrc = label + backlash.second;
     const { href = '', title = '' } = this.environment.references.get(normalizeReferenceLabel(rawSrc)) ?? {};
 
-    const imageSrc = getImageSrc(href, this.environment.documentDirname);
+    const imageSrc = getImageSrc(this.environment.resolvePreviewImage?.(href) ?? href, this.environment.documentDirname);
     const { src } = imageSrc;
     const data = 'load' in imageSrc ? { attrs: { 'data-preview-src': href } } : {};
     let id;

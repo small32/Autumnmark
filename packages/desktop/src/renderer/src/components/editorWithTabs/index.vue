@@ -358,8 +358,8 @@ function forwardBufferedComposition(active: boolean, text?: string): void {
   renderedEditor.value?.largeFileComposition(active, text)
 }
 
-function rememberLargeFileSelection(revision: number, anchor: number, focus: number): void {
-  renderedEditor.value?.rememberLargeFileSelection(revision, anchor, focus)
+function rememberLargeFileSelection(revision: number, anchor: number, focus: number, anchorSticky?: string, focusSticky?: string): void {
+  renderedEditor.value?.rememberLargeFileSelection(revision, anchor, focus, anchorSticky, focusSticky)
 }
 
 function showLargeFileProgress(id: string, progress: number): void {
@@ -596,8 +596,8 @@ const computeImageCounts = (markdown: string): { embedded: number; pending: numb
   const pending = images.filter(image => !isInlineImage(image.src)).length
   return { embedded: images.length - pending, pending }
 }
-watch([() => store.currentFile?.id, () => props.markdown], ([id, markdown], previous, onCleanup) => {
-  if (!id || (largeFile.value && !largeFile.value.bufferedDocumentComplete)) {
+watch([() => store.currentFile?.id, () => props.markdown, () => largeFile.value?.bufferedDocumentComplete], ([id, markdown, complete], previous, onCleanup) => {
+  if (!id || (largeFile.value && !complete)) {
     imageCounts.value = { embedded: 0, pending: 0 }
     return
   }

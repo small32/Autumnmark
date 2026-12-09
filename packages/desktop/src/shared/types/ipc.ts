@@ -250,7 +250,7 @@ export interface IpcSendChannels {
   'watcher-unwatch-directory': [windowId: number, path: string]
   'watcher-unwatch-file': [windowId: number, path: string]
   'watcher-watch-directory': [windowId: number, path: string]
-  'watcher-watch-file': [windowId: number, path: string]
+  'watcher-watch-file': [windowId: number, path: string, buffered?: boolean]
   'window-add-file-path': [windowId: number, filePath: string]
   'window-change-file-path': [windowId: number, oldPath: string, newPath: string]
   'window-close-by-id': [windowId: number]

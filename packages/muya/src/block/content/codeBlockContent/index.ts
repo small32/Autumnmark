@@ -278,7 +278,7 @@ class CodeBlockContent extends Content {
             code.style.backgroundImage = '';
         if ((!wrapper && !owner.annotations.ranges.length) || typeof Range.prototype.getBoundingClientRect !== 'function')
             return;
-        if (code.isConnected && !this._codeResizeObserver && typeof ResizeObserver !== 'undefined') {
+        if (!this._codeResizeObserver && typeof ResizeObserver !== 'undefined') {
             this._codeResizeObserver = new ResizeObserver(() => this._scheduleCodeLayout());
             this._codeResizeObserver.observe(code);
         }

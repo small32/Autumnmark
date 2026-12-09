@@ -467,6 +467,14 @@ export class Editor {
             fromEvent(domNode, 'compositionstart'),
         ).subscribe((event) => {
             if (event.type === 'compositionstart') {
+                // Ctrl+End can leave Blink's caret in the fence wrapper, past the editable body.
+                const caret = domNode.ownerDocument.getSelection();
+                const wrapper = caret?.anchorNode;
+                if (caret?.isCollapsed && wrapper instanceof HTMLElement && domNode.contains(wrapper) && wrapper.matches('pre.mu-code-block')) {
+                    const body = wrapper.querySelector('.mu-codeblock-content');
+                    if (body && !body.textContent)
+                        caret.collapse(body, 0);
+                }
                 this._inputSelection = this.selection.getSelectionState();
                 this._isComposing = true;
             }

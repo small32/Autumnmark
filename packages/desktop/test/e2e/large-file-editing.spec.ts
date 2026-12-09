@@ -1659,7 +1659,7 @@ test('the first scrollbar drag keeps showing its newest loading target while the
     try {
       await page.mouse.move(x, track.y + track.height * 0.42)
       await expect(indicator).toBeVisible()
-      await expect(indicator).toHaveText('Locating in document…')
+      await expect(indicator.getByText('Locating in document…', { exact: true })).toBeVisible()
       expect(await indicator.boundingBox()).toEqual(await page.locator('.document-body').boundingBox())
       await expect(heading).toContainText('Before any jump')
       await page.mouse.move(x, track.y + track.height - 1)
@@ -1727,7 +1727,7 @@ test('a first drag straight to the end during split startup covers the content a
     await expect(control).toHaveAttribute('aria-valuenow', '100')
     await app.evaluate(() => (globalThis as unknown as { earlyDragGate: { releaseOpening(): void } }).earlyDragGate.releaseOpening())
     const indicator = content.locator('.document-seeking')
-    await expect(indicator).toHaveText('Locating in document…')
+    await expect(indicator.getByText('Locating in document…', { exact: true })).toBeVisible()
     expect(await indicator.boundingBox()).toEqual(await content.boundingBox())
     await expect.poll(() => app.evaluate(() => (globalThis as unknown as { earlyDragGate: { seeking: boolean } }).earlyDragGate.seeking)).toBe(true)
     const preview = page.getByRole('region', { name: 'Markdown preview' })

@@ -219,10 +219,9 @@ test.describe('#4997 icon-only controls in the editor window', () => {
       .locator('.window-controls button')
       .evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
     expect(labels).toEqual(['Minimize', expect.stringMatching(/^(Maximize|Restore)$/), 'Close'])
-    await expect(page.getByRole('button', { name: 'Application Menu' })).toHaveAttribute(
-      'aria-haspopup',
-      'menu'
-    )
+    const menu = page.getByRole('menubar', { name: 'Application Menu' })
+    await expect(menu).toBeVisible()
+    await expect(menu.getByRole('menuitem').first()).toHaveAttribute('aria-haspopup', 'menu')
   })
 })
 

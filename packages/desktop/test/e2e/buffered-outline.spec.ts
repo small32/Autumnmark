@@ -242,9 +242,9 @@ test('a dense buffered outline mounts only a bounded number of rows', async() =>
     await expect.poll(async() => (await wrapped.boundingBox())?.height ?? 0).toBeGreaterThan(50)
     await tree.press('End')
     await expect(tree.getByRole('treeitem', { name: `Heading ${count}`, exact: true })).toBeInViewport()
-    await sidebar.getByRole('button', { name: 'Collapse all' }).click()
+    await page.getByRole('button', { name: 'Collapse all' }).click()
     await expect(tree.getByRole('treeitem')).toHaveCount(1)
-    await sidebar.getByRole('button', { name: 'Expand all' }).click()
+    await page.getByRole('button', { name: 'Expand all' }).click()
     await tree.press('Home')
     await expect(tree.getByRole('treeitem', { name: 'Collection', exact: true })).toBeInViewport()
   } finally {

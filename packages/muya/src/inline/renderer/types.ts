@@ -40,6 +40,7 @@ export interface IInlineEnvironment {
     readonly softNewlineAsSpace: boolean;
     readonly references: Labels;
     readonly documentDirname?: string;
+    readonly resolvePreviewImage?: (src: string) => string | undefined;
     readonly documentPathname?: string;
     readonly selectedImage: { block: object; range: ITokenRange } | null;
     readonly translate: (text: string) => string;

@@ -73,6 +73,7 @@ class InlineEngine {
                 references: this.labels,
                 documentDirname: context ? context.dirname ?? '' : undefined,
                 documentPathname: context?.pathname,
+                resolvePreviewImage: muya.options.resolvePreviewImage,
                 selectedImage: selected ? { block: selected.block, range: { ...selected.imageInfo.token.range } } : null,
                 translate: text => muya.i18n.t(text),
             };

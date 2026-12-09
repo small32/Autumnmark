@@ -7,7 +7,7 @@ import type { IConstructor, TBlockPath } from '../types';
 import { BLOCK_DOM_PROPERTY, CLASS_NAMES } from '../../config';
 import { PagePreviews } from '../../editor/pagePreviews';
 import { ChangeSource } from '../../types';
-import { isHTMLElement, isMouseEvent } from '../../utils';
+import { deepClone, isHTMLElement, isMouseEvent } from '../../utils';
 import logger from '../../utils/logger';
 import Parent from '../base/parent';
 import { refreshFoldVisibility } from '../folding';
@@ -237,7 +237,8 @@ export class ScrollPage extends Parent {
         const previous = muya.editor.buildingPreviewScope;
         muya.editor.buildingPreviewScope = scope;
         try {
-            return state.map(block => ScrollPage.loadBlock(block.name).create(muya, block));
+            // Live blocks mutate metadata before their transaction applies it to the JSON state.
+            return state.map(block => ScrollPage.loadBlock(block.name).create(muya, deepClone(block)));
         }
         catch (error) {
             if (scope !== this.previewScope)

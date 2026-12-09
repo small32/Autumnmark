@@ -56,7 +56,7 @@ test('the Theme menu opens the current theme with a visible editor and rendered 
     await expect(preview.locator('h6')).toContainText('记录约定')
     await expect(preview.locator('.mu-table-row')).toHaveCount(4)
     await expect(preview.locator('.mu-task-list-item')).toHaveCount(3)
-    await expect(preview.locator('.mu-github-alert')).toHaveCount(1)
+    await expect(preview.locator('.mu-github-alert')).toHaveCount(5)
     await expect(preview.locator('.mu-math-block')).toHaveCount(1)
     await expect(preview.locator('.mu-footnote')).toHaveCount(1)
     await expect(preview.locator('strong em, em strong')).toHaveText('尤其湿滑')
@@ -92,7 +92,7 @@ test('the CSS inspector docks beside the studio and selects live preview HTML', 
       items.map(el => ({ top: el.getBoundingClientRect().top, bottom: el.getBoundingClientRect().bottom })))
     expect(panels[1].top).toBeGreaterThanOrEqual(panels[0].bottom - 1)
     const preview = studio.frameLocator('iframe')
-    await preview.locator('h2').click({ position: { x: 2, y: 2 } })
+    await preview.locator('h2.mu-atx-heading').click({ position: { x: 2, y: 2 } })
 
     // DevTools exposes the selected HTML row through the accessible tree inside its shadow roots.
     function selectedTreeRows(): string[] {
@@ -156,11 +156,11 @@ test('Elements tree selections add or focus a rule in the writable theme CSS', a
     const preview = studio.frameLocator('iframe')
     // Wait for the preview to re-render with the inserted CSS before inspecting:
     // the inspector maps the click position into the live iframe DOM.
-    await expect(preview.locator('h2')).toHaveCSS('margin-top', '47px')
+    await expect(preview.locator('h2.mu-atx-heading')).toHaveCSS('margin-top', '47px')
     await studio.getByRole('button', { name: 'Inspect element' }).click()
     const selector = studio.getByRole('combobox', { name: 'Selector', exact: true })
     await expect(studio.locator('main.inspecting')).toBeVisible()
-    await preview.locator('h2').click({ position: { x: 2, y: 2 } })
+    await preview.locator('h2.mu-atx-heading').click({ position: { x: 2, y: 2 } })
     await expect(selector).toHaveValue('.mu-atx-heading')
     const locate = studio.getByRole('button', { name: 'Go to rule' })
     await locate.click()
@@ -224,7 +224,7 @@ test('previously saved themes open as editable CSS and retain their ID', async()
     const settings = await openSettings(app, page)
     const studio = await openStudio(app, settings, true)
     const preview = studio.frameLocator('iframe')
-    await expect(preview.locator('h2')).toHaveCSS('color', 'rgb(18, 103, 137)')
+    await expect(preview.locator('h2.mu-atx-heading')).toHaveCSS('color', 'rgb(18, 103, 137)')
     await expect(studio.locator('.css-source .CodeMirror-code')).toContainText('#126789')
     const base = studio.getByRole('checkbox', { name: 'View base CSS (read-only)' })
     await base.check()
@@ -251,7 +251,7 @@ test('saving an active theme creates a copy that can be applied separately', asy
     const studio = await openStudio(app, settings, true)
     await studio.getByRole('textbox', { name: 'CSS source' }).focus()
     await studio.keyboard.insertText(layout)
-    await expect(studio.frameLocator('iframe').locator('h2')).toHaveCSS('margin-top', '47px')
+    await expect(studio.frameLocator('iframe').locator('h2.mu-atx-heading')).toHaveCSS('margin-top', '47px')
     await studio.getByRole('button', { name: 'Save theme only' }).click()
     await expect(studio.getByLabel('Theme name')).toHaveValue('Cedar (2)')
 

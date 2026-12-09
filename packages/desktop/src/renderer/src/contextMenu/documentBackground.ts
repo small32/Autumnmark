@@ -5,6 +5,7 @@ export const isDocumentBackground = (event: MouseEvent): boolean => {
 
   if (target.closest('.source-code')) {
     if (target.matches('.CodeMirror, .CodeMirror-scroll, .CodeMirror-sizer, .CodeMirror-lines, .CodeMirror-code')) return true
+    if (target.closest('.CodeMirror-linenumbers, .CodeMirror-linenumber') || target.matches('.CodeMirror-gutters')) return true
     if (!target.closest('pre.CodeMirror-line')) return false
   } else {
     if (!target.closest('.mu-paragraph, .mu-atx-heading, .mu-setext-heading')) return false

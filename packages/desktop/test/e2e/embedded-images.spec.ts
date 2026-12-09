@@ -131,7 +131,7 @@ test('embedded images survive save and mode changes and delete in one keystroke'
     await enterSourceMode(page, app)
     const chip = page.locator('.CodeMirror .embedded-image-chip')
     await expect(chip).toHaveCount(1)
-    await expect(chip).toHaveCSS('color', 'rgb(255, 255, 255)')
+    await expect(chip).toHaveCSS('color', await chip.evaluate(el => getComputedStyle(el.parentElement!).color))
     await expect(page.locator('.CodeMirror-code')).not.toContainText(png)
     expect((await getMarkdownContent(page, app)).trim()).toBe(markdown)
     await page.locator('.CodeMirror').evaluate(node => {

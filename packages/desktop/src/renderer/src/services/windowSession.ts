@@ -246,6 +246,7 @@ class WindowSession {
         { flush: 'sync' }
       )
     )
+    this._stops.push(watch(() => this._editor.tabs.length, () => this._syncAutoTabBar()))
     this._stops.push(watch(() => this._preferences.editorLayout, (layout) => {
       this._preferences.DISPATCH_EDITOR_VIEW_STATE({
         sourceCode: this._preferences.isSourceMode,
@@ -381,7 +382,7 @@ class WindowSession {
       typewriter: this._preferences.typewriter
     })
     this._initializing = false
-    this._pendingRestore = active ? { id: active.id, capture: null } : null
+    this._pendingRestore = active?.viewState ? { id: active.id, capture: null } : null
     await nextTick()
     await this._restoreActiveView()
     if (initialized.startupWarning)

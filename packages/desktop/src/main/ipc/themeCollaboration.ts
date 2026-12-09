@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
-import { copyFile, lstat, mkdir, open, readFile, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, open, readFile, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { app as electronApp, ipcMain } from 'electron'
 import chokidar, { type FSWatcher } from 'chokidar'
@@ -45,7 +45,7 @@ async function readText(path: string, maxBytes: number): Promise<string> {
   } finally { await handle.close() }
 }
 
-async function seed(path: string, value: string): Promise<void> {
+async function seed(path: string, value: string | Buffer): Promise<void> {
   try { await writeFile(path, value, { flag: 'wx' }) }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
@@ -184,7 +184,7 @@ function createWorkspace(directory: string, initial: ThemeCollaborationFiles,
       ensureDirectory(previews),
       seed(cssPath, initial.css),
       seed(samplePath, initial.sampleMarkdown),
-      copyFile(join(__static, 'theme-preview', 'ridge-map.png'), join(directory, 'ridge-map.png'), constants.COPYFILE_EXCL)
+      readFile(join(__static, 'theme-preview', 'ridge-map.png')).then(bytes => seed(join(directory, 'ridge-map.png'), bytes))
     ])
     await writeAtomic(basePath, reference)
     baseCss = reference

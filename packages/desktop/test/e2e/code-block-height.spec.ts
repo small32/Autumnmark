@@ -74,7 +74,7 @@ test('editing code scrolls inside the preview and expands from its bottom edge',
   ].join('\n')
   const markdown = `# Tasks\n\n~~~ts\n${source}\n~~~\n\n${'Paragraph.\n\n'.repeat(45)}`
   const { app, page } = await launchWithMarkdown(markdown, {
-    preferences: { compactCodeMaxLines: 6, language: 'zh-CN' }
+    preferences: { compactCodeMaxLines: 6, wrapCodeBlocks: false, language: 'zh-CN' }
   })
   try {
     const editor = page.locator('.editor-component')
@@ -231,12 +231,13 @@ for (const type of ['fenced', 'indented'] as const) {
   test(`resizing ${type} code preserves document scroll with the caret offscreen`, async() => {
     const rows = Array.from({ length: 24 }, (_, i) => `row ${i + 1}`)
     const code = type === 'fenced' ? `~~~js\n${rows.join('\n')}\n~~~` : rows.map(row => `    ${row}`).join('\n')
-    const markdown = `${'Introduction.\n\n'.repeat(25)}${code}\n\n${'Paragraph.\n\n'.repeat(45)}Last paragraph.\n`
+    const markdown = `> Before the code.\n\n${code}\n\n> After the code.\n\nLast paragraph.\n`
     const { app, page, filePath } = await launchWithMarkdown(markdown, {
       preferences: { language: 'en', compactMode: true, compactCodeMaxLines: 6 }
     })
     try {
       const editor = page.locator('.editor-component')
+      await page.addStyleTag({ content: '.editor-component .mu-block-quote { min-height: 880px }' })
       const last = editor.getByText('Last paragraph.', { exact: true })
       await last.click()
       const caretText = () => page.evaluate(() => window.getSelection()?.focusNode?.textContent)

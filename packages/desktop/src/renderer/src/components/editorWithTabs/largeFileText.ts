@@ -111,6 +111,7 @@ export interface MarkdownViewportRange {
     endOffset: number
     text: string
     opening: string
+    body?: { start: number; end: number }
     clippedStart: boolean
     clippedEnd: boolean
   }
@@ -370,7 +371,10 @@ export function limitFencedViewportRows(
       end: clippedEnd ? index + 1 : range.end,
       startOffset: clippedStart ? start : range.startOffset,
       endOffset: clippedEnd ? end : range.endOffset,
-      code: { index, startOffset: start, endOffset: end, text, opening: opener + '\n', clippedStart, clippedEnd }
+      code: {
+        index, startOffset: start, endOffset: end, text, opening: opener + '\n', clippedStart, clippedEnd,
+        body: !synthetic && !indent && !quote.depth && bodyEnd < blockEnd ? { start: bodyStart, end: bodyEnd - 1 } : undefined
+      }
     }
   }
   return range

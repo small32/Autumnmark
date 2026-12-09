@@ -728,7 +728,7 @@ export class SessionHost {
     for (const document of prepared.snapshot.documents) {
       if (document.resource.kind !== 'file' || document.resource.pendingCreation) continue
       const { location } = document.resource
-      editor.addToOpenedFiles(location.path)
+      editor.addToOpenedFiles(location.path, !!document.largeFile)
       if (document.largeFile) bufferedLocations.add(location.key)
     }
     for (const pathname of prepared.rememberPaths ?? []) {
@@ -878,7 +878,7 @@ export class SessionHost {
         this.report(new Error('Recovery storage unavailable'), id)
       if (preview) this._previews.set(id, loaded.document.id)
       if (loaded.document.resource.kind === 'file' && !loaded.document.resource.pendingCreation)
-        editor.addToOpenedFiles(pathname)
+        editor.addToOpenedFiles(pathname, !!loaded.document.largeFile)
       this._accessor.menu.addRecentlyUsedDocument(pathname, { buffered: loaded.document.largeFile })
       const payload: ManagedDocumentPayload = {
         document: this._owner().getDocument(loaded.document.id),
@@ -1336,8 +1336,8 @@ export class SessionHost {
         const editor = this._editors.get(windowId)
         if (previousPath && previousPath !== saved.resource.location.path &&
             !this._hasOpenPath(windowId, previousPath))
-          editor?.changeOpenedFilePath(saved.resource.location.path, previousPath)
-        else editor?.addToOpenedFiles(saved.resource.location.path)
+          editor?.changeOpenedFilePath(saved.resource.location.path, previousPath, !!saved.largeFile)
+        else editor?.addToOpenedFiles(saved.resource.location.path, !!saved.largeFile)
         this._accessor.menu.addRecentlyUsedDocument(saved.resource.location.path, { buffered: saved.largeFile })
         if (savedDiskSha256)
           ipcMain.emit('window-file-saved', this._native(windowId).id, saved.resource.location.path, savedDiskSha256)
@@ -1517,7 +1517,7 @@ export class SessionHost {
               path.basename(destination),
               diskVersion
             )
-            this._editors.get(windowId)?.changeOpenedFilePath(destination, previous)
+            this._editors.get(windowId)?.changeOpenedFilePath(destination, previous, !!document.largeFile)
             this._native(windowId).webContents.send(
               'mt::state::document-relocated',
               this._owner().getDocument(document.id),
@@ -1646,7 +1646,12 @@ export class SessionHost {
       const next: DocumentSnapshot = {
         ...current,
         content: { kind: 'disk', baseline: buffer.baseline },
-        saveFormat: { ...current.saveFormat, encoding: { encoding: buffer.encoding, isBom: buffer.bom } },
+        saveFormat: {
+          ...current.saveFormat,
+          encoding: { encoding: buffer.encoding, isBom: buffer.bom },
+          lineEnding: buffer.lineEnding ?? current.saveFormat.lineEnding,
+          adjustLineEndingOnSave: false
+        },
         view: null
       }
       const result = await this._owner().observeDisk(windowId, current.id, next)
@@ -1925,7 +1930,12 @@ export class SessionHost {
       const next: DocumentSnapshot = {
         ...current,
         content: { kind: 'disk', baseline: buffer.baseline },
-        saveFormat: { ...current.saveFormat, encoding: { encoding: buffer.encoding, isBom: buffer.bom } },
+        saveFormat: {
+          ...current.saveFormat,
+          encoding: { encoding: buffer.encoding, isBom: buffer.bom },
+          lineEnding: buffer.lineEnding ?? current.saveFormat.lineEnding,
+          adjustLineEndingOnSave: false
+        },
         view: null
       }
       const result = await this._owner().observeDisk(windowId, id, next, '', true)

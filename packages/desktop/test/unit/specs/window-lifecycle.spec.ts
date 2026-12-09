@@ -72,10 +72,10 @@ afterEach(() => vi.unstubAllEnvs())
 describe('editor window file bookkeeping', () => {
   it('keeps additions unique and reconciles renamed and removed files', () => {
     const editor = new EditorWindow(makeAccessor() as unknown as Accessor)
-    editor.addToOpenedFiles('/project/old.md')
-    editor.addToOpenedFiles('/project/old.md')
-    expect(ipcMain.emit).toHaveBeenCalledExactlyOnceWith('watcher-watch-file', null, '/project/old.md')
-    editor.changeOpenedFilePath('/project/new.md', '/project/old.md')
+    editor.addToOpenedFiles('/project/old.md', true)
+    editor.addToOpenedFiles('/project/old.md', true)
+    expect(ipcMain.emit).toHaveBeenCalledExactlyOnceWith('watcher-watch-file', null, '/project/old.md', true)
+    editor.changeOpenedFilePath('/project/new.md', '/project/old.md', true)
 
     expect(editor.getCandidateScores(['/project/old.md', '/project/new.md']))
       .toEqual([{ id: null, score: 1 }, { id: null, score: -1 }])

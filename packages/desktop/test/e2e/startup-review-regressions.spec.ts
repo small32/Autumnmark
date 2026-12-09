@@ -69,6 +69,14 @@ const sourceScrollTop = (page: Page) => sourceScroll(page).evaluate(el =>
   (el as HTMLElement & { CodeMirror: CodeMirror.Editor }).CodeMirror.getScrollInfo().top
 )
 
+const sourceReadingPosition = (page: Page) => sourceScroll(page).evaluate(el => {
+  const cm = (el as HTMLElement & { CodeMirror: CodeMirror.Editor }).CodeMirror
+  const scroller = cm.getScrollerElement()
+  const top = scroller.getBoundingClientRect().top + scroller.clientTop
+  const line = cm.lineAtHeight(top, 'window')
+  return { line: cm.getLine(line), inset: cm.heightAtLine(line, 'window') - top }
+})
+
 const setSourceScrollTop = async(page: Page, top: number) => {
   await expect.poll(() => sourceScroll(page).evaluate(el => {
     const { height, clientHeight } = (el as HTMLElement & { CodeMirror: CodeMirror.Editor }).CodeMirror.getScrollInfo()
@@ -232,9 +240,13 @@ test('source scrolling is checkpointed and restored from the CodeMirror viewport
   await expect
     .poll(() => readState().session.windows[0].documents[0].view?.sourceScrollTopPx)
     .toBe(480)
+  const before = await sourceReadingPosition(page)
   const restored = await restart(app)
   await expect(restored.page.locator('.source-code')).toBeVisible()
-  await expect.poll(() => sourceScrollTop(restored.page)).toBe(480)
+  await expect.poll(async() => {
+    const after = await sourceReadingPosition(restored.page)
+    return after.line === before.line && Math.abs(after.inset - before.inset) <= 1
+  }).toBe(true)
 })
 
 test('the selected sidebar tab and its visible outline survive restart', async() => {
@@ -256,8 +268,12 @@ test('switching editing modes carries the current reading position across restar
     cm.setCursor(40, 2, { scroll: false })
   })
   await expect.poll(() => readState().session.windows[0].documents[0].view?.sourceScrollTopPx).toBe(480)
+  const before = await sourceReadingPosition(page)
   const restored = await restart(app)
-  await expect.poll(() => sourceScrollTop(restored.page)).toBe(480)
+  await expect.poll(async() => {
+    const after = await sourceReadingPosition(restored.page)
+    return after.line === before.line && Math.abs(after.inset - before.inset) <= 1
+  }).toBe(true)
   await sourceScroll(restored.page).evaluate(el => {
     const cm = (el as HTMLElement & { CodeMirror: CodeMirror.Editor }).CodeMirror
     cm.setCursor(42, 2, { scroll: false })

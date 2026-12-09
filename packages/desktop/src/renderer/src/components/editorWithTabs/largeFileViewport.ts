@@ -39,7 +39,7 @@ type Page = { disk: LargeFilePage; text: string; normalized: string }
 type SourcePosition = { index: number; page: number; offset: number; tableOffsets?: number[] }
 type Position = SourcePosition & { element: HTMLElement }
 type Anchor = { page: number; offset: number; inset: number }
-type SourceSelection = { anchor: Anchor; focus: Anchor }
+type SourceSelection = { anchor: Anchor; focus: Anchor; anchorSticky?: string; focusSticky?: string }
 type Typing = { time: number; index: number; edit: MarkdownEdit }
 type HistoryEntry = PageHistoryEntry & { typing?: Typing }
 type ViewportHistory = { version?: string; undo: HistoryEntry[]; redo: HistoryEntry[]; pages: Map<number, PageHistoryBasis> }
@@ -55,7 +55,10 @@ type SavedViewport = {
   anchor: Anchor
   version?: string
   atEnd: boolean
-  visual?: { range: MarkdownViewportRange; width: number; height: number; top: number }
+  visual?: {
+    range: MarkdownViewportRange; width: number; height: number; top: number; expanded: string[]
+    first: number; last: number; content?: string
+  }
   source?: {
     center: number
     first: number
@@ -66,6 +69,7 @@ type SavedViewport = {
     memory?: string
     range?: MarkdownViewportRange
     syntax?: ViewportSyntax
+    selection?: SourceSelection
   }
 }
 type Placement = 'top' | 'bottom' | 'anchor'
@@ -137,7 +141,7 @@ export interface LargeFileSourceWindow {
   inset: number
   end: boolean
   focus: boolean
-  selection?: { start: number; end: number }
+  selection?: { start: number; end: number; anchorSticky?: string; focusSticky?: string }
   syntax?: ViewportSyntax
 }
 
@@ -389,16 +393,19 @@ export class LargeFileViewport {
         const container = this.port.editor()?.domNode
         const range = this._renderedRange
         const layout = container?.closest('.document-body')?.parentElement ?? container
-        const visual = !this._source && container && range ? {
-          range, width: layout?.clientWidth ?? 0, height: container.clientHeight, top: container.scrollTop
-        } : undefined
         const first = this._pages[0]?.disk.index
         const last = this._pages.at(-1)?.disk.index
+        const visual = !this._source && container && range && first !== undefined && last !== undefined ? {
+          first, last, content: old.bufferedMemory ? old.markdown : old.largeFileEdits,
+          range, width: layout?.clientWidth ?? 0, height: container.clientHeight, top: container.scrollTop,
+          expanded: this.port.editor()?.editor.compactBlocks.expandedPaths() ?? []
+        } : undefined
         const source = this._source && first !== undefined && last !== undefined ? {
           center: this._center, first, last, split: this.port.splitMode(), version: old.largeFileVersion, draft: old.largeFileEdits,
-          memory: old.bufferedMemory ? old.markdown : undefined, range, syntax: this._sourceSyntax
+          memory: old.bufferedMemory ? old.markdown : undefined, range, syntax: this._sourceSyntax, selection: this._sourceSelection
         } : undefined
-        if (anchor) this._tabPositions.set(old.id, { anchor, version: old.largeFileVersion, atEnd: this._atEnd, visual, source })
+        const position = anchor ?? this._sourcePosition(range?.startOffset ?? 0, 0)
+        if (position) this._tabPositions.set(old.id, { anchor: position, version: old.largeFileVersion, atEnd: this._atEnd, visual, source })
       }
       this.clear()
     }
@@ -690,12 +697,12 @@ export class LargeFileViewport {
       ? { anchor, epoch: this._epoch, followingEnd, patches: this._patches, selection: renderedSelection } : undefined
   }
 
-  rememberSourceSelection(revision: number, anchorOffset: number, focusOffset: number): void {
+  rememberSourceSelection(revision: number, anchorOffset: number, focusOffset: number, anchorSticky?: string, focusSticky?: string): void {
     if (!this._source || revision !== this._sourceRevision) return
     const start = this._renderedRange?.startOffset ?? 0
     const anchor = this._sourcePosition(start + anchorOffset, 35)
     const focus = this._sourcePosition(start + focusOffset, 35)
-    if (anchor && focus) this._sourceSelection = { anchor, focus }
+    if (anchor && focus) this._sourceSelection = { anchor, focus, anchorSticky, focusSticky }
   }
 
   canFormatLocalSelection(): boolean {
@@ -1803,21 +1810,23 @@ export class LargeFileViewport {
         } : undefined
         const startOffset = range?.startOffset ?? 0
         const endOffset = range?.endOffset ?? markdown.length
-        let visibleSelection = this._visibleRange()
+        let visibleSelection: LargeFileSourceWindow['selection'] = this._visibleRange()
         let focusSource = focus
-        if (selection && !visibleSelection) {
+        const sourceSelection = selection ?? scope?.selection
+        if (sourceSelection && !visibleSelection) {
           const localOffset = (point: Anchor) => {
             if (point.page < first || point.page > last) return
             const offset = this._sourceOffset(point)
             if (offset >= startOffset && offset <= endOffset) return offset - startOffset
           }
-          const start = localOffset(selection.anchor)
-          const end = localOffset(selection.focus)
+          const start = localOffset(sourceSelection.anchor)
+          const end = localOffset(sourceSelection.focus)
           if (start !== undefined && end !== undefined) {
-            visibleSelection = { start, end }
+            const { anchorSticky, focusSticky } = sourceSelection
+            visibleSelection = { start, end, anchorSticky, focusSticky }
             focusSource = true
             // The source view does not report caret changes while installing the window.
-            this.rememberSourceSelection(epoch, start, end)
+            this.rememberSourceSelection(epoch, start, end, anchorSticky, focusSticky)
           }
         }
         container.toggleAttribute('data-virtual-document', !this.viewportComplete)
@@ -1842,10 +1851,11 @@ export class LargeFileViewport {
       const fontSize = Math.max(12, Number(editor.options.fontSize) || 16)
       const viewportHeight = Math.max(200, container.clientHeight)
       const columns = Math.max(30, Math.floor(container.clientWidth * 0.65 / (fontSize * 0.55)))
-      const saved = warm && this._tabPositions.get(file.id)
+      const saved = this._tabPositions.get(file.id)
       const layout = container.closest('.document-body')?.parentElement ?? container
-      const visual = saved && previous === saved.anchor && saved.visual?.width === layout.clientWidth &&
-        saved.visual.height === container.clientHeight ? saved.visual : undefined
+      const savedVisual = saved && previous === saved.anchor && saved.visual?.first === first && saved.visual.last === last &&
+        saved.visual.content === (file.bufferedMemory ? file.markdown : file.largeFileEdits) ? saved.visual : undefined
+      const visual = savedVisual?.width === layout.clientWidth && savedVisual.height === container.clientHeight ? savedVisual : undefined
       const edge = scrollEdge && scrollEdge.position.page >= first && scrollEdge.position.page <= last
         ? { offset: this._sourceOffset(scrollEdge.position), direction: scrollEdge.direction } : undefined
       const range = visual?.range ?? limitRows(
@@ -1928,6 +1938,8 @@ export class LargeFileViewport {
             this._reveal(container, 'anchor', anchor)
         } }
       }
+      if (savedVisual && savedVisual.range.startOffset === range.startOffset && savedVisual.range.endOffset === range.endOffset)
+        editor.editor.compactBlocks.restoreExpandedPaths(savedVisual.expanded)
       if (visual) {
         container.scrollTop = visual.top
         this._lastScrollTop = container.scrollTop
@@ -2285,12 +2297,35 @@ export class LargeFileViewport {
     const editor = this.port.editor()
     if (!this._canSelectDocument) {
       this.dismissRange()
-      editor?.selectAll()
+      if (document.activeElement === document.body) {
+        editor?.setCursorByOffset({ anchor: 'start', focus: 'end' }, { preventScroll: true })
+      } else {
+        editor?.selectAll()
+      }
       return
     }
     if (this._source || this._documentRange || document.activeElement === document.body) {
       this._selectDocument()
       return
+    }
+    const range = this._renderedRange
+    const code = range?.code
+    if (editor && !editor.isReadOnly && editor.options.selectAllBehavior === 'progressive' && code?.body && range) {
+      const selection = editor.editor.selection.getTextSelection()
+      const element = this._positions.find(position => position.index === code.index - range.first)?.element
+      if (selection?.isSelectionInSameBlock && selection.anchor.block.blockName === 'codeblock.content' &&
+        element?.contains(selection.anchor.block.domNode ?? null)) {
+        const start = this._sourcePosition(code.body.start, 0)
+        const end = this._sourcePosition(code.body.end, 0)
+        if (start && end) {
+          editor.selectAll(() => this._selectDocument())
+          if (!this._documentRange) {
+            this._documentRangeAnchor = start
+            this._documentRange = { start, end }
+          }
+          return
+        }
+      }
     }
     editor?.selectAll(() => this._selectDocument())
   }

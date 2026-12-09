@@ -94,7 +94,9 @@ test('Backspace at the table edge keeps a visible destination caret from scrolli
 for (const axis of ['column', 'row'] as const) {
   test(`resizing a ${axis} in the last table keeps the viewport and the opening caret`, async() => {
     const layout = '<!-- table-layout: col-widths="1:95,2:81" row-min-heights="1:148,2:76" -->'
-    const { app, page, filePath } = await launchWithMarkdown(`# Start\n\n${paragraphs}\n\n${layout}\n\n| | |\n| --- | --- |\n| | |\n`)
+    const diagram = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="880"/>').toString('base64')
+    const spacing = `![Diagram](data:image/svg+xml;base64,${diagram})`
+    const { app, page, filePath } = await launchWithMarkdown(`# Start\n\n${spacing}\n\n${layout}\n\n| | |\n| --- | --- |\n| | |\n`)
     try {
       const editor = page.locator('.editor-component')
       const title = editor.locator('h1')
@@ -158,7 +160,7 @@ test('pasting long code in an empty capped block keeps the code and caret visibl
 })
 
 test('selecting a code block and escalating from a paragraph to the document preserve scroll', async() => {
-  const { app, page } = await launchWithMarkdown(`Heading\n\n~~~\n${code}\n~~~\n\n${paragraphs}`)
+  const { app, page } = await launchWithMarkdown(`Heading\n\n~~~\n${code}\n~~~\n\n${paragraphs}`, { preferences: { selectAllBehavior: 'progressive' } })
   try {
     const editor = page.locator('.editor-component')
     const viewport = editor.locator('.mu-code')
@@ -173,20 +175,29 @@ test('selecting a code block and escalating from a paragraph to the document pre
       win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'A', modifiers })
     }, [process.platform === 'darwin' ? 'meta' : 'control'])
     const selected = () => page.evaluate(() => window.getSelection()?.toString())
+    await app.evaluate(({ clipboard }) => {
+      clipboard.writeText = async text => { Object.assign(globalThis, { copiedSelection: text }) }
+    })
+    const copySelection = async() => {
+      await page.keyboard.press('ControlOrMeta+c')
+      return app.evaluate(() => Reflect.get(globalThis, 'copiedSelection'))
+    }
     await selectAll()
-    await expect.poll(selected).toBe(code)
+    await expect.poll(copySelection).toBe(code)
     expect(await scrollTopAfterLayout(editor)).toBe(beforeCode)
     expect(await scrollTopAfterLayout(viewport)).toBe(codeTop)
 
-    const paragraph = editor.getByText('Paragraph 40.', { exact: true })
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('ControlOrMeta+End')
+    const paragraph = editor.getByText('Paragraph 80.', { exact: true })
     await paragraph.evaluate(el => el.scrollIntoView({ block: 'center' }))
     await paragraph.click()
     const beforeParagraph = await scrollTopAfterLayout(editor)
     await selectAll()
-    await expect.poll(selected).toBe('Paragraph 40.')
+    await expect.poll(selected).toBe('Paragraph 80.')
     expect(await scrollTopAfterLayout(editor)).toBe(beforeParagraph)
     await selectAll()
-    await expect.poll(selected).toMatch(/^Heading[\s\S]*Paragraph 80\./)
+    await expect.poll(copySelection).toMatch(/^Heading[\s\S]*Paragraph 80\./)
     expect(await scrollTopAfterLayout(editor)).toBe(beforeParagraph)
   } finally {
     await app.close()

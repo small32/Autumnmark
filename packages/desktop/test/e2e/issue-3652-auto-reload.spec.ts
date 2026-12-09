@@ -37,6 +37,21 @@ test.describe('Issue #3652 — reloading a file changed on disk', () => {
     await app.close()
   })
 
+  for (const grow of [true, false]) {
+    test(`a clean tab reloads after the file ${grow ? 'grows above' : 'shrinks below'} one page`, async() => {
+      const padding = 'Another paragraph.\n\n'.repeat(4000)
+      const { app, page, filePath } = await launchWithMarkdown('# Original\n\n' + (grow ? '' : padding))
+      try {
+        await expect(page.locator('.editor-component h1')).toContainText('Original')
+        fs.writeFileSync(filePath, '# External revision\n\n' + (grow ? padding : ''))
+        await expect(page.locator('.editor-component h1')).toContainText('External revision', { timeout: 10000 })
+        expect(await isDirty(page)).toBe(false)
+      } finally {
+        await app.close()
+      }
+    })
+  }
+
   test('a tab with unsaved edits asks before discarding them', async() => {
     const { app, page, filePath } = await launchWithMarkdown('from marktext\n', {
       preferences: { language: 'zh-CN' }

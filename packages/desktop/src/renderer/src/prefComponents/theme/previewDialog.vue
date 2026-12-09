@@ -66,10 +66,7 @@
     >
       <figure v-if="comparison">
         <figcaption><strong>{{ currentName }}</strong> · {{ t('preferences.theme.currentTheme') }}</figcaption>
-        <div
-          class="preview-board"
-          :style="currentStyle"
-        >
+        <div class="preview-board">
           <preview-frame
             :theme="current"
             :title="currentName"
@@ -85,10 +82,7 @@
         <figcaption v-if="comparison">
           <strong>{{ choice.name }}</strong> · {{ t('preferences.theme.previewing') }}
         </figcaption>
-        <div
-          class="preview-board"
-          :style="candidateStyle"
-        >
+        <div class="preview-board">
           <preview-frame
             v-if="candidate !== undefined"
             :theme="candidate"
@@ -168,7 +162,6 @@ import { useI18n } from 'vue-i18n'
 import type { CatalogThemeSource, LocalTheme } from '@shared/localTheme'
 import type { ThemeChoiceItem } from './config'
 import PreviewFrame from './previewFrame.vue'
-import { themePreviewStyle } from './previews'
 import { themeSample } from './sample'
 import '../common/dropdownAppearance.css'
 
@@ -193,10 +186,6 @@ const comparison = computed(() => compare.value && props.canCompare)
 const remoteTheme = shallowRef<LocalTheme>()
 const status = ref<'loading' | 'failed' | 'ready'>('ready')
 const candidate = computed(() => props.release ? remoteTheme.value : props.choice.local ?? props.choice.base)
-const currentStyle = computed(() => typeof props.current === 'string' ? themePreviewStyle(props.current) :
-  themePreviewStyle(props.current.base, props.current))
-const candidateStyle = computed(() => themePreviewStyle(props.choice.base,
-  typeof candidate.value === 'object' ? candidate.value : undefined))
 let requestId = 0
 
 watch(() => props.canCompare, available => { if (!available) compare.value = false })

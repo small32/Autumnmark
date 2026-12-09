@@ -20,7 +20,7 @@ const DATA_URI =
 test.describe('ImageResizeBar reflow (#2939)', () => {
     test('left handle tracks the image when the viewport resizes', async ({ page }) => {
         await page.setViewportSize({ width: 1400, height: 900 });
-        await page.evaluate(uri => window.muya!.setContent(`![alt](${uri})`), DATA_URI);
+        await page.evaluate(uri => window.muya!.setContent(`<img src="${uri}" alt="alt" width="80" />`), DATA_URI);
 
         const image = page.locator(editor.image).first();
         await expect(image).toBeVisible();

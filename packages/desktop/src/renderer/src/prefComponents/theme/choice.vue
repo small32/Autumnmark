@@ -5,11 +5,13 @@
     :aria-label="label"
     @click="$emit('choose')"
   >
-    <span
+    <iframe
       class="theme-slot-swatch"
-      :style="swatch"
+      :srcdoc="swatch"
+      sandbox="allow-same-origin"
+      tabindex="-1"
       aria-hidden="true"
-    >Aa</span>
+    />
     <span class="theme-slot-info">
       <span class="theme-slot-label">
         <Sunny
@@ -40,7 +42,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowRight, Moon, Sunny } from '@element-plus/icons-vue'
 import type { LocalTheme } from '@shared/localTheme'
-import { themePreviewStyle } from './previews'
+import { themeThumbnailDocument } from './previews'
 
 const props = defineProps<{
   description: string
@@ -52,7 +54,7 @@ const props = defineProps<{
 }>()
 defineEmits<{ choose: [] }>()
 const { t } = useI18n()
-const swatch = computed(() => themePreviewStyle(props.themeId, props.local))
+const swatch = computed(() => themeThumbnailDocument(props.themeId, props.local))
 const label = computed(() => [props.description, props.name, props.active ? t('preferences.theme.active') : ''].filter(Boolean).join(' · '))
 </script>
 
@@ -77,12 +79,10 @@ const label = computed(() => [props.description, props.name, props.active ? t('p
 .theme-slot-swatch {
   width: 32px;
   height: 32px;
-  display: grid;
   flex: none;
-  place-items: center;
   border: 1px solid var(--editorColor10);
   border-radius: 5px;
-  font-family: Georgia, serif;
+  pointer-events: none;
 }
 .theme-slot-info { display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .theme-slot-info strong { font-size: 13px; }

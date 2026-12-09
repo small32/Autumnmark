@@ -36,10 +36,8 @@ export class ImageMounts {
                 this._managed.delete(id);
             };
             this._managed.set(id, cancel);
-            const unregister = page.onDispose(cancel, scope);
             mounts.signal.addEventListener('abort', cancel, { once: true });
-            void this._mountInPage(page, scope, id, task.signal, request, apply).finally(() => {
-                unregister();
+            void this._mountInPage(page, scope, id, task.signal, cancel, request, apply).finally(() => {
                 mounts.signal.removeEventListener('abort', cancel);
                 this._managed.delete(id);
             });
@@ -86,6 +84,7 @@ export class ImageMounts {
         scope: HTMLElement,
         id: string,
         signal: AbortSignal,
+        cancel: () => void,
         request: Promise<ILoadedImage | null> | (() => Promise<ILoadedImage | null>),
         apply: IImageBinding['apply'],
     ): Promise<void> {
@@ -93,25 +92,31 @@ export class ImageMounts {
         const placeholder = scope.querySelector<HTMLElement>(`#${id}`);
         if (!placeholder || signal.aborted || !page.owns(placeholder))
             return;
-        if (typeof request === 'function') {
-            const visible = await page.whenVisible(placeholder, true, signal);
-            if (!visible || signal.aborted)
+        const unregister = page.onDispose(cancel, placeholder);
+        try {
+            if (typeof request === 'function') {
+                const visible = await page.whenVisible(placeholder, true, signal);
+                if (!visible || signal.aborted)
+                    return;
+            }
+            const result = await (typeof request === 'function' ? request() : request);
+            if (!result || signal.aborted || !page.owns(placeholder) || !scope.contains(placeholder))
                 return;
+            // A decoded image can be installed during prewarm while its page is detached.
+            if (typeof request !== 'function' && !placeholder.isConnected) {
+                apply(placeholder, result);
+                return;
+            }
+            const visible = await page.whenVisible(placeholder, false, signal);
+            if (visible && !signal.aborted && scope.contains(placeholder)) {
+                await page.queueImageCommit(placeholder, () => {
+                    if (scope.contains(placeholder))
+                        apply(placeholder, result);
+                }, signal);
+            }
         }
-        const result = await (typeof request === 'function' ? request() : request);
-        if (!result || signal.aborted || !page.owns(placeholder) || !scope.contains(placeholder))
-            return;
-        // A decoded image can be installed during prewarm while its page is detached.
-        if (typeof request !== 'function' && !placeholder.isConnected) {
-            apply(placeholder, result);
-            return;
-        }
-        const visible = await page.whenVisible(placeholder, false, signal);
-        if (visible && !signal.aborted && scope.contains(placeholder)) {
-            await page.queueImageCommit(placeholder, () => {
-                if (scope.contains(placeholder))
-                    apply(placeholder, result);
-            }, signal);
+        finally {
+            unregister();
         }
     }
 

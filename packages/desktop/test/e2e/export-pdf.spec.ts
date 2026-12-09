@@ -36,8 +36,8 @@ type OverlapProbe = typeof globalThis & {
   pdfOverlap: {
     dialogs: number
     releaseFirst: () => void
-    originalPrint: WebContents['printToPDF']
-    prints: Array<{ filePath: string | undefined; heading: string | null }>
+    stopObserving: () => void
+    prints: Array<{ bytes: string; heading: string | null }>
   }
 }
 
@@ -166,10 +166,11 @@ test.describe('PDF export to a real file (item 231)', () => {
   })
 
   test('fires mt::export-success with type "pdf" and the written file path', async() => {
-    const out = '/tmp/marktext-e2e-export-' + Date.now() + '-b.pdf'
+    const stem = test.info().outputPath('export-without-extension')
+    const out = stem + '.pdf'
     if (fs.existsSync(out)) fs.rmSync(out)
     await clearExportSuccesses(page)
-    await stubSaveDialog(app, out)
+    await stubSaveDialog(app, stem)
 
     await triggerPdfExportViaDialog(app, page)
 
@@ -260,32 +261,41 @@ test.describe('PDF export to a real file (item 231)', () => {
     const directory = fs.mkdtempSync(path.join(tmpdir(), 'marktext-pdf-overlap-'))
     const firstPath = path.join(directory, 'first.pdf')
     const secondPath = path.join(directory, 'second.pdf')
-    await app.evaluate(({ BrowserWindow, dialog }, outputPaths) => {
-      const webContents = BrowserWindow.getAllWindows()[0].webContents
+    await app.evaluate(({ app, BrowserWindow, dialog }, outputPaths) => {
+      const editorContents = BrowserWindow.getAllWindows()[0].webContents
       const probe: OverlapProbe['pdfOverlap'] = {
         dialogs: 0,
         releaseFirst: () => {},
-        originalPrint: webContents.printToPDF,
+        stopObserving: () => {},
         prints: []
       }
       const firstSave = new Promise<void>(resolve => { probe.releaseFirst = resolve })
-      const destinations: string[] = []
       ;(globalThis as OverlapProbe).pdfOverlap = probe
       ;(dialog as unknown as { showSaveDialog: unknown }).showSaveDialog = async() => {
         const index = probe.dialogs++
         if (index === 0) await firstSave
         const filePath = outputPaths[index]
         if (!filePath) return { canceled: true }
-        destinations.push(filePath)
         return { canceled: false, filePath }
       }
-      webContents.printToPDF = async(options) => {
-        const filePath = destinations.shift()
-        const heading: string | null = await webContents.executeJavaScript(
-          'document.querySelector(".print-container .markdown-body h1")?.textContent ?? null'
-        )
-        probe.prints.push({ filePath, heading })
-        return probe.originalPrint.call(webContents, options)
+      const observe = (contents: WebContents) => {
+        const original = contents.printToPDF
+        contents.printToPDF = async options => {
+          const heading: string | null = await contents.executeJavaScript(
+            'document.querySelector(".print-container h1, .markdown-body h1, main h1")?.textContent ?? null'
+          )
+          const pdf = await original.call(contents, options)
+          probe.prints.push({ bytes: pdf.toString('base64'), heading })
+          return pdf
+        }
+      }
+      const original = editorContents.printToPDF
+      observe(editorContents)
+      const onCreated = (_event: Electron.Event, contents: WebContents) => observe(contents)
+      app.on('web-contents-created', onCreated)
+      probe.stopObserving = () => {
+        editorContents.printToPDF = original
+        app.removeListener('web-contents-created', onCreated)
       }
     }, [firstPath, secondPath])
 
@@ -298,21 +308,18 @@ test.describe('PDF export to a real file (item 231)', () => {
       await expect(page.getByRole('textbox', { name: 'Document', exact: true })).toContainText(secondHeading)
       await triggerPdfExportViaDialog(app, page)
       await expect(page.locator('.print-settings-dialog .button-primary')).toBeHidden()
-      await expect(page.locator('.print-container .markdown-body h1')).toHaveText('Export Smoke')
 
       await app.evaluate(() => (globalThis as OverlapProbe).pdfOverlap.releaseFirst())
       const pdfs = await Promise.all([pollForPdfFile(firstPath), pollForPdfFile(secondPath)])
       expect(pdfs.map(pdf => pdf.subarray(0, 5).toString('latin1'))).toEqual(['%PDF-', '%PDF-'])
       const prints = await app.evaluate(() => (globalThis as OverlapProbe).pdfOverlap.prints)
-      expect(prints).toEqual([
-        { filePath: firstPath, heading: 'Export Smoke' },
-        { filePath: secondPath, heading: secondHeading }
-      ])
+      expect(pdfs.map(pdf => prints.find(print => print.bytes === pdf.toString('base64'))?.heading))
+        .toEqual(['Export Smoke', secondHeading])
     } finally {
-      await app.evaluate(({ BrowserWindow }) => {
+      await app.evaluate(() => {
         const probe = (globalThis as OverlapProbe).pdfOverlap
         probe.releaseFirst()
-        BrowserWindow.getAllWindows()[0].webContents.printToPDF = probe.originalPrint
+        probe.stopObserving()
       })
       await restoreSaveDialog(app)
       fs.rmSync(directory, { recursive: true, force: true })

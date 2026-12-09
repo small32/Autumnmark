@@ -80,7 +80,7 @@ const emit = defineEmits<{
   headingLink: [request: HeadingLinkRequest | null]
   largeFileScroll: [position: LargeFileSourceScroll]
   largeFileEdit: [revision: number, markdown: string]
-  largeFileSelection: [revision: number, anchor: number, focus: number]
+  largeFileSelection: [revision: number, anchor: number, focus: number, anchorSticky?: string, focusSticky?: string]
   largeFileKeydown: [event: KeyboardEvent]
   largeFileBeforeInput: [event: InputEvent]
   largeFileClipboard: [event: ClipboardEvent]
@@ -754,10 +754,14 @@ function handleSourceClipboard(event: ClipboardEvent): void {
   else copyVideoSelection(event)
 }
 
-function selectBufferedRange(start: number, end: number): void {
+function selectBufferedRange(start: number, end: number, anchorSticky?: string, focusSticky?: string): void {
   const cm = editor.value
   if (!cm) return
-  cm.setSelection(cm.posFromIndex(start), cm.posFromIndex(end), { scroll: false })
+  const anchor = cm.posFromIndex(start)
+  const head = cm.posFromIndex(end)
+  if (anchorSticky) anchor.sticky = anchorSticky
+  if (focusSticky) head.sticky = focusSticky
+  cm.setSelection(anchor, head, { scroll: false })
 }
 
 const handleUndo = () => {
@@ -1064,7 +1068,7 @@ function applyLargeFileWindow(view: LargeFileSourceWindow | undefined): void {
         const position = cm.posFromIndex(view.offset)
         cm.setSelection(position, position, { scroll: false })
       }
-      if (view.selection) selectBufferedRange(view.selection.start, view.selection.end)
+      if (view.selection) selectBufferedRange(view.selection.start, view.selection.end, view.selection.anchorSticky, view.selection.focusSticky)
     })
     const position = cm.posFromIndex(view.offset)
     const top = view.end ? cm.getScrollInfo().height :
@@ -1090,7 +1094,9 @@ const listenChange = (cm: CodeMirror.Editor) => {
   const rememberSelection = () => {
     const view = loadedLargeFile
     if (!view || applyingDiskText || currentTab.value?.id !== view.documentId || !cm.hasFocus()) return
-    emit('largeFileSelection', view.revision, cm.indexFromPos(cm.getCursor('anchor')), cm.indexFromPos(cm.getCursor('head')))
+    const anchor = cm.getCursor('anchor')
+    const head = cm.getCursor('head')
+    emit('largeFileSelection', view.revision, cm.indexFromPos(anchor), cm.indexFromPos(head), anchor.sticky, head.sticky)
   }
   cm.on('focus', rememberSelection)
   cm.on('cursorActivity', (instance: CodeMirror.Editor) => {
