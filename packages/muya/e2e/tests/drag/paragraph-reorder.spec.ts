@@ -29,18 +29,12 @@ test.describe('ParagraphFrontButton block reorder', () => {
         const initialMd = await getMarkdown(page);
         expect(initialMd.indexOf('PARA-A')).toBeLessThan(initialMd.indexOf('PARA-B'));
 
-        // Hover paragraph A so the front button positions over it. The
-        // button's mousemove handler is throttled at 300 ms, so move
-        // twice with a tick in between to guarantee the handler observes
-        // the latest cursor location.
         const aBox = await paraA.boundingBox();
         const bBox = await paraB.boundingBox();
         if (!aBox || !bBox)
             throw new Error('paragraphs have no bounding box');
 
         await page.mouse.move(aBox.x + 10, aBox.y + aBox.height / 2);
-        await page.waitForTimeout(50);
-        await page.mouse.move(aBox.x + 12, aBox.y + aBox.height / 2);
 
         const frontWrapper = page.locator(floats.paragraphFrontButton);
         await expect.poll(async () => frontWrapper.evaluate((el) => {

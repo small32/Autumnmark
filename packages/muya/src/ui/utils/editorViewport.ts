@@ -1,4 +1,5 @@
 import type { Middleware } from '@floating-ui/dom';
+import { isMouseEvent } from '../../utils';
 import { findScrollContainer } from '../../utils/dom';
 
 export const EDITOR_VIEWPORT_MIDDLEWARE_NAME = 'constrainToEditorViewport';
@@ -10,6 +11,34 @@ export interface IEditorViewportConstraintData {
 // Absorbs IEEE-754 subpixel drift (e.g. 125% DPI scaling) without allowing a
 // 1-device-pixel overlap into surrounding chrome.
 const SUBPIXEL_EPSILON = 0.01;
+
+export function onMouseMoveFrame(update: (event: MouseEvent) => void) {
+    let frame: number | undefined;
+    let latestEvent: MouseEvent | undefined;
+
+    const onMouseMove = (event: Event) => {
+        if (!isMouseEvent(event))
+            return;
+
+        latestEvent = event;
+        frame ??= requestAnimationFrame(() => {
+            frame = undefined;
+            const event = latestEvent;
+            latestEvent = undefined;
+            if (event)
+                update(event);
+        });
+    };
+
+    onMouseMove.cancel = () => {
+        if (frame !== undefined)
+            cancelAnimationFrame(frame);
+        frame = undefined;
+        latestEvent = undefined;
+    };
+
+    return onMouseMove;
+}
 
 /**
  * Reports whether `event` landed inside the editor's visible scrollport (or on

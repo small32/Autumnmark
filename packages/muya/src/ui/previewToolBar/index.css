@@ -5,6 +5,14 @@
 
     border-radius: 7px;
     box-shadow: none;
+
+    transition: opacity 80ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mu-float-wrapper.mu-preview-tools-container {
+        transition: none;
+    }
 }
 
 .mu-preview-tools {

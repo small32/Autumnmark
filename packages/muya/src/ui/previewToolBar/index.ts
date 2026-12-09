@@ -8,10 +8,9 @@ import type { IPreviewToolIcon } from './config';
 import { offset } from '@floating-ui/dom';
 import { ScrollPage } from '../../block/scrollPage';
 import { BLOCK_DOM_PROPERTY } from '../../config';
-import { isMouseEvent, throttle } from '../../utils';
 import { h, patch } from '../../utils/snabbdom';
 import BaseFloat from '../baseFloat';
-import { constrainToEditorViewport, isPointerInEditorViewport } from '../utils/editorViewport';
+import { constrainToEditorViewport, isPointerInEditorViewport, onMouseMoveFrame } from '../utils/editorViewport';
 import { PREVIEW_BLOCK_NAMES, previewToolBarItems } from './config';
 
 import './index.css';
@@ -41,6 +40,9 @@ export class PreviewToolBar extends BaseFloat {
     static pluginName = 'previewTools';
     private _oldVNode: VNode | null = null;
     private _block: TPreviewBlock | null = null;
+    private _reference: Element | null = null;
+    private _hasRenderedMedia = false;
+    private _language: string | undefined;
     private _iconContainer: HTMLDivElement = document.createElement('div');
     private _cancelHover: (() => void) | null = null;
 
@@ -65,53 +67,37 @@ export class PreviewToolBar extends BaseFloat {
         const { eventCenter } = this.muya;
         super.listen();
 
-        const handler = throttle((event: Event) => {
-            if (!isMouseEvent(event))
-                return;
-            if (!isPointerInEditorViewport(event, this.muya.domNode, this.floatBox)) {
+        const handler = onMouseMoveFrame((event) => {
+            if (!isPointerInEditorViewport(event, this.muya.domNode, this.floatBox)
+                || this.muya.isReadOnly || this.muya.editor?.textDrag?.isDragging) {
                 this.hide();
                 return;
             }
 
             const { x, y } = event;
-            const topmost = document.elementFromPoint(x, y);
+            const elements = document.elementsFromPoint(x, y);
+            const [topmost] = elements;
             if (this.status && topmost && this.floatBox?.contains(topmost))
                 return;
 
-            const eles = [...document.elementsFromPoint(x, y)];
-            const container = [...eles].find(
+            const container = elements.find(
                 ele =>
                     ele[BLOCK_DOM_PROPERTY]
                     && this.muya.domNode.contains(ele)
                     && PREVIEW_BLOCK_NAMES.has((ele[BLOCK_DOM_PROPERTY] as TPreviewBlock).blockName),
             );
-            if (container && !(container[BLOCK_DOM_PROPERTY] as TPreviewBlock).active) {
-                const block = container[BLOCK_DOM_PROPERTY] as TPreviewBlock;
-                if (block.blockName === 'html-block' && this.muya.options.disableHtml)
-                    return this.hide();
-
-                this._block = block;
-                this.render();
-                this._tuckInsideBlock();
-                const reference = container.querySelector(':scope > .mu-diagram-preview-panel') ?? container;
-                this.show(reference);
-            }
-            else {
+            const block = container?.[BLOCK_DOM_PROPERTY] as TPreviewBlock | undefined;
+            if (!container || !block || block.active || (block.blockName === 'html-block' && this.muya.options.disableHtml)) {
                 this.hide();
+                return;
             }
-        }, 300);
+
+            const reference = container.querySelector(':scope > .mu-diagram-preview-panel') ?? container;
+            this._showBlockTools(block, reference);
+        });
         this._cancelHover = handler.cancel;
 
-        eventCenter.attachDOMEvent(document, 'mousemove', (event) => {
-            if (!isMouseEvent(event))
-                return;
-            if (!isPointerInEditorViewport(event, this.muya.domNode, this.floatBox)) {
-                handler.cancel();
-                this.hide();
-                return;
-            }
-            handler(event);
-        });
+        eventCenter.attachDOMEvent(document, 'mousemove', handler);
     }
 
     // The float outlives the hover, and the block it was built for can be
@@ -120,12 +106,32 @@ export class PreviewToolBar extends BaseFloat {
         this._cancelHover?.();
         super.hide();
         this._block = null;
+        this._reference = null;
     }
 
     override destroy() {
         this._cancelHover?.();
         this._cancelHover = null;
         super.destroy();
+    }
+
+    private _showBlockTools(block: TPreviewBlock, reference: Element) {
+        const hasRenderedMedia = block.blockName === 'diagram'
+            && !!this._previewNode(block)?.querySelector('svg, img');
+        const language = this.muya.i18n.lang;
+        // A diagram can finish rendering while the pointer is still inside the same block.
+        if (this.status && this._block === block && this._reference === reference
+            && this._hasRenderedMedia === hasRenderedMedia && this._language === language) {
+            return;
+        }
+
+        this._block = block;
+        this._reference = reference;
+        this._hasRenderedMedia = hasRenderedMedia;
+        this._language = language;
+        this.render();
+        this._tuckInsideBlock();
+        this.show(reference);
     }
 
     // `right-start` puts the float's left edge on the block's right edge; a
@@ -148,8 +154,8 @@ export class PreviewToolBar extends BaseFloat {
         };
     }
 
-    private _previewNode(): HTMLElement | null {
-        return (this._block?.attachments?.head?.domNode as HTMLElement | undefined) ?? null;
+    private _previewNode(block = this._block): HTMLElement | null {
+        return (block?.attachments?.head?.domNode as HTMLElement | undefined) ?? null;
     }
 
     private _items(): IPreviewToolIcon[] {
@@ -157,9 +163,7 @@ export class PreviewToolBar extends BaseFloat {
         if (!block)
             return [];
 
-        const rendered = !!this._previewNode()?.querySelector('svg, img');
-
-        return previewToolBarItems(block.blockName, rendered);
+        return previewToolBarItems(block.blockName, this._hasRenderedMedia);
     }
 
     render() {

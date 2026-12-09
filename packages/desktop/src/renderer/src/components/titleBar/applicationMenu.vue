@@ -254,9 +254,13 @@ const handleKeydown = (event: KeyboardEvent, index: number): void => {
   white-space: nowrap;
 }
 
-.application-menubar__item:not(:disabled):hover,
-.application-menubar__item.is-open {
+.application-menubar__item:not(:disabled):hover {
   background: var(--editorColor10);
+}
+
+.application-menubar__item:not(:disabled):active,
+.application-menubar__item:not(:disabled).is-open {
+  background: color-mix(in srgb, var(--editorColor) 18%, transparent);
 }
 
 .application-menubar__item:disabled {

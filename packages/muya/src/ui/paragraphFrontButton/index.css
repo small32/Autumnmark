@@ -99,5 +99,11 @@
 
     opacity: 0;
 
-    transition: opacity 0.2s ease-in-out;
+    transition: opacity 80ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mu-front-button-wrapper {
+        transition: none;
+    }
 }

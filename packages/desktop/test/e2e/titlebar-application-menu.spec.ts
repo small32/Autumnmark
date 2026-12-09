@@ -48,7 +48,7 @@ test.describe('Persistent title bar menus', () => {
     await expect(page.locator('.document-status .word-count')).toBeVisible()
   })
 
-  test('opens and closes the existing native submenu', async() => {
+  test('shows pressed feedback before opening the native submenu on release', async() => {
     const file = page.getByRole('menuitem', { name: '文件', exact: true })
     await app.evaluate(({ Menu }) => {
       const submenu = Menu.getApplicationMenu()?.items[0].submenu
@@ -57,7 +57,15 @@ test.describe('Persistent title bar menus', () => {
         setTimeout(() => submenu.closePopup(), 500)
       })
     })
-    await file.click()
+    await file.hover()
+    const hoverBackground = await file.evaluate(element => getComputedStyle(element).backgroundColor)
+    await page.mouse.down()
+    try {
+      await expect(file).not.toHaveCSS('background-color', hoverBackground)
+      await expect(file).toHaveAttribute('aria-expanded', 'false')
+    } finally {
+      await page.mouse.up()
+    }
     await expect(file).toHaveAttribute('aria-expanded', 'true')
     await expect(file).toHaveAttribute('aria-expanded', 'false')
     await expectNoRendererErrors(app)

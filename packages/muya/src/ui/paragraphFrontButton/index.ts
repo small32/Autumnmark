@@ -15,6 +15,7 @@ import {
     constrainToEditorViewport,
     EDITOR_VIEWPORT_MIDDLEWARE_NAME,
     isPointerInEditorViewport,
+    onMouseMoveFrame,
 } from '../utils/editorViewport';
 import { getIcon } from './config';
 
@@ -119,10 +120,12 @@ export class ParagraphFrontButton {
         const { _container: container } = this;
         const { eventCenter } = this.muya;
 
-        const mousemoveHandler = throttle((event: Event) => {
+        const isOutermostBlock = (element: Element) =>
+            this.muya.domNode.contains(element)
+            && (element[BLOCK_DOM_PROPERTY] as Parent | undefined)?.isOutMostBlock;
+
+        const mousemoveHandler = onMouseMoveFrame((event) => {
             if (this._disableListen)
-                return;
-            if (!isMouseEvent(event))
                 return;
             if (!isPointerInEditorViewport(event, this.muya.domNode, this._floatBox)) {
                 this.hide();
@@ -130,46 +133,27 @@ export class ParagraphFrontButton {
             }
 
             const { x, y } = event;
-            const topmost = document.elementFromPoint(x, y);
+            const elements = document.elementsFromPoint(x, y);
+            const [topmost] = elements;
             if (this._status && topmost && this._floatBox.contains(topmost))
                 return;
 
-            const els = [
-                ...document.elementsFromPoint(x, y),
-                ...document.elementsFromPoint(x + LEFT_OFFSET, y),
-            ];
-            const outMostElement = els.find(
-                ele =>
-                    ele[BLOCK_DOM_PROPERTY]
-                    && this.muya.domNode.contains(ele)
-                    && (ele[BLOCK_DOM_PROPERTY] as Parent).isOutMostBlock,
-            );
+            // Keep the button reachable through the gutter beside the block.
+            const outMostElement = elements.find(isOutermostBlock)
+                ?? document.elementsFromPoint(x + LEFT_OFFSET, y).find(isOutermostBlock);
             if (outMostElement) {
                 this.show(outMostElement[BLOCK_DOM_PROPERTY] as Parent);
             }
             else {
                 this.hide();
             }
-        }, 300);
+        });
         this._cancelHover = mousemoveHandler.cancel;
-
-        const documentMousemoveHandler = (event: Event) => {
-            if (this._disableListen || !isMouseEvent(event))
-                return;
-            if (!isPointerInEditorViewport(event, this.muya.domNode, this._floatBox)) {
-                mousemoveHandler.cancel();
-                this.hide();
-                return;
-            }
-            mousemoveHandler(event);
-        };
 
         const scrollHandler = (event: Event) => {
             const { target } = event;
-            if (target === document || (target instanceof Element && target.contains(this.muya.domNode))) {
-                mousemoveHandler.cancel();
+            if (target === document || (target instanceof Element && target.contains(this.muya.domNode)))
                 this.hide();
-            }
         };
 
         const clickHandler = () => {
@@ -190,7 +174,7 @@ export class ParagraphFrontButton {
         });
         eventCenter.attachDOMEvent(container, 'mousedown', this._dragBarMouseDown);
         eventCenter.attachDOMEvent(container, 'mouseup', this._dragBarMouseUp);
-        eventCenter.attachDOMEvent(document, 'mousemove', documentMousemoveHandler);
+        eventCenter.attachDOMEvent(document, 'mousemove', mousemoveHandler);
         eventCenter.attachDOMEvent(document, 'scroll', scrollHandler, { capture: true, passive: true });
         eventCenter.attachDOMEvent(container, 'click', clickHandler);
     }
@@ -440,6 +424,7 @@ export class ParagraphFrontButton {
     }
 
     hide() {
+        this._cancelHover?.();
         if (!this._status)
             return;
 

@@ -9,6 +9,7 @@ import EventCenter from '../../../event';
 import {
     constrainToEditorViewport,
     isPointerInEditorViewport,
+    onMouseMoveFrame,
 } from '../../utils/editorViewport';
 import { ParagraphFrontButton } from '../index';
 
@@ -137,6 +138,38 @@ describe('isPointerInEditorViewport', () => {
         expect(isPointerInEditorViewport(move(host, 50, 100), domNode, floatBox)).toBe(true);
         expect(isPointerInEditorViewport(move(header, 200, 20), domNode, floatBox)).toBe(false);
         expect(isPointerInEditorViewport(move(para, 200, -5), domNode, floatBox)).toBe(false);
+    });
+});
+
+describe('onMouseMoveFrame', () => {
+    it('uses the latest move in the next frame and discards cancelled moves', () => {
+        vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+        try {
+            const update = vi.fn();
+            const onMouseMove = onMouseMoveFrame(update);
+            const first = new MouseEvent('mousemove', { clientY: 100 });
+            const latest = new MouseEvent('mousemove', { clientY: 200 });
+            Object.defineProperty(first, 'x', { value: 0 });
+            Object.defineProperty(latest, 'x', { value: 0 });
+            onMouseMove(first);
+            onMouseMove(latest);
+            expect(update).not.toHaveBeenCalled();
+
+            vi.advanceTimersToNextFrame();
+            expect(update.mock.calls).toEqual([[latest]]);
+
+            onMouseMove(first);
+            onMouseMove.cancel();
+            vi.advanceTimersToNextFrame();
+            expect(update.mock.calls).toEqual([[latest]]);
+
+            onMouseMove(first);
+            vi.advanceTimersToNextFrame();
+            expect(update.mock.calls).toEqual([[latest], [first]]);
+        }
+        finally {
+            vi.useRealTimers();
+        }
     });
 });
 

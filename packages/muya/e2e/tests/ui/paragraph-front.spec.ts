@@ -3,17 +3,6 @@ import { expect, test } from '../fixtures/muya';
 import { getMarkdown } from '../helpers/api';
 import { editor, floats } from '../helpers/selectors';
 
-/**
- * Hover the first paragraph so the `ParagraphFrontButton` positions its
- * handle over it (mousemove is throttled at 300 ms, so move twice with a tick
- * in between to guarantee the handler observes the latest cursor location —
- * same trick as drag/paragraph-reorder.spec.ts), then quick-click the handle.
- *
- * `ParagraphFrontButton`'s click handler emits the `muya-front-menu` event
- * carrying the hovered block; `ParagraphFrontMenu` subscribes and (after a
- * 0 ms timeout) shows + renders the menu. Resolving once the first
- * `.turn-into-item` is visible proves the menu rendered its submenu.
- */
 async function openFrontMenu(page: Page, selector = editor.paragraph): Promise<void> {
     const para = page.locator(selector).first();
     const box = await para.boundingBox();
@@ -21,8 +10,6 @@ async function openFrontMenu(page: Page, selector = editor.paragraph): Promise<v
         throw new Error('paragraph has no bounding box');
 
     await page.mouse.move(box.x + 10, box.y + box.height / 2);
-    await page.waitForTimeout(50);
-    await page.mouse.move(box.x + 12, box.y + box.height / 2);
 
     const wrapper = page.locator(floats.paragraphFrontButton);
     await expect.poll(async () => wrapper.evaluate((el) => {
