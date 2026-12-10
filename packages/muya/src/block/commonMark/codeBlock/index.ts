@@ -256,7 +256,8 @@ class CodeBlock extends Parent {
     constructor(muya: Muya, { meta }: ICodeBlockState) {
         super(muya);
         this.tagName = meta.type === 'fenced' && isInputFence(meta.lang) ? 'div' : 'pre';
-        this.meta = meta;
+        // Live fence edits must leave the document snapshot intact until the text operation commits.
+        this.meta = { ...meta };
         this.classList = ['mu-code-block', 'mu-code-panel', `mu-${meta.type}-code`];
         if (meta.fenceChar === '~')
             this.classList.push('mu-tilde-fence');

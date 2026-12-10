@@ -239,11 +239,10 @@ export class FoldBlocks {
     }
 
     private _applyVisibility(): void {
-        for (const block of this._hidden)
-            block.domNode?.classList.remove(HIDDEN);
+        const previouslyHidden = this._hidden;
+        this._hidden = new Set();
         for (const block of this._source)
             block.domNode?.classList.remove(SOURCE);
-        this._hidden.clear();
         this._hiddenBody.clear();
         this._source.clear();
 
@@ -267,11 +266,21 @@ export class FoldBlocks {
             group.toggle.setAttribute('aria-expanded', String(group.open));
             group.defaultButton.setAttribute('aria-pressed', String(group.defaultOpen));
         }
+        const revealedCode: HTMLElement[] = [];
+        for (const block of previouslyHidden) {
+            if (this._hidden.has(block) || !block.domNode)
+                continue;
+            block.domNode.classList.remove(HIDDEN);
+            revealedCode.push(...block.domNode.querySelectorAll<HTMLElement>('.mu-code'));
+        }
         for (const block of this._hidden)
             block.domNode?.classList.add(HIDDEN);
         for (const block of this._source)
             block.domNode?.classList.add(SOURCE);
         this._muya.editor.contentTabs.refreshBarVisibility();
+        // Hidden code measures zero. Restore its cap at the final inset before the fold surface is measured.
+        if (revealedCode.length)
+            this._muya.editor.compactBlocks.refresh(revealedCode);
     }
 
     refreshHeaderVisibility(): void {

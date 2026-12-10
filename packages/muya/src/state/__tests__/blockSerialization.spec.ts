@@ -311,6 +311,21 @@ describe('markdownToState — indented code block', () => {
     });
 });
 
+describe('codeBlock — fence metadata', () => {
+    it('applies a height edit once when the block was built from the document snapshot', () => {
+        const muya = bootMuya('');
+        const source = '~~~ts title="example.ts"\nfirst\nsecond\nthird\n~~~\n';
+        muya.setContent(source);
+        const block = findCodeBlock(muya);
+        const snapshot = muya.editor.jsonState.rawState;
+        block.setMaxLines(2);
+        expect(snapshot[0]).toMatchObject({ meta: { lang: 'ts title="example.ts"' } });
+        expect(muya.getMarkdown()).toBe(source.replace('example.ts"', 'example.ts" max-lines=2'));
+        muya.undo();
+        expect(muya.getMarkdown()).toBe(source);
+    });
+});
+
 describe('codeBlock — setting lang promotes an indented block to fenced', () => {
     it('flips meta.type indented -> fenced and updates the live block lang', async () => {
         const muya = bootMuya('    code\n');
