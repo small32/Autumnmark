@@ -38,6 +38,15 @@ function startsWithIndentedHeading(state: TState): boolean {
     return (isAtxHeadingState(state) || isSetextHeadingState(state)) && /^[ \t]/.test(state.text);
 }
 
+const SETEXT_UNDERLINE_LINE = /^[ \t]{0,3}(?:=+|-+)[ \t]*$/;
+
+// A lazy continuation line such as `=====` inside a list item or quote becomes a
+// real setext underline when the paragraph is re-indented on export. Keeping it
+// unindented preserves the lazy continuation and therefore the paragraph text.
+function isLazySetextLine(line: string, isContinuation: boolean) {
+    return isContinuation && SETEXT_UNDERLINE_LINE.test(line);
+}
+
 type TListMeta = IBulletListState['meta'] | IOrderListState['meta'] | ITaskListState['meta'];
 
 interface IWrittenList {
@@ -189,6 +198,15 @@ export default class ExportMarkdown {
         // Normalized markers can shorten a list's continuation indent enough to absorb the next paragraph.
         if (previous && isAnyListState(previous) && state.name === 'paragraph' && /^ {2,3}\S/.test(state.text))
             state = { ...state, text: state.text.replace(/^ {2,3}/, '') };
+
+        // The same applies to an indented root heading followed by a list: after
+        // the list is normalized to column 0, the heading's source indent would
+        // place it inside the last item on the next load.
+        if (previous && isAnyListState(previous)
+            && (isAtxHeadingState(state) || isSetextHeadingState(state))
+            && /^[ \t]/.test(state.text)) {
+            state = { ...state, text: state.text.replace(/^ {1,3}/, '') };
+        }
 
         if (separation === 'rewrite-required' && state.name === 'code-block') {
             // Blank lines cannot separate indented code from the previous
@@ -432,9 +450,14 @@ export default class ExportMarkdown {
             // A lazy quote line must stay outside the innermost quote prefix. Four extra
             // columns keep the same text from starting a nested list inside a list item.
             const lazyIndent = indent.endsWith('> ') ? indent.slice(0, -2) : indent;
-            return `${lines.map((line, index) => index > 0 && LIST_CONTINUATION_MARKER.test(line)
-                ? `${lazyIndent}    ${line}`
-                : `${indent}${line}`).join('\n')}\n`;
+            return `${lines.map((line, index) => {
+                if (isLazySetextLine(line, index > 0))
+                    return line;
+
+                return index > 0 && LIST_CONTINUATION_MARKER.test(line)
+                    ? `${lazyIndent}    ${line}`
+                    : `${indent}${line}`;
+            }).join('\n')}\n`;
         }
 
         return `${lines.map(line => `${indent}${line}`).join('\n')}\n`;

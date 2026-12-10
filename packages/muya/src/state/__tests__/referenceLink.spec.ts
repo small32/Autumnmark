@@ -19,8 +19,9 @@ function collectLabels(states: TState[]) {
                     const label = (tokens[2] + tokens[3]).toLowerCase();
                     if (!labels.has(label)) {
                         labels.set(label, {
-                            href: tokens[6],
-                            title: tokens[10] || '',
+                            // Groups 5-7 hold a pointy-bracket destination, group 8 a bare one.
+                            href: tokens[6] ?? tokens[8],
+                            title: tokens[11] || '',
                         });
                     }
                 }

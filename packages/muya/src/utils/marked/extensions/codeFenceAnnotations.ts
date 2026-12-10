@@ -29,7 +29,9 @@ function renderAnnotatedLines(html: string, ranges: ICodeLineRange[]): string {
             openSpans.push(part);
         current += part;
     }
-    finishLine();
+    // `split` yields a trailing '' after a final newline; that line is already closed.
+    if (current !== '')
+        finishLine();
     return lines.join('');
 }
 

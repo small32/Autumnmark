@@ -379,12 +379,15 @@ export function getLabelFromEvent(event: Event) {
     );
 
     const result = ALL_MENU_CONFIG.find((menu) => {
-        const { code, metaKey, shiftKey, altKey } = event;
+        const { code, metaKey, ctrlKey, shiftKey, altKey } = event;
         const { shortKeyMap = {} as IQuickInsertMenuItem['children'][number]['shortKeyMap'] } = menu;
+        // `shortKeyMap.metaKey` means the platform command key. Hosts and tests
+        // may still deliver the macOS form on other platforms.
+        const commandKey = isOsx ? metaKey : ctrlKey || metaKey;
 
         return (
             code === shortKeyMap?.code
-            && metaKey === shortKeyMap.metaKey
+            && commandKey === shortKeyMap.metaKey
             && shiftKey === shortKeyMap.shiftKey
             && altKey === shortKeyMap.altKey
         );

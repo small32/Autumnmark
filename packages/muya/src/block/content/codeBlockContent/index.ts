@@ -352,17 +352,19 @@ class CodeBlockContent extends Content {
         }
 
         const indentation = tabText(this.muya.options.tabSize);
-        const { start } = this.getCursor()!;
+        const { start, end } = this.getCursor()!;
         const { text } = this;
         const autoIndent = checkAutoIndent(text, start.offset);
         const indent = getIndentSpace(text, start.offset);
 
+        // The selected range is replaced by the newline, matching the input-box
+        // branch; using start.offset for the tail kept the selection alive.
         this.text
             = `${text.substring(0, start.offset)
             }\n${
                 autoIndent ? `${indent + indentation}\n` : ''
             }${indent
-            }${text.substring(start.offset)}`;
+            }${text.substring(end.offset)}`;
 
         let offset = start.offset + 1 + indent.length;
 

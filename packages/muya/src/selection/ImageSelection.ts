@@ -112,10 +112,12 @@ class ImageSelection {
     private _previewSelectedImage(selected: IImageInfo & { block: Format }) {
         const { token, imageId } = selected;
         const tokenSrc = ('src' in token ? token.src : '') || token.attrs.src || '';
-        const imgSrc
-            = this._muya.domNode
-                .querySelector<HTMLImageElement>(`#${imageId} img`)
-                ?.getAttribute('src') ?? '';
+        // An empty image (`![]()`) keeps an empty id, and `#` is not a valid selector.
+        const imgSrc = imageId
+            ? this._muya.domNode
+                .querySelector<HTMLImageElement>(`#${CSS.escape(imageId)} img`)
+                ?.getAttribute('src') ?? ''
+            : '';
         const src = getImageSrc(tokenSrc).src || imgSrc;
 
         if (src) {

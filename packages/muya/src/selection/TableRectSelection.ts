@@ -1,3 +1,4 @@
+import type Content from '../block/base/content';
 import type Table from '../block/gfm/table';
 import type TableBodyCell from '../block/gfm/table/cell';
 import type { Muya } from '../muya';
@@ -26,6 +27,7 @@ class TableRectSelection {
     private _anchor: Nullable<ICellPosition> = null;
     private _focus: Nullable<ICellPosition> = null;
     private _isSelecting = false;
+    private _sawButtonedMove = false;
     private _dragEventIds: string[] = [];
 
     static create(muya: Muya): TableRectSelection {
@@ -39,6 +41,12 @@ class TableRectSelection {
 
     get hasSelection(): boolean {
         return this._isSelecting && this._table != null && this._anchor != null && this._focus != null;
+    }
+
+    get anchorCellContent(): Nullable<Content> {
+        const content = this._anchor?.cell.firstChild;
+
+        return content?.isContent() ? content : null;
     }
 
     setSelection(selection: ITableRectSelection, { preserveFocus = false } = {}): void {
@@ -171,6 +179,7 @@ class TableRectSelection {
         this._anchor = position;
         this._focus = position;
         this._isSelecting = false;
+        this._sawButtonedMove = false;
 
         const { eventCenter } = this._muya;
         this._dragEventIds.push(
@@ -182,6 +191,16 @@ class TableRectSelection {
     private _onMouseMove = (event: Event): void => {
         if (!isMouseEvent(event) || this._anchor == null || this._table == null)
             return;
+
+        // A mouseup released outside the window is never delivered. Once the
+        // drag produced a buttoned move, a buttonless move means it is over.
+        if (event.buttons & 1) {
+            this._sawButtonedMove = true;
+        }
+        else if (this._sawButtonedMove) {
+            this._onMouseUp();
+            return;
+        }
 
         const position = this._cellPositionFromEvent(event);
         const overSameTable
@@ -210,6 +229,7 @@ class TableRectSelection {
     };
 
     private _onMouseUp = (): void => {
+        this._sawButtonedMove = false;
         this._detachDragEvents();
 
         if (!this._isSelecting || this._focus == null)

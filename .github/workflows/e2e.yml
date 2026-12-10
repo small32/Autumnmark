@@ -2,7 +2,7 @@ name: E2E Test
 
 on:
   push:
-    branches: [hotfix/v0.24.45]
+    branches: ['hotfix/**']
   workflow_dispatch:
     inputs:
       platform:

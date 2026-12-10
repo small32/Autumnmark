@@ -116,8 +116,8 @@
       class="search-result"
     >
       <search-result-item
-        v-for="(item, index) of searchResult"
-        :key="index"
+        v-for="item of searchResult"
+        :key="item.filePath"
         :search-result="item"
       />
     </div>

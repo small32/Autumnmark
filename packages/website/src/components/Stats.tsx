@@ -10,7 +10,7 @@ export default function Stats() {
   const stats: Stat[] = [
     { value: githubStars.toLocaleString('en-US'), label: 'GitHub stars' },
     { value: contributors.toLocaleString('en-US'), label: 'Contributors', delay: 'd1' },
-    { value: '3', label: 'Platforms supported', delay: 'd2' },
+    { value: '2', label: 'Platforms supported', delay: 'd2' },
     { value: 'MIT', label: 'Free & open source', delay: 'd3' }
   ]
   return (

@@ -53,8 +53,18 @@ export function localPathToFileUrl(src: string): string {
     return `file://${normalized}`;
 }
 
+// `//host/path` is a protocol-relative URL, not a UNC path. UNC paths written
+// with backslashes still reach localPathToFileUrl through ABSOLUTE_LOCAL_REG.
+export function isProtocolRelativeUrl(src: string): boolean {
+    if (!src.startsWith('//'))
+        return false;
+
+    const host = src.slice(2).split('/')[0].split(':')[0];
+    return host === 'localhost' || host.includes('.');
+}
+
 export function resolveVideoSource(src: string, dirname = typeof window !== 'undefined' ? window.DIRNAME : undefined): string {
-    if (/^(?:data:video\/|https?:\/\/|file:\/\/)/i.test(src))
+    if (/^(?:data:video\/|https?:\/\/|file:\/\/)/i.test(src) || isProtocolRelativeUrl(src))
         return src.replace(/&amp;/g, '&');
     if (ABSOLUTE_LOCAL_REG.test(src))
         return localPathToFileUrl(src);
@@ -69,7 +79,7 @@ export function resolveExportImageSrc(
     src: string,
     dirname = typeof window !== 'undefined' ? window.DIRNAME : undefined,
 ): string {
-    if (!src || URL_SCHEME_REG.test(src) || !IMAGE_EXT_REG.test(src))
+    if (!src || URL_SCHEME_REG.test(src) || isProtocolRelativeUrl(src) || !IMAGE_EXT_REG.test(src))
         return src;
 
     // marked percent-encodes `\` in Markdown image destinations (#5714).

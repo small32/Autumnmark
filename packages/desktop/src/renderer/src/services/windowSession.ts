@@ -320,7 +320,8 @@ class WindowSession {
     this._workspace = initialized.snapshot.workspace
     this._context = initialized.context
     this._sequence = 0
-    this._preferences.SET_USER_PREFERENCE({ ...initialized.preferences })
+    // A broadcast that arrived while the snapshot was in flight is newer.
+    this._preferences.SET_USER_PREFERENCE({ ...initialized.preferences }, { skipBroadcasted: true })
     // Preference watchers can rebuild Muya blocks; load the document after those updates.
     await nextTick()
     if (preserve) {
@@ -663,7 +664,6 @@ class WindowSession {
     if (result.document.largeFile && disk.kind === 'disk' && disk.baseline.exists) {
       file.largeFileSizeBytes = disk.baseline.sizeBytes
       const changedVersion = file.largeFileVersion !== disk.baseline.fileVersion
-      if (!changedVersion && file.largeFileEdits) return
       file.largeFileEdits = ''
       if (changedVersion) {
         file.bufferedSaveProjection = result.bufferProjection

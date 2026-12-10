@@ -419,9 +419,13 @@ const showDialog = (type: unknown) => {
 }
 
 const handleClicked = () => {
+  // A cleared custom size would be forwarded as the invalid `'custom'`
+  // printToPDF enum; fall back to A4 so the export still succeeds.
+  const customSizeValid = !!pageSizeWidth.value && !!pageSizeHeight.value
+  const effectivePageSize = pageSize.value === 'custom' && !customSizeValid ? 'A4' : pageSize.value
   const options: Record<string, unknown> = {
     type: exportType.value,
-    pageSize: pageSize.value,
+    pageSize: effectivePageSize,
     pageSizeWidth: pageSizeWidth.value,
     pageSizeHeight: pageSizeHeight.value,
     isLandscape: isLandscape.value,

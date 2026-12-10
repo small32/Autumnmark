@@ -182,6 +182,19 @@ function removeBlocks(before: TreeNode, after: TreeNode, endsWholeTable = false)
         return;
     }
 
+    // `before` lands inside a table that does not also contain `after`: keep the
+    // grid, empty the selected cells after the start cell, then remove the span
+    // after the table. Otherwise the rest of the table would survive the cut.
+    if (beforeTable != null) {
+        let cellContent = (before as Content).nextContentInContext();
+        while (cellContent && cellContent.isInBlock(beforeTable as Parent)) {
+            emptyCell(cellContent);
+            cellContent = cellContent.nextContentInContext();
+        }
+        removeSpan(beforeTable, after, true);
+        return;
+    }
+
     removeSpan(before, after, true);
 }
 

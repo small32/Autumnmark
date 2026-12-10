@@ -201,6 +201,7 @@
           :description="preferenceLabel('plantumlServer')"
           :input="plantumlServer"
           :on-change="(value) => onSelectChange('plantumlServer', value)"
+          :regex-validator="/^(https?:\/\/|$)/"
           :default-value="'https://www.plantuml.com/plantuml'"
         />
       </template>

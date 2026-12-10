@@ -59,7 +59,20 @@ function leafTokenToPlainText(token: Token): string {
 export function tokensToPlainText(tokens: Token[], lineBreak = ' '): string {
     const parts: string[] = [];
     for (const { token, exiting } of tokenEvents(tokens)) {
-        if (exiting || ('children' in token && token.children))
+        if (exiting) {
+            // Wrappers and links render their trailing escaped backslashes as
+            // text; every second source backslash is visible.
+            const backlash = (token as { backlash?: unknown }).backlash;
+            if (typeof backlash === 'string' && backlash) {
+                parts.push('\\'.repeat(Math.ceil(backlash.length / 2)));
+            }
+            else if (backlash && typeof backlash === 'object' && 'first' in backlash
+                && typeof backlash.first === 'string' && backlash.first) {
+                parts.push('\\'.repeat(Math.ceil(backlash.first.length / 2)));
+            }
+            continue;
+        }
+        if ('children' in token && token.children)
             continue;
         parts.push(token.type === 'soft_line_break' || token.type === 'hard_line_break' ? lineBreak : leafTokenToPlainText(token));
     }

@@ -115,7 +115,9 @@ export class TableRowColumMenu extends BaseFloat {
             let cursorBlock = null;
 
             if (target === 'row') {
-                const offset = location === 'previous' ? rowCount : rowCount + 1;
+                // Row 0 is the GFM header: inserting above it would turn the new
+                // empty row into the header and demote the existing one.
+                const offset = location === 'previous' ? Math.max(1, rowCount) : rowCount + 1;
                 cursorBlock = table.insertRow(offset);
             }
             else {

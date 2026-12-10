@@ -15,12 +15,12 @@ export function parseReferenceDefinition(text: string): Omit<ReferenceDefinition
         backlash: match[3] || '',
         rightBracket: match[4],
         leftHrefMarker: match[5] || '',
-        href: match[6],
+        href: match[6] ?? match[8] ?? '',
         rightHrefMarker: match[7] || '',
-        leftTitleSpace: match[8],
-        titleMarker: match[9] || '',
-        title: match[10] || '',
-        rightTitleSpace: match[11] || '',
+        leftTitleSpace: match[9] ?? '',
+        titleMarker: match[10] || '',
+        title: match[11] || '',
+        rightTitleSpace: match[12] || '',
     };
 }
 

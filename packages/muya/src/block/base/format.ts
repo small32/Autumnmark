@@ -1550,8 +1550,10 @@ class Format extends Content {
         this.muya.editor.history.markInputBoundary('deleteContentForward', null);
 
         const nextBlock = this.nextContentInContext();
-        if (!nextBlock || nextBlock.blockName !== 'paragraph.content') {
-            // If the next block is code content or table cell, nothing need to do.
+        if (!nextBlock || nextBlock.blockName !== 'paragraph.content'
+            || nextBlock.closestBlock('footnote')) {
+            // Code content, table cells and footnote definitions are not merged:
+            // deleting the definition would leave the reference dangling.
             event.preventDefault();
             return;
         }

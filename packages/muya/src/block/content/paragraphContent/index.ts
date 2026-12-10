@@ -657,6 +657,19 @@ class ParagraphContent extends Format {
         if (!previousContentBlock)
             return;
 
+        // Only text-like leaves accept a merged paragraph. Appending to a
+        // thematic break, code block, math or diagram source corrupts that
+        // block, and merging out of a footnote drops its definition.
+        const mergeable = previousContentBlock.blockName;
+        if (mergeable !== 'paragraph.content'
+            && mergeable !== 'atxheading.content'
+            && mergeable !== 'setextheading.content') {
+            return;
+        }
+        const previousFootnote = previousContentBlock.closestBlock('footnote');
+        if (previousFootnote && previousFootnote !== this.closestBlock('footnote'))
+            return;
+
         const { text: oldText } = previousContentBlock;
         const offset = oldText.length;
         previousContentBlock.text += this.text;

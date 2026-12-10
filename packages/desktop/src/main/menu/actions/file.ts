@@ -332,13 +332,14 @@ ipcMain.on('mt::response-pandoc-export', handlePandocExport as Parameters<typeof
 
 ipcMain.handle('mt::response-print', handleResponseForPrint)
 
-ipcMain.on('mt::window::drop', async(e, fileList: string[]) => {
+ipcMain.on('mt::window::drop', async(e, fileList: unknown) => {
   const win = BrowserWindow.fromWebContents(e.sender)
-  if (!win) {
+  if (!win || !Array.isArray(fileList)) {
     return
   }
   let pandocFile: string | undefined
   for (const file of fileList) {
+    if (typeof file !== 'string') continue
     if (isDirectory2(file)) {
       ipcMain.emit('app-add-directory-by-id', win.id, file)
     } else if (isMarkdownFile(file)) {

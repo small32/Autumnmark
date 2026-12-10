@@ -659,6 +659,19 @@ let scrollHandler: ((e: Event) => void) | null = null
 
 // Keep engine undo history per tab; the store uses a separate save-tracking history shape.
 const engineHistoryByTab = new Map<string, ISerializedHistory>()
+// Paths inside a serialized history are only valid for the markdown snapshot it
+// was captured from (source edits or a disk reload invalidate them).
+const engineHistoryMarkdownByTab = new Map<string, string>()
+
+const rememberEngineHistory = (id: string, history: ISerializedHistory, markdown?: string): void => {
+  engineHistoryByTab.set(id, history)
+  const fingerprint = markdown ?? tabs.value.find(tab => tab.id === id)?.markdown
+  if (typeof fingerprint === 'string') engineHistoryMarkdownByTab.set(id, fingerprint)
+}
+const forgetEngineHistory = (id: string): void => {
+  engineHistoryByTab.delete(id)
+  engineHistoryMarkdownByTab.delete(id)
+}
 
 const blockViewsByTab = new Map<string, { markdown: string; folds: IHeadingFoldState[]; expanded: string[] }>()
 
@@ -710,7 +723,7 @@ const pruneClosedTabState = (liveTabIds: Set<string>): void => {
   }
   for (const id of liveTabIds) knownTabIds.add(id)
   for (const id of engineHistoryByTab.keys()) {
-    if (!liveTabIds.has(id)) engineHistoryByTab.delete(id)
+    if (!liveTabIds.has(id)) forgetEngineHistory(id)
   }
   for (const id of syntheticHistoryByTab.keys()) {
     if (!liveTabIds.has(id)) syntheticHistoryByTab.delete(id)
@@ -723,7 +736,7 @@ const pruneClosedTabState = (liveTabIds: Set<string>): void => {
 const handleBackgroundFileReloaded = (tabId: unknown): void => {
   if (typeof tabId !== 'string' || !tabId) return
   editor.value?.evictDocument(tabId)
-  engineHistoryByTab.delete(tabId)
+  forgetEngineHistory(tabId)
   syntheticHistoryByTab.delete(tabId)
   blockViewsByTab.delete(tabId)
 }
@@ -733,7 +746,7 @@ watch(() => tabs.value.map(tab => [tab.id, tab.pathname ?? ''] as const), (paths
   for (const [id, pathname] of paths) {
     if (oldPaths.has(id) && oldPaths.get(id) !== pathname) {
       editor.value?.updateDocumentContext(documentContextFor(id, pathname), (evictedId, history) => {
-        engineHistoryByTab.set(evictedId, history)
+        rememberEngineHistory(evictedId, history)
       })
     }
   }
@@ -1832,7 +1845,7 @@ const handleExport = async (options: unknown) => {
   const opts = options as ExportOptions
   const { type, headerFooterStyled, htmlTitle } = opts
 
-  if (!/^pdf|print|styledHtml$/.test(type)) {
+  if (!/^(?:pdf|print|styledHtml)$/.test(type)) {
     throw new Error(`Invalid type to export: "${type}".`)
   }
 
@@ -2246,7 +2259,7 @@ const handleFileChange = (payload: unknown) => {
         editor.value.replaceContent(newMarkdown, preSourceModeSelection)
         if (id) {
           editor.value.markActiveDocumentModified(newMarkdown)
-          if (!poolEnabled) engineHistoryByTab.set(id, editor.value.getHistory())
+          if (!poolEnabled) rememberEngineHistory(id, editor.value.getHistory(), newMarkdown)
           if (currentFile.value?.id === id)
             currentFile.value.history = makeSyntheticHistory(id, newMarkdown)
         }
@@ -2268,7 +2281,7 @@ const handleFileChange = (payload: unknown) => {
         editor.value.replaceContent(newMarkdown, undefined, preserveFocus ? { preserveFocus: true } : undefined)
         if (id) {
           editor.value.markActiveDocumentModified(newMarkdown)
-          if (!poolEnabled) engineHistoryByTab.set(id, editor.value.getHistory())
+          if (!poolEnabled) rememberEngineHistory(id, editor.value.getHistory(), newMarkdown)
         }
       } finally {
         loadingContent = false
@@ -2297,7 +2310,7 @@ const handleFileChange = (payload: unknown) => {
             searchOpen: editorSearch.value?.isOpen ?? false,
             onPhase: timer,
             onEvict: (evictedId, history) => {
-              engineHistoryByTab.set(evictedId, history)
+              rememberEngineHistory(evictedId, history)
             }
           })
           pooledActivated = true
@@ -2334,9 +2347,9 @@ const handleFileChange = (payload: unknown) => {
               editor.value.setCursorByOffset(muyaIndexCursor)
             }
             const savedEngineHistory = engineHistoryByTab.get(id)
-            if (savedEngineHistory) {
+            if (savedEngineHistory && engineHistoryMarkdownByTab.get(id) === newMarkdown) {
               editor.value.setHistory(savedEngineHistory)
-              engineHistoryByTab.delete(id)
+              forgetEngineHistory(id)
             }
             if (!syntheticHistoryByTab.has(id)) {
               getSyntheticHistory(id, newMarkdown)
@@ -2384,7 +2397,8 @@ const handleFileChange = (payload: unknown) => {
           editor.value.setCursorByOffset(muyaIndexCursor)
         }
         const savedEngineHistory = id ? engineHistoryByTab.get(id) : undefined
-        if (savedEngineHistory) {
+        // Undo operations address paths in the document they were recorded on.
+        if (savedEngineHistory && id && engineHistoryMarkdownByTab.get(id) === newMarkdown) {
           editor.value.setHistory(savedEngineHistory)
         }
         const savedViews = id ? blockViewsByTab.get(id) : undefined
@@ -2704,7 +2718,7 @@ onMounted(() => {
     isPoolEnabled: isDocPoolEnabled,
     contextFor: (tab) => documentContextFor(tab.id, tab.pathname),
     onEvict: (evictedId, history) => {
-      engineHistoryByTab.set(evictedId, history)
+      rememberEngineHistory(evictedId, history)
     }
   })
   prewarmScheduler.scheduleAfterPaint({ startup: true })
@@ -2788,7 +2802,7 @@ onMounted(() => {
     // with the pool enabled, live history stays in Muya and serializes on LRU eviction.
     if (!isDocPoolEnabled()) {
       const engineHistory = editor.value.getHistory()
-      engineHistoryByTab.set(id, engineHistory)
+      rememberEngineHistory(id, engineHistory, markdown)
     }
     editorStore.LISTEN_FOR_CONTENT_CHANGE({
       id,

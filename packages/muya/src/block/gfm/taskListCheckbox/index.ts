@@ -101,7 +101,7 @@ function rederiveAncestors(item: TaskListItem): void {
 class TaskListCheckbox extends TreeNode {
     private _checked: boolean;
 
-    private _eventIds: string[] = [];
+    private _clickHandler: ((event: Event) => void) | null = null;
 
     static override blockName = 'task-list-checkbox';
 
@@ -143,8 +143,7 @@ class TaskListCheckbox extends TreeNode {
     }
 
     listen() {
-        const { domNode, muya } = this;
-        const { eventCenter } = muya;
+        const { domNode } = this;
         const clickHandler = (event: Event) => {
             if (this.muya.isReadOnly) {
                 event.preventDefault();
@@ -172,11 +171,11 @@ class TaskListCheckbox extends TreeNode {
             (this.parent as TaskListItem).firstContentInDescendant()?.setCursor(0, 0, true);
         };
 
-        const eventIds = [
-            eventCenter.attachDOMEvent(domNode!, 'click', clickHandler),
-        ];
-
-        this._eventIds.push(...eventIds);
+        // A direct listener dies with the checkbox DOM node. Registering it in
+        // EventCenter kept the block alive after its subtree was removed, because
+        // only this attachment's own remove() ever detached it.
+        domNode!.addEventListener('click', clickHandler);
+        this._clickHandler = clickHandler;
     }
 
     update = (checked: boolean, source: ChangeSource = ChangeSource.Api) => {
@@ -221,8 +220,11 @@ class TaskListCheckbox extends TreeNode {
     }
 
     private _detachDOMEvents() {
-        for (const id of this._eventIds)
-            this.muya.eventCenter.detachDOMEvent(id);
+        if (!this._clickHandler)
+            return;
+
+        this.domNode?.removeEventListener('click', this._clickHandler);
+        this._clickHandler = null;
     }
 
     override remove(_source: ChangeSource) {

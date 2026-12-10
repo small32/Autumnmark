@@ -49,6 +49,7 @@ export interface IHtmlExportOptions {
     inlineStyles?: boolean;
     dir?: string;
     localDirectory?: string;
+    frontMatter?: boolean;
 }
 
 export function assignExportHeadingIds(container: HTMLElement): IExportHeading[] {
@@ -180,11 +181,12 @@ export class MarkdownToHtml {
         return (await this.renderHtmlWithHeadings()).html;
     }
 
-    async renderHtmlWithHeadings(localDirectory?: string, assignHeadings = true, frontMatter = true, deferFootnotes = false): Promise<IHtmlExport> {
+    async renderHtmlWithHeadings(localDirectory?: string, assignHeadings = true, frontMatter?: boolean, deferFootnotes = false): Promise<IHtmlExport> {
         const options: Partial<IMuyaOptions> = this._muya?.options ?? {};
         const footnote = options.footnote ?? false;
+        const frontMatterEnabled = frontMatter ?? options.frontMatter ?? true;
         let html = getHighlightHtml(this.markdown, {
-            frontMatter,
+            frontMatter: frontMatterEnabled,
             cjkEmphasis: options.cjkEmphasis ?? true,
             superSubScript: options.superSubScript ?? true,
             footnote,
@@ -259,7 +261,7 @@ export class MarkdownToHtml {
 
     /** Return the document and heading metadata from the same render pass. */
     async generateWithHeadings(options: IHtmlExportOptions = {}): Promise<IHtmlExport> {
-        const { html, headings } = await this.renderHtmlWithHeadings(options.localDirectory);
+        const { html, headings } = await this.renderHtmlWithHeadings(options.localDirectory, true, options.frontMatter);
         const { embedExportFonts } = await import('../utils/embedExportFonts');
 
         const { title = '', extraCSS = '', inlineStyles = true, dir } = options;
@@ -269,7 +271,7 @@ export class MarkdownToHtml {
             : exportStyle;
 
         // Export outside the editor root, where its custom properties no longer inherit.
-        const codeFontFamily = this._muya?.options.codeFontFamily || '';
+        const codeFontFamily = (this._muya?.options.codeFontFamily || '').replace(/[<>]/g, '');
         const codeFontCSS = codeFontFamily
             ? `.markdown-body{--mu-code-font-family:${codeFontFamily};}`
             : '';
@@ -295,7 +297,7 @@ export class MarkdownToHtml {
   <title>${sanitize(title, EXPORT_DOMPURIFY_CONFIG, true)}</title>
 ${baseStyles}
   <style>${embedExportFonts(exportStyleFinal)}${codeFontCSS}</style>
-  <style>${extraCSS}</style>
+  <style>${extraCSS.replace(/<\//g, '<\\/')}</style>
 </head>
 <body>
   ${html}

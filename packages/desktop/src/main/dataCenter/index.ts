@@ -106,8 +106,8 @@ class DataCenter extends TypedEmitter<DataCenterEvents> {
 
   removeImage(type: string, url: string): unknown {
     if (!this._store) return
-    const items = this._store.get(type) as unknown[]
-    const index = items.indexOf(url)
+    const items = this._store.get(type) as Array<{ url: string; timeStamp: number }>
+    const index = items.findIndex(entry => entry.url === url)
     const item = items[index]
     if (index === -1) return
     items.splice(index, 1)

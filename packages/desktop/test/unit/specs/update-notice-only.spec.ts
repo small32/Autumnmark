@@ -65,6 +65,23 @@ describe('release-only update checks', () => {
     send.mockClear()
   })
 
+  const stageReady = async(version: string): Promise<string> => {
+    const directory = await mkdtemp(join(tmpdir(), 'autumnmark-manual-recheck-'))
+    updater.createUpdateAttemptDirectory.mockResolvedValue(directory)
+    updater.resolveReleaseAssets.mockReturnValue([
+      { name: 'archive.zip', url: 'archive' }, { name: 'SHA256SUMS.txt', url: 'checksums' }
+    ])
+    updater.downloadFile.mockImplementation(async(url, destination) => {
+      await writeFile(destination, url === 'checksums' ? 'a'.repeat(64) + '  archive.zip\n' : '')
+    })
+    netFetch.mockImplementation(async() => release('v' + version))
+    updates.checkUpdates(win)
+    await vi.waitFor(() => expect(send).toHaveBeenLastCalledWith('mt::update-state', { phase: 'available', version }))
+    ipcMain.emit('mt::update-download', { sender }, version)
+    await vi.waitFor(() => expect(send).toHaveBeenLastCalledWith('mt::update-state', { phase: 'ready', version }))
+    return directory
+  }
+
   it('reports a newer release without touching the updater or the filesystem', async() => {
     netFetch.mockImplementation(async() => release('v0.2.0'))
     // The startup check is the path that shows an unsolicited notice.
@@ -275,6 +292,49 @@ describe('release-only update checks', () => {
       ipcMain.emit('mt::update-install', { sender }, version)
       await vi.waitFor(() => expect(updater.launchApplyScript).toHaveBeenCalledTimes(2))
       expect(quit).toHaveBeenCalledTimes(3)
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+
+  it('manual check discovers a newer release while an update is staged', async() => {
+    const directory = await stageReady('0.2.0')
+    try {
+      netFetch.mockImplementation(async() => release('v0.2.1'))
+      updates.checkUpdates(win)
+      await vi.waitFor(() => {
+        expect(send).toHaveBeenLastCalledWith('mt::update-state', { phase: 'available', version: '0.2.1' })
+      })
+      expect(netFetch).toHaveBeenCalledTimes(2)
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+
+  it('manual check keeps the staged update when GitHub still reports the same release', async() => {
+    const directory = await stageReady('0.2.0')
+    try {
+      send.mockClear()
+      updates.checkUpdates(win)
+      await vi.waitFor(() => {
+        expect(send).toHaveBeenLastCalledWith('mt::update-state', { phase: 'ready', version: '0.2.0' })
+      })
+      expect(netFetch).toHaveBeenCalledTimes(2)
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+
+  it('manual check keeps the staged update when GitHub check fails', async() => {
+    const directory = await stageReady('0.2.0')
+    try {
+      netFetch.mockImplementation(async() => new Response('rate limited', { status: 403 }))
+      send.mockClear()
+      updates.checkUpdates(win)
+      await vi.waitFor(() => {
+        expect(send).toHaveBeenLastCalledWith('mt::update-state', { phase: 'ready', version: '0.2.0' })
+      })
+      expect(netFetch).toHaveBeenCalledTimes(2)
     } finally {
       await rm(directory, { recursive: true, force: true })
     }

@@ -1,10 +1,17 @@
-import { ipcMain, shell, clipboard } from 'electron'
+import { BrowserWindow, dialog, ipcMain, shell, clipboard } from 'electron'
 import log from 'electron-log'
+import path from 'path'
 import { fileURLToPath } from 'url'
 import type { ClipboardImageWriteOptions } from '@shared/types/ipc'
 import { LARGE_FILE_CLIPBOARD_MAX_UNITS } from '@shared/largeFile'
+import { isDangerousExecutableFile } from 'common/filesystem/paths'
 import { mimeFromImagePath, videoMime } from '../../shared/embeddedImage'
+import { t } from '../i18n'
 import { writeClipboardImage } from './clipboardImage'
+
+// Only hand web protocols to the OS. A `file:` or custom scheme can launch a
+// local executable without the confirmation applied to document links.
+const EXTERNAL_URL_REG = /^(?:https?:|mailto:|tel:)/i
 
 async function clipboardFilePath(items: Electron.ClipboardItem[]) {
   const files = items.find(item => item.types.includes('text/uri-list'))
@@ -38,6 +45,10 @@ async function readClipboardText(): Promise<string> {
 
 export const registerShellHandlers = (): void => {
   ipcMain.handle('mt::shell::open-external', async(_e, url: string) => {
+    if (typeof url !== 'string' || !EXTERNAL_URL_REG.test(url)) {
+      log.warn('Refusing to open a non-web URL:', url)
+      return false
+    }
     try {
       await shell.openExternal(url)
       return true
@@ -47,6 +58,10 @@ export const registerShellHandlers = (): void => {
     }
   })
   ipcMain.on('mt::shell::open-external', (_e, url: string) => {
+    if (typeof url !== 'string' || !EXTERNAL_URL_REG.test(url)) {
+      log.warn('Refusing to open a non-web URL:', url)
+      return
+    }
     shell.openExternal(url).catch((err) => log.error('shell.openExternal failed:', err))
   })
   ipcMain.on('mt::shell::show-item', (_e, fullPath: string) => {
@@ -56,8 +71,27 @@ export const registerShellHandlers = (): void => {
       log.error('shell.showItemInFolder failed:', err)
     }
   })
-  ipcMain.handle('mt::shell::open-path', async(_e, fullPath: string) => {
+  ipcMain.handle('mt::shell::open-path', async(event, fullPath: string) => {
+    if (typeof fullPath !== 'string' || !fullPath) return ''
     try {
+      if (isDangerousExecutableFile(fullPath)) {
+        const win = BrowserWindow.fromWebContents(event.sender)
+        const messageOptions = {
+          type: 'warning' as const,
+          buttons: [t('dialog.cancel'), t('dialog.openAnyway')],
+          defaultId: 0,
+          cancelId: 0,
+          noLink: true,
+          title: t('dialog.unsafeFileTitle'),
+          message: t('dialog.unsafeFileMessage'),
+          detail: t('dialog.unsafeFileDetail', { name: path.basename(fullPath) })
+        }
+        const { response } = win
+          ? await dialog.showMessageBox(win, messageOptions)
+          : await dialog.showMessageBox(messageOptions)
+        if (response !== 1)
+          return ''
+      }
       return await shell.openPath(fullPath)
     } catch (err) {
       log.error('shell.openPath failed:', err)

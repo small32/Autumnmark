@@ -182,8 +182,9 @@ class AppMenu {
   getWindowMenuById(windowId: number): Menu | null {
     const menu = this.windowMenus.get(windowId)
     if (!menu) {
+      // A window can be destroyed between a menu update request and its handling.
       log.error(`getWindowMenuById: Cannot find window menu for window id ${windowId}.`)
-      throw new Error(`Cannot find window menu for id ${windowId}.`)
+      return null
     }
     return menu.menu
   }
@@ -220,16 +221,38 @@ class AppMenu {
       const { menu: newMenu } = this._buildEditorMenu(recentUsedDocuments)
       if (!newMenu) return
 
-      updateMenuItem(oldMenu, newMenu, 'sourceCodeModeMenuItem')
-      updateMenuItem(oldMenu, newMenu, 'typewriterModeMenuItem')
-      updateMenuItem(oldMenu, newMenu, 'focusModeMenuItem')
-      updateMenuItem(oldMenu, newMenu, 'sideBarMenuItem')
-      updateMenuItem(oldMenu, newMenu, 'tabBarMenuItem')
+      this._copyRuntimeMenuState(oldMenu, newMenu)
 
       value.menu = newMenu
     })
 
     this._reapplyMenus()
+  }
+
+  // A rebuilt menu starts from template defaults. Carry the per-window state
+  // that is not stored in preferences, including the source-mode disables.
+  private _copyRuntimeMenuState(oldMenu: Menu, newMenu: Menu) {
+    for (const id of [
+      'sourceCodeModeMenuItem',
+      'typewriterModeMenuItem',
+      'focusModeMenuItem',
+      'sideBarMenuItem',
+      'tabBarMenuItem',
+      'alwaysOnTopMenuItem',
+      'crlfLineEndingMenuEntry',
+      'lfLineEndingMenuEntry'
+    ]) {
+      updateMenuItem(oldMenu, newMenu, id)
+    }
+
+    const sourceMode = !!oldMenu.getMenuItemById('sourceCodeModeMenuItem')?.checked
+      || this._preferences.getItem('editorLayout') === 'split'
+    if (!sourceMode) return
+
+    const typewriter = newMenu.getMenuItemById('typewriterModeMenuItem')
+    const focus = newMenu.getMenuItemById('focusModeMenuItem')
+    if (typewriter) typewriter.enabled = false
+    if (focus) focus.enabled = false
   }
 
   /** Rebuild menus so accelerator changes appear in every window and the macOS application menu. */
@@ -244,11 +267,7 @@ class AppMenu {
         const { menu: rebuilt } = this._buildEditorMenu(recentUsedDocuments)
         if (!rebuilt) return
 
-        updateMenuItem(oldMenu, rebuilt, 'sourceCodeModeMenuItem')
-        updateMenuItem(oldMenu, rebuilt, 'typewriterModeMenuItem')
-        updateMenuItem(oldMenu, rebuilt, 'focusModeMenuItem')
-        updateMenuItem(oldMenu, rebuilt, 'sideBarMenuItem')
-        updateMenuItem(oldMenu, rebuilt, 'tabBarMenuItem')
+        this._copyRuntimeMenuState(oldMenu, rebuilt)
         newMenu = rebuilt
       } else if (type === MenuType.SETTINGS) {
         newMenu = this._buildSettingMenu().menu

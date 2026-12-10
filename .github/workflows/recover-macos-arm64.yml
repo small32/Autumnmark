@@ -170,6 +170,7 @@ jobs:
         run: |
           pnpm -C packages/desktop exec electron-rebuild -f --arch=arm64
           pnpm -C packages/desktop exec electron-vite build
+          pnpm gen-third-party
           pnpm -C packages/desktop exec electron-builder --mac --arm64 --publish never
 
       - name: Verify Apple Silicon binary architectures

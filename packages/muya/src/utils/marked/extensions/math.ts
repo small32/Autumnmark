@@ -1,5 +1,6 @@
 import type { Token } from 'marked';
 import katex from 'katex';
+import { escapeHTML } from '../../index';
 import 'katex/dist/contrib/mhchem.mjs';
 
 // Each inline math tokenizer must emit its registered extension name; shared types shadow other extensions.
@@ -193,8 +194,8 @@ function createRenderer(options: IOptions, newlineAfter: boolean) {
         }
         else {
             return type === 'multiplemath'
-                ? `<pre class="multiple-math" data-math-style="${mathStyle}">${text}</pre>\n`
-                : `${marker}${text}${closeMarker}`;
+                ? `<pre class="multiple-math" data-math-style="${mathStyle}">${escapeHTML(text)}</pre>\n`
+                : `${marker}${escapeHTML(text)}${closeMarker}`;
         }
     };
 }

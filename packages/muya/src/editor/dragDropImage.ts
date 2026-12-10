@@ -355,6 +355,8 @@ export function attachDragDropImageHandlers(muya: Muya): void {
     };
 
     const dragOverHandler = (event: Event) => {
+        if (muya.isReadOnly)
+            return;
         const dragEvent = event as DragEvent;
         const { dataTransfer } = dragEvent;
         if (!dataTransfer)
@@ -376,6 +378,8 @@ export function attachDragDropImageHandlers(muya: Muya): void {
     };
 
     const dropHandler = (event: Event) => {
+        if (muya.isReadOnly)
+            return;
         const dragEvent = event as DragEvent;
         const { dataTransfer } = dragEvent;
         if (!dataTransfer)

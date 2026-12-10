@@ -1,6 +1,7 @@
 import { constants, createReadStream } from 'node:fs'
 import { copyFile, mkdtemp, open, rm, stat, type FileHandle } from 'node:fs/promises'
 import path from 'node:path'
+import log from 'electron-log'
 
 const writing = new Set<string>()
 
@@ -63,6 +64,13 @@ export async function writePreservingHardlinks(pathname: string, write: (target:
     }
   } finally {
     writing.delete(key)
-    if (temporary && !preserveBackup) await rm(temporary, { recursive: true, force: true })
+    if (temporary && !preserveBackup) {
+      // Cleanup failure must not turn an already committed save into a failure.
+      try {
+        await rm(temporary, { recursive: true, force: true })
+      } catch (cleanupError) {
+        log.warn('Could not remove the temporary save directory:', cleanupError)
+      }
+    }
   }
 }

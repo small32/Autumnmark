@@ -1,4 +1,5 @@
 import bus from '../bus'
+import { useEditorStore } from '@/store/editor'
 import { delay, isMac } from '@/util'
 import { canCheckForUpdates } from './utils'
 import getCommandDescriptionById from './descriptions'
@@ -53,8 +54,14 @@ export class RootCommand {
 }
 
 const focusEditorAndExecute = (fn: () => void): void => {
+  const editorStore = useEditorStore()
+  const documentId = editorStore.currentFile?.id
   setTimeout(() => bus.emit('editor-focus'), 10)
-  setTimeout(() => fn(), 150)
+  setTimeout(() => {
+    // The command targets the document that was active when it was issued; a
+    // tab switch during the delay must not reformat the newly active one.
+    if (editorStore.currentFile?.id === documentId) fn()
+  }, 150)
 }
 
 const commands: CommandDescriptor[] = [

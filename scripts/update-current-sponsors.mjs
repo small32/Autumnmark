@@ -9,7 +9,7 @@ const readmePath = fileURLToPath(new URL('../README.md', import.meta.url))
 const wallPath = fileURLToPath(new URL('../docs/assets/sponsors/current.svg', import.meta.url))
 
 const query = `query CurrentSponsors($cursor: String) {
-  organization(login: "marktext") {
+  user(login: "small32") {
     sponsorshipsAsMaintainer(first: 100, after: $cursor, activeOnly: true) {
       nodes {
         privacyLevel
@@ -40,7 +40,7 @@ export const fetchCurrentSponsors = async (token, request = fetch) => {
     if (!response.ok) throw new Error(`GitHub API returned HTTP ${response.status}`)
     const result = await response.json()
     if (result.errors?.length) throw new Error('GitHub Sponsors query failed')
-    const connection = result.data?.organization?.sponsorshipsAsMaintainer
+    const connection = result.data?.user?.sponsorshipsAsMaintainer
     if (!connection || !Array.isArray(connection.nodes) || !connection.pageInfo) {
       throw new Error('GitHub Sponsors response is incomplete')
     }
@@ -76,7 +76,7 @@ export const updateReadme = (readme, sponsors) => {
     throw new Error('README must contain exactly one current-sponsors marker pair')
   }
   const section = sponsors.length
-    ? `\n\n**Current Public Sponsors (${sponsors.length})**\n\n[![Current public sponsors](docs/assets/sponsors/current.svg)](https://github.com/sponsors/marktext)\n\nOnly active, public GitHub sponsors are listed here. Thank you to our private sponsors as well.\n\n`
+    ? `\n\n**Current Public Sponsors (${sponsors.length})**\n\n[![Current public sponsors](docs/assets/sponsors/current.svg)](https://github.com/sponsors/small32)\n\nOnly active, public GitHub sponsors are listed here. Thank you to our private sponsors as well.\n\n`
     : '\n'
   return readme.slice(0, start + startMarker.length) + section + readme.slice(end)
 }

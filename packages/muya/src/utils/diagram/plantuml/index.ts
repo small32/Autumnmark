@@ -28,7 +28,10 @@ export default class Diagram {
             throw new Error(`Invalid container: ${container}`);
 
         const src = `${this.plantumlServer}/svg/${this.encodedInput}`;
-
-        div.innerHTML = `<img src="${src}" >`;
+        const img = document.createElement('img');
+        // Assign the property instead of interpolating into innerHTML so a
+        // configured server URL cannot inject attributes.
+        img.src = src;
+        div.replaceChildren(img);
     }
 }

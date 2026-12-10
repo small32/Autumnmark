@@ -1,3 +1,5 @@
+import { escapeHTML } from '../../index';
+
 const SUB_START_REG = /(?:\s|^)(~)(?!\1)/;
 const SUB_REG = /^(~)((?:[^~\s]|(?<=\\)\1|(?<=\\) )+?)(?<!\\)\1(?!\1)/;
 const SUP_START_REG = /(?:\S|^)(\^)(?!\1)/;
@@ -59,7 +61,7 @@ function getExtension(name: 'superscript' | 'subscript') {
             const { text, marker } = token;
             const tagName = marker === '^' ? 'sup' : 'sub';
 
-            return `<${tagName}>${text}</${tagName}>`;
+            return `<${tagName}>${escapeHTML(text)}</${tagName}>`;
         },
     };
 }

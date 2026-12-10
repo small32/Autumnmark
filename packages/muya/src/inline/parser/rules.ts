@@ -11,8 +11,7 @@ export const beginRules = {
     code_fence: /^(`{3,})([^`]*)$|^(~{3,})(.*)$/,
     header: /(^ {0,3}#{1,6}(\s+|$))/,
     reference_definition:
-    // eslint-disable-next-line regexp/no-super-linear-backtracking, regexp/no-misleading-capturing-group
-    /^( {0,3}\[)((?:\\.|[^[\]\\]){1,999}?)(\\*)(\]:[ \t]*)(<?)([^\s>]+)(>?)(?:([ \t]+)(["'(]?)([^\n"'()]+)\9)?([ \t]*)$/,
+    /^( {0,3}\[)((?:\\.|[^[\]\\]){1,999}?)(\\*)(\]:[ \t]*)(?:(<)([^<>\n]*)(>)|([^\s<>]+))(?:([ \t]+)(["'(])((?:\\.|[^\\])*?)\10)?([ \t]*)$/,
 
     // extra syntax (not belongs to GFM)
     multiple_math: /^(\$\$)$/,

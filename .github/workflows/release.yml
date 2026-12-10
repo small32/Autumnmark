@@ -165,6 +165,7 @@ jobs:
         run: |
           pnpm -C packages/desktop exec electron-rebuild -f --arch=arm64
           pnpm -C packages/desktop exec electron-vite build
+          pnpm gen-third-party
           build_log=$(mktemp "$RUNNER_TEMP/autumnmark-dmg.XXXXXX")
           if pnpm -C packages/desktop exec electron-builder --mac --arm64 --publish never 2>&1 | tee "$build_log"; then
             exit 0

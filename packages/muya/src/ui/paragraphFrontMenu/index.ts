@@ -45,6 +45,7 @@ export class ParagraphFrontMenu extends BaseFloat {
     public override capturesContentKeydown = true;
     private _oldVNode: VNode | null = null;
     private _block: Parent | null = null;
+    private _showTimer: ReturnType<typeof setTimeout> | null = null;
     private _frontMenuContainer: HTMLDivElement = document.createElement('div');
     declare protected options: IBaseOptions & IShortcutHintOptions;
 
@@ -74,8 +75,9 @@ export class ParagraphFrontMenu extends BaseFloat {
         eventCenter.subscribe('muya-front-menu', ({ reference, block }) => {
             if (reference) {
                 this._block = block;
-
-                setTimeout(() => {
+                this._clearShowTimer();
+                this._showTimer = setTimeout(() => {
+                    this._showTimer = null;
                     this.show(reference);
                     this.render();
                 }, 0);
@@ -102,6 +104,24 @@ export class ParagraphFrontMenu extends BaseFloat {
         eventCenter.attachDOMEvent(container!, 'mouseleave', enterLeaveHandler);
         // Keep the native selection available when the conversion records history.
         eventCenter.attachDOMEvent(container!, 'mousedown', event => event.preventDefault());
+    }
+
+    private _clearShowTimer() {
+        if (!this._showTimer)
+            return;
+
+        clearTimeout(this._showTimer);
+        this._showTimer = null;
+    }
+
+    override hide() {
+        this._clearShowTimer();
+        super.hide();
+    }
+
+    override destroy() {
+        this._clearShowTimer();
+        super.destroy();
     }
 
     private _renderSubMenu(subMenu: IQuickInsertMenuItem['children']) {

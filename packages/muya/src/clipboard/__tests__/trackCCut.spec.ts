@@ -198,7 +198,10 @@ describe('track C — cross-block cut keeps both endpoint tails (leaf merge)', (
         stubSelection(muya, firstCell, 0, para, 3);
         const md = await cutAndRead(muya);
         expect(md).toMatch(/\|\s*lo\s*\|/); // merged into the start cell
-        expect(md).toContain('| b'); // grid intact
+        // The selection spans the rest of the table, so those cells empty but
+        // the grid itself survives.
+        expect(md).not.toContain('| b');
+        expect(md).not.toContain('| 1');
         expect(md).not.toContain('hello');
     });
 

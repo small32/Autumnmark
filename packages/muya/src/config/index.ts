@@ -444,7 +444,7 @@ export const URL_REG
 // `data:image/png;base64,iVBORw0KGg...`. A bare `data:image/` prefix is not
 // treated as a safe-to-embed source.
 export const DATA_URL_REG
-    = /^data:image\/[\w+-]+(?:;[\w-]+=[\w-]+|;base64)*,[a-zA-Z0-9+/]+={0,2}$/;
+    = /^data:image\/[\w.+-]+(?:;[\w-]+=[\w-]+|;base64)*,[^"'<>\s]+$/i;
 export const PREVIEW_DOMPURIFY_CONFIG = {
     // do not forbid `class` because `code` element use class to present language.
     // `style` is allowed (matching EXPORT_DOMPURIFY_CONFIG) so inline-styled HTML

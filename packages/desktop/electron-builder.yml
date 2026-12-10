@@ -41,6 +41,10 @@ files:
   - '!eslint.config.js'
   - '!jsconfig.json'
   - '!docs/*'
+extraFiles:
+  # Distributed beside the executable so license notices travel with portable builds.
+  - from: build/THIRD-PARTY-LICENSES.txt
+    to: THIRD-PARTY-LICENSES.txt
 extraResources:
   - from: build/icons
     to: icons

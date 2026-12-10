@@ -344,8 +344,17 @@ export class ImageEditTool extends BaseFloat {
         // Guard against out-of-order resolution: if the user types again before
         // a slower earlier request resolves, drop the stale response.
         const seq = ++this._autoCompleteSeq;
-        const list = value ? await this.options.imagePathAutoComplete(value) : [];
-        if (seq !== this._autoCompleteSeq)
+        let list: IImagePathSuggestion[] = [];
+        try {
+            list = value ? await this.options.imagePathAutoComplete(value) : [];
+        }
+        catch (error) {
+            console.warn('Image path autocomplete failed:', error);
+            return;
+        }
+        // The tool may have closed while the host was listing the directory;
+        // reopening the picker then would steal content key events.
+        if (seq !== this._autoCompleteSeq || !this.status || !reference?.isConnected)
             return;
         eventCenter.emit('muya-image-picker', { reference, list, cb });
     }
@@ -499,7 +508,14 @@ export class ImageEditTool extends BaseFloat {
         }
 
         const targetBlock = this._block;
-        const path = await this.options.imagePathPicker();
+        let path: string;
+        try {
+            path = await this.options.imagePathPicker();
+        }
+        catch (error) {
+            console.warn('Image path picker failed:', error);
+            return;
+        }
         if (!targetBlock || this.muya.isReadOnly || !this.muya.isBlockInDocument(targetBlock) || targetBlock !== this._block)
             return;
         const { alt, title } = this._state;

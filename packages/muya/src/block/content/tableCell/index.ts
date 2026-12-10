@@ -151,9 +151,10 @@ class TableCellContent extends Format {
         if (event.key === EVENT_KEYS.ArrowUp) {
             event.preventDefault();
             if (previousRow) {
+                // Non-rectangular external states can have fewer cells above.
                 const cursorBlock = (
-                    previousRow.find(offset) as Cell
-                ).firstContentInDescendant();
+                    previousRow.find(offset) as Cell | null
+                )?.firstContentInDescendant();
 
                 if (cursorBlock) {
                     const cursorOffset = cursorBlock.text.length;
@@ -170,8 +171,8 @@ class TableCellContent extends Format {
 
             if (nextRow) {
                 const cursorBlock = (
-                    nextRow.find(offset) as Cell
-                ).firstContentInDescendant();
+                    nextRow.find(offset) as Cell | null
+                )?.firstContentInDescendant();
 
                 cursorBlock?.setCursor(0, 0, true);
             }

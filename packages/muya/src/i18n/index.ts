@@ -10,8 +10,10 @@ class I18n {
     constructor(_muya: Muya, object: ILocale) {
         const { name, resource } = object || en;
         this.lang = name;
+        // Keep English as a fallback for custom or incomplete locales.
         this._resources = {
-            [name]: resource,
+            en: en.resource,
+            [name]: { ...en.resource, ...resource },
         };
     }
 
@@ -27,7 +29,8 @@ class I18n {
         this.lang = name;
         this._resources = {
             ...this._resources,
-            [name]: resource,
+            en: en.resource,
+            [name]: { ...en.resource, ...resource },
         };
     }
 }

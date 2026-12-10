@@ -75,13 +75,23 @@ export async function insertImageSrc(
 
     const id = `loading-${getUniqueId()}`;
     const placeholderText = insertImageText(anchorBlock, src, id);
+    // No caret (for example a cross-block selection): there is no placeholder
+    // to resolve, so do not call the host hook without a place to put the result.
+    if (!placeholderText)
+        return;
 
     let finalSrc = src;
-    const resolved = await imageAction({ src, alt: '', title: '' });
+    try {
+        const resolved = await imageAction({ src, alt: '', title: '' });
+        if (resolved)
+            finalSrc = resolved;
+    }
+    catch {
+        // Keep the original image instead of leaving a permanent loading placeholder.
+        finalSrc = src;
+    }
     if (clipboard.muya.isReadOnly || !clipboard.muya.isBlockInDocument(anchorBlock))
         return;
-    if (resolved)
-        finalSrc = resolved;
 
     replacePlaceholderImage(anchorBlock, placeholderText, finalSrc);
 }
@@ -218,13 +228,20 @@ export async function replaceImageAt(
 
     const id = `loading-${getUniqueId()}`;
     const placeholderText = spliceImageText(block, range, src, id);
+    if (!placeholderText)
+        return;
 
     let finalSrc = src;
-    const resolved = await imageAction({ src, alt: '', title: '' });
+    try {
+        const resolved = await imageAction({ src, alt: '', title: '' });
+        if (resolved)
+            finalSrc = resolved;
+    }
+    catch {
+        finalSrc = src;
+    }
     if (clipboard.muya.isReadOnly || !clipboard.muya.isBlockInDocument(block))
         return;
-    if (resolved)
-        finalSrc = resolved;
 
     replacePlaceholderImage(block, placeholderText, finalSrc);
     reselectImageAt(clipboard, block, range.start);

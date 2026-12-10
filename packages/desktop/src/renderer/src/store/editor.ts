@@ -1536,8 +1536,9 @@ export const useEditorStore = defineStore('editor', {
       bus.on('mt::set-file-encoding', (encodingName) => {
         if (this.currentFile?.readOnly || this.currentFile?.modeChanging) return
         if (!this.currentFile) return
-        const { encoding } = this.currentFile.encoding
-        if (encoding !== encodingName) {
+        const { encoding, isBom } = this.currentFile.encoding
+        // Selecting the same encoding must still be able to drop a BOM.
+        if (encoding !== encodingName || isBom) {
           this.currentFile.encoding.encoding = encodingName as string
           this.currentFile.encoding.isBom = false
           this.currentFile.isSaved = false

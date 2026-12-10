@@ -160,20 +160,34 @@ class History {
         if (this._stack[source].length === 0)
             return;
 
-        const { operation, selection, rebuild } = this._stack[source].pop()!;
+        const entry = this._stack[source].pop()!;
+        const { operation, selection, rebuild } = entry;
         const inverseOperation = json1.type.invertWithDoc(
             operation,
             asDoc(this._muya.editor.jsonState.getState()),
         );
-
-        this._stack[dest].push({
+        const destination = {
             operation: inverseOperation as JSONOpList,
             selection: this._selection.getSelectionState(),
             rebuild,
-        });
+        };
+
+        this._stack[dest].push(destination);
 
         this._lastRecorded = 0;
-        this._muya.editor.replayContents(operation, selection, rebuild);
+        try {
+            this._muya.editor.replayContents(operation, selection, rebuild);
+        }
+        catch (error) {
+            // Restore both stacks so a failed replay neither loses the undo
+            // entry nor leaves an inverse that was never applied. A reentrant
+            // edit may already have cleared the destination stack.
+            const index = this._stack[dest].indexOf(destination);
+            if (index !== -1)
+                this._stack[dest].splice(index, 1);
+            this._stack[source].push(entry);
+            throw error;
+        }
 
         this._lastSelection = this._selection.getSelectionState();
     }

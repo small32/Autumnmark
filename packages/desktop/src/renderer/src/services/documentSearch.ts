@@ -128,6 +128,10 @@ export class BufferedDocumentSearch {
       for (let page = 0; page < this._pageCount;) {
         signal.throwIfAborted()
         const pages = await this._read(page)
+        // An empty page would leave `page` unchanged and spin forever when the
+        // file was truncated or the page cache is stale.
+        if (pages.length === 0)
+          throw new SearchFailure('failed')
         let offset = this._pageStarts[page]
         for (const text of pages) {
           offset += text.length
@@ -271,6 +275,8 @@ export class BufferedDocumentSearch {
       for (let page = context.page; page < this._pageCount;) {
         signal.throwIfAborted()
         const pages = await this._read(page)
+        if (pages.length === 0)
+          throw new SearchFailure('failed')
         const text = pages.join('').slice(page === context.page ? context.offset : 0)
         page += pages.length
         const batch = await scanner.scan({ setup, text, final: page === this._pageCount })

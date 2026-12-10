@@ -21,8 +21,15 @@ export function sanitizeExportHtml(html: string, localDirectory?: string, preser
         if (node.nodeName === 'IMG' && data.attrName === 'src')
             data.attrValue = resolveExportImageSrc(data.attrValue, localDirectory);
     };
+    // `file:` is allowed so exported images keep working, but a clickable
+    // `file:` link can launch a local executable from the exported page.
+    const rejectFileLinks: UponSanitizeAttributeHook = (_node, data) => {
+        if (data.attrName === 'href' && /^\s*file:/i.test(data.attrValue))
+            data.keepAttr = false;
+    };
     // The purifier is shared, so these hooks are attached for this call only.
     addHook('uponSanitizeAttribute', resolveImageSrc);
+    addHook('uponSanitizeAttribute', rejectFileLinks);
     addHook('uponSanitizeElement', preserveMathSource);
     try {
         const config = preserveFootnoteIdentifiers
@@ -32,6 +39,7 @@ export function sanitizeExportHtml(html: string, localDirectory?: string, preser
     }
     finally {
         removeHook('uponSanitizeElement', preserveMathSource);
+        removeHook('uponSanitizeAttribute', rejectFileLinks);
         removeHook('uponSanitizeAttribute', resolveImageSrc);
     }
 }

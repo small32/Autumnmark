@@ -78,7 +78,7 @@ export default function link(
                 h(
                     `a.${CLASS_NAMES.MU_NO_TEXT_LINK}.${CLASS_NAMES.MU_INLINE_RULE}`,
                     {
-                        props: hyperlinkProps(token.href + encodeURI(token.backlash.second), token.title, '_blank'),
+                        props: hyperlinkProps(token.href, token.title, '_blank'),
                     },
                     [
                         ...hrefContent,
@@ -101,7 +101,7 @@ export default function link(
                 h(
                     `span.${CLASS_NAMES.MU_INLINE_RULE}.${CLASS_NAMES.MU_LINK}`,
                     {
-                        props: hyperlinkProps(token.href + encodeURI(token.backlash.second), token.title),
+                        props: hyperlinkProps(token.href, token.title),
                         dataset: sourceDataset(token),
                     },
                     [

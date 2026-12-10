@@ -55,7 +55,18 @@ export const onlineUpdatesEnabled = (): boolean => readBooleanPreference('online
 
 const publish = (next: UpdateState): void => {
   state = next
-  for (const listener of listeners) listener.send('mt::update-state', state)
+  for (const listener of [...listeners]) {
+    // The destroyed event may not have been delivered yet; sending throws then.
+    if (typeof listener.isDestroyed === 'function' && listener.isDestroyed()) {
+      listeners.delete(listener)
+      continue
+    }
+    try {
+      listener.send('mt::update-state', state)
+    } catch {
+      listeners.delete(listener)
+    }
+  }
 }
 
 const showDialog = (win: BrowserWindow | null): void => {
@@ -161,7 +172,16 @@ const downloadRelease = async(version: string): Promise<void> => {
     signal.throwIfAborted()
     await extractArchive(archive, staging)
     signal.throwIfAborted()
+    const previousStaged = staged
     staged = { version, root: directory, staging, archive }
+    if (previousStaged && previousStaged.root !== directory) {
+      // A manual check can replace an already staged package with a newer one.
+      try {
+        await fs.rm(previousStaged.root, { recursive: true, force: true, maxRetries: 3 })
+      } catch (cleanupError) {
+        log.warn('Could not remove the superseded update directory:', cleanupError)
+      }
+    }
     publish({ phase: 'ready', version })
     if (announceDownload && getActiveWindow) showDialog(getActiveWindow())
   } catch (error) {
@@ -223,19 +243,30 @@ const runCheck = async(automatic: boolean, getWindow: () => BrowserWindow | null
   const cached = previous.phase === 'ready' || (previous.phase === 'error' && previous.stage === 'install')
   if (!automatic) {
     announceDownload = false
-    if (!cached && !downloadAbort && state.phase !== 'installing') {
+    if (!busy && !downloadAbort && state.phase !== 'installing') {
       publish({ phase: 'checking' })
     }
     showDialog(getWindow())
   }
-  if (busy || downloadAbort || state.phase === 'installing' || (!automatic && cached)) return
+  if (busy || downloadAbort || state.phase === 'installing') return
   busy = true
+  // Capture the state after the manual "checking" publish so the stale-check
+  // guard below does not mistake our own transition for a concurrent action.
+  const baseline = state
   announceDownload = automatic && noticesEnabled()
   try {
     const tag = await fetchLatestRelease()
     if (generation !== dismissedNoticeGeneration) return
-    if (cached && state !== previous) return
+    if (cached && state !== baseline) return
     const version = tag.replace(/^v/, '')
+    if (cached && staged && !isNewerRelease(version, staged.version)) {
+      // A manual check must re-fetch GitHub even when a package is already
+      // staged, otherwise a newer release is never discovered. But when the
+      // latest tag is the staged one (or older), keep the ready/install-error
+      // state so the downloaded package stays installable.
+      publish(previous)
+      return
+    }
     if (!isNewerRelease(version, app.getVersion())) {
       publish({ phase: 'current' })
       return
@@ -245,7 +276,10 @@ const runCheck = async(automatic: boolean, getWindow: () => BrowserWindow | null
   } catch (error) {
     log.warn('Software update check failed:', error)
     if (generation !== dismissedNoticeGeneration) return
-    if (!cached) publish({ phase: 'error', stage: 'check' })
+    // A failed manual check must not leave the UI stuck in "checking" and hide
+    // an already staged package.
+    if (cached) publish(previous)
+    else publish({ phase: 'error', stage: 'check' })
   } finally {
     busy = false
     // An in-flight check discarded by a dismissed notice (or a quick

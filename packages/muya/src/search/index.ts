@@ -243,6 +243,15 @@ export class Search {
         }
 
         lastBlock.text = tempText + lastBlock.text.substring(lastEnd);
+
+        // The text setter only rewrites the JSON path; the code block's cached
+        // language (used by highlighting and annotations) must follow it.
+        if (lastBlock.blockName === 'language-input') {
+            const codeBlock = lastBlock.parent as { lang?: string } | null;
+            if (codeBlock)
+                codeBlock.lang = lastBlock.text;
+            lastBlock.update();
+        }
     }
 
     replace(replaceValue: string, opt: IReplaceOption = { isSingle: true, isRegexp: false }) {

@@ -1059,11 +1059,20 @@ export class SessionHost {
         reject(closingWindow ? new WindowCloseCanceled() : new Error('The editor did not finish its recovery checkpoint'))
       }, closingWindow ? 60000 : 10000)
       this._waiting.set(windowId, { transactionId, closingWindow, resolve, reject, timeout })
-      this._native(windowId).webContents.send('mt::state::prepare-close', {
-        contextToken: context.contextToken,
-        transactionId,
-        closingWindow
-      })
+      try {
+        this._native(windowId).webContents.send('mt::state::prepare-close', {
+          contextToken: context.contextToken,
+          transactionId,
+          closingWindow
+        })
+      } catch (error) {
+        // Do not leave the pending entry and timer behind when the window
+        // vanished between the checkpoint request and the send.
+        clearTimeout(timeout)
+        this._waiting.delete(windowId)
+        void this._owner().cancelCloseCheckpoint(windowId, transactionId)
+        reject(error instanceof Error ? error : new Error(String(error)))
+      }
     })
   }
 
@@ -1081,6 +1090,7 @@ export class SessionHost {
     if (pending) {
       clearTimeout(pending.timeout)
       this._waiting.delete(id)
+      void this._owner().cancelCloseCheckpoint(id, pending.transactionId)
       pending.reject(new Error('The renderer stopped before completing its checkpoint'))
     }
   }

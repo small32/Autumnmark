@@ -704,7 +704,35 @@ async function pasteImageDocument(clipboard: Clipboard, data: IPasteData) {
         await applyTextPaste(clipboard, block, data.text.replace(/\r\n?/g, '\n'), data);
 }
 
+// A frozen table rectangle has no text cursor, so resolve its anchor cell
+// directly; only a single selected cell can be replaced by pasted content.
+function pasteIntoSingleTableCell(clipboard: Clipboard, data: IPasteData): boolean {
+    const table = clipboard.selection?.table;
+    if (!table?.hasSelection || clipboard.muya.isReadOnly)
+        return false;
+    if (!isSingleCellSelected(clipboard))
+        return true;
+
+    const target = table.anchorCellContent;
+    if (!target)
+        return false;
+
+    const { bulletListMarker } = clipboard.muya.options;
+    let markdown = data.text;
+    if (data.pasteType !== PasteType.PASTE_AS_PLAIN_TEXT && data.html)
+        markdown = new HtmlToMarkdown({ bulletListMarker }).generate(data.html);
+
+    markdown = markdown.replace(/\r\n?/g, '\n').trim().replace(/\n/g, '<br/>');
+    target.text = markdown;
+    target.setCursor(markdown.length, markdown.length, true);
+
+    return true;
+}
+
 async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void> {
+    if (pasteIntoSingleTableCell(clipboard, data))
+        return;
+
     const target = clipboard.selection.image?.block ?? clipboard.selection.getTextSelection()?.anchor.block;
     if (!target || clipboard.muya.isReadOnly || !clipboard.muya.isBlockInDocument(target))
         return;

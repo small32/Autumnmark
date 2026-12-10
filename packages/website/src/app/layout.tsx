@@ -78,10 +78,10 @@ const jsonLd = {
   operatingSystem: 'macOS, Windows',
   description: DESCRIPTION,
   url: SITE_URL,
-  license: 'https://github.com/marktext/marktext/blob/develop/LICENSE',
+  license: 'https://github.com/small32/Autumnmark/blob/develop/LICENSE',
   author: { '@type': 'Person', name: 'Ran Luo', url: 'https://github.com/Jocs' },
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-  downloadUrl: 'https://github.com/marktext/marktext/releases/latest',
+  downloadUrl: 'https://github.com/small32/Autumnmark/releases/latest',
   softwareVersion: 'latest'
 }
 

@@ -56,7 +56,7 @@ const fundingIcons = {
 
 function SponsorLink({ children }: { children: ReactNode }) {
   return (
-    <a className="btn btn-primary btn-lg" href={DOWNLOAD.repo} {...EXT_LINK}>
+    <a className="btn btn-primary btn-lg" href="https://github.com/sponsors/small32" {...EXT_LINK}>
       {children}
     </a>
   )

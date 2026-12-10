@@ -1,7 +1,8 @@
 import type { HTMLTagToken } from '../model/types';
 import type Renderer from './index';
 import type { ISyntaxRenderOptions } from './types';
-import { CLASS_NAMES } from '../../config';
+import { CLASS_NAMES, PREVIEW_DOMPURIFY_CONFIG } from '../../config';
+import { sanitize } from '../../utils';
 import { htmlToVNode } from '../../utils/snabbdom';
 
 export default function htmlRuby(
@@ -18,7 +19,9 @@ export default function htmlRuby(
     const { children } = token;
     const { start, end } = token.range;
     const content = this.highlight(h, block, start, end, token);
-    const vNode = htmlToVNode(token.raw);
+    // Raw HTML rebuilt through innerHTML bypasses the attribute filter applied
+    // by buildRawHtmlTag, so sanitize it before it reaches the live DOM.
+    const vNode = htmlToVNode(sanitize(token.raw, PREVIEW_DOMPURIFY_CONFIG, false) as string);
     const previewSelector = `span.${CLASS_NAMES.MU_RUBY_RENDER}`;
 
     return children?.length
