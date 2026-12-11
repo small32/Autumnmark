@@ -105,6 +105,8 @@ export interface DocumentSnapshot {
   view: DocumentViewState | null
   scrollPosition?: DocumentScrollPosition
   largeFile?: true
+  // Page offsets address the backing bytes until the requested format is saved.
+  bufferedSourceEncoding?: SaveFormatState['encoding']
   bufferedBase?: {
     snapshot: string
     baseline: Extract<DiskBaseline, { fileVersion: string }>

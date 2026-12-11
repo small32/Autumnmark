@@ -586,10 +586,10 @@ test('Replace All retires the cross-viewport selection before Delete', async() =
   }
 })
 
-test('regular-expression Replace All searches offscreen editable blocks and keeps fence metadata', async() => {
+test('regular-expression Replace All stays on each line, searches offscreen blocks and keeps fence metadata', async() => {
   const directory = await mkdtemp(path.join(tmpdir(), 'autumnmark-regex-replace-'))
   const pathname = path.join(directory, 'regex.md')
-  const initial = '# needle12 start\n\n~~~needle17\nneedle17\n~~~\n\n' +
+  const initial = '# needle12 start\n\nAcrossStart\nAcrossEnd\n\n~~~needle17\nneedle17\n~~~\n\n' +
     'A paragraph between separate matches.\n\n'.repeat(9800) + '# needle34 finish\n'
   await writeFile(pathname, initial)
   const { app, page } = await launchElectron([pathname], { preferences: { language: 'en', autoSave: false } })
@@ -599,7 +599,7 @@ test('regular-expression Replace All searches offscreen editable blocks and keep
     await sendIpcToRenderer(app, 'mt::editor-edit-action', 'replace')
     const search = page.locator('.search-bar')
     await search.getByRole('button', { name: 'Use query as RegEx' }).click()
-    await search.locator('input[type="text"]').first().fill('needle(\\d+)')
+    await search.locator('input[type="text"]').first().fill('needle(\\d+)|AcrossStart\\nAcrossEnd')
     await search.locator('input[type="text"]').last().fill('match-$1')
     await search.getByRole('button', { name: 'Replace All', exact: true }).click()
     await expect(editor.locator('h1')).toContainText('match-12 start')
@@ -609,6 +609,36 @@ test('regular-expression Replace All searches offscreen editable blocks and keep
       .replace('needle12 start', 'match-12 start')
       .replace('\nneedle17\n', '\nmatch-17\n')
       .replace('needle34 finish', 'match-34 finish'))
+  } finally {
+    await app.close()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test('saves a buffered document with the selected encoding and trailing newline policy', async() => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'autumnmark-buffered-format-'))
+  const pathname = path.join(directory, 'format.md')
+  const original = '# Café\r\n\r\n' + 'Plain paragraph.\r\n\r\n'.repeat(5000) + 'Last line'
+  await writeFile(pathname, original + '\r\n\r\n')
+  const { app, page } = await launchElectron([pathname], { preferences: { language: 'en', autoSave: false } })
+  const titles = page.locator('.command-palette .command-item > .title')
+  const selectFormat = async(command: RegExp, option: RegExp) => {
+    await sendIpcToRenderer(app, 'mt::show-command-palette')
+    await titles.filter({ hasText: command }).click()
+    await titles.filter({ hasText: option }).click()
+  }
+  try {
+    const heading = page.locator('.editor-component[data-large-file] h1')
+    await expect(heading).toContainText('Café')
+    await selectFormat(/^Change Encoding$/, /^Western \(Windows 1252\)$/)
+    await selectFormat(/^Trailing Newline$/, /^Trim all trailing newlines$/)
+    await sendIpcToRenderer(app, 'mt::editor-ask-file-save')
+    await expect.poll(async() => (await readFile(pathname)).toString('latin1')).toBe(original)
+    await expect(heading).toContainText('Café')
+
+    await selectFormat(/^Trailing Newline$/, /^Ensure single newline$/)
+    await sendIpcToRenderer(app, 'mt::editor-ask-file-save')
+    await expect.poll(async() => (await readFile(pathname)).toString('latin1')).toBe(original + '\r\n')
   } finally {
     await app.close()
     await rm(directory, { recursive: true, force: true })

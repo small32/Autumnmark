@@ -10,11 +10,12 @@ import CodeBlockContent from '../block/content/codeBlockContent';
 import LangInputContent from '../block/content/langInputContent';
 import { ScrollPage } from '../block/scrollPage';
 import { parseInline } from '../inline/parser/lexer';
+import { equalSelections } from '../selection/state';
 import { atxHeadingBody, splitAtxHeading } from '../state/headings';
 import HtmlToMarkdown from '../state/htmlToMarkdown';
 import { MarkdownToState } from '../state/markdownToState';
 import { isAnyListState, isParagraphState, markdownListMarker } from '../state/types';
-import { standaloneRemoteMarkdownImage } from '../utils/image';
+import { imageToMarkdown, standaloneRemoteMarkdownImage } from '../utils/image';
 import { getClipboardImageFile, getCopyTextType, isHttpUrl, isStandaloneTableHtml, normalizePastedHTML, standaloneImageSource } from '../utils/paste';
 import { embedAfterPaste } from './embedPastedImages';
 import { pasteClipboardImage, readClipboardImage } from './image';
@@ -704,37 +705,64 @@ async function pasteImageDocument(clipboard: Clipboard, data: IPasteData) {
         await applyTextPaste(clipboard, block, data.text.replace(/\r\n?/g, '\n'), data);
 }
 
-// A frozen table rectangle has no text cursor, so resolve its anchor cell
-// directly; only a single selected cell can be replaced by pasted content.
-function pasteIntoSingleTableCell(clipboard: Clipboard, data: IPasteData): boolean {
-    const table = clipboard.selection?.table;
-    if (!table?.hasSelection || clipboard.muya.isReadOnly)
-        return false;
-    if (!isSingleCellSelected(clipboard))
-        return true;
+async function pasteIntoSingleTableCell(clipboard: Clipboard, data: IPasteData): Promise<void> {
+    const { muya, selection } = clipboard;
+    const target = selection.table.anchorCellContent;
+    if (!target || !isSingleCellSelected(clipboard))
+        return;
 
-    const target = table.anchorCellContent;
-    if (!target)
-        return false;
-
-    const { bulletListMarker } = clipboard.muya.options;
+    const { bulletListMarker, embedImage, imageAction } = muya.options;
     let markdown = data.text;
     if (data.pasteType !== PasteType.PASTE_AS_PLAIN_TEXT && data.html)
         markdown = new HtmlToMarkdown({ bulletListMarker }).generate(data.html);
 
     markdown = markdown.replace(/\r\n?/g, '\n').trim().replace(/\n/g, '<br/>');
-    target.text = markdown;
-    target.setCursor(markdown.length, markdown.length, true);
+    if (!markdown && data.pasteType === PasteType.NORMAL && data.imageFile) {
+        const before = selection.getSelectionState();
+        const original = target.text;
+        try {
+            const alt = data.imageFile.name.replace(/[\\[\]]/g, '\\$&');
+            const embedded = embedImage?.(data.imageFile);
+            let src: string | null;
+            if (embedded) {
+                src = await embedded;
+            }
+            else {
+                src = await resolveImageSrc(clipboard, data.imageFile);
+                if (src && imageAction) {
+                    const source = src;
+                    const resolved = await imageAction({ src: source, alt, title: '' }).catch(() => source);
+                    src = resolved || source;
+                }
+            }
+            if (!src || target.text !== original || !equalSelections(before, selection.getSelectionState()))
+                return;
+            markdown = imageToMarkdown({ src, alt });
+        }
+        catch (error) {
+            muya.eventCenter.emit('image-drop-error', error);
+            return;
+        }
+    }
 
-    return true;
+    if (!markdown || muya.isReadOnly || !muya.isBlockInDocument(target))
+        return;
+    muya.transact(() => {
+        target.text = markdown;
+        target.setCursor(markdown.length, markdown.length, true);
+    });
 }
 
 async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void> {
-    if (pasteIntoSingleTableCell(clipboard, data))
+    if (clipboard.muya.isReadOnly)
         return;
+    if (clipboard.selection.table?.hasSelection) {
+        await pasteIntoSingleTableCell(clipboard, data);
+        return;
+    }
 
     const target = clipboard.selection.image?.block ?? clipboard.selection.getTextSelection()?.anchor.block;
-    if (!target || clipboard.muya.isReadOnly || !clipboard.muya.isBlockInDocument(target))
+    if (!target || !clipboard.muya.isBlockInDocument(target))
         return;
 
     if (data.pasteType === PasteType.PASTE_AS_PLAIN_TEXT && clipboard.selection.image)

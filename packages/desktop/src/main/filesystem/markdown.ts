@@ -139,7 +139,8 @@ export const loadCliMarkdownFile = async(
 export const writeMarkdownFile = (
   pathname: string,
   content: string,
-  options: MarkdownDocumentOptions
+  options: MarkdownDocumentOptions,
+  beforeReplace?: () => Promise<void>
 ): Promise<void> => {
   const { adjustLineEndingOnSave, lineEnding } = options
   const { encoding, isBom } = options.encoding
@@ -163,9 +164,12 @@ export const writeMarkdownFile = (
     return Promise.reject(error)
   }
 
-  return writePreservingHardlinks(pathname, target => diskVideoReferences().test(content)
-    ? writeFileChunks(target, expandDiskVideos(content, encoding, !!isBom))
-    : writeFile(target, buffer))
+  return writePreservingHardlinks(pathname, target => {
+    const check = target === pathname ? beforeReplace : undefined
+    if (diskVideoReferences().test(content))
+      return writeFileChunks(target, expandDiskVideos(content, encoding, !!isBom), check)
+    return check ? writeFileChunks(target, [buffer], check) : writeFile(target, buffer)
+  }, beforeReplace)
 }
 
 export const readMarkdownSource = async(pathname: string, autoGuessEncoding: boolean, requireLossless = false) => {

@@ -140,7 +140,7 @@ export class RecoveryStore implements DocumentRecoveryStorage {
         const baseline = await largeFileBaseline(pathname)
         return {
           ...metadata, markdown: '', contentSha256: createHash('sha256').digest('hex'),
-          document: { ...document, largeFile: true, bufferedBase: { snapshot, baseline } }
+          document: { ...document, largeFile: true, bufferedSourceEncoding: document.saveFormat.encoding, bufferedBase: { snapshot, baseline } }
         }
       },
       async abort() {

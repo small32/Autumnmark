@@ -380,6 +380,41 @@ describe('large-file pages', () => {
     expect((await probeLargeMarkdown(pathname, false, false))?.encoding).toBe('utf8')
   })
 
+  it('detects sparse legacy characters after the encoding sample but within the first page', async() => {
+    const prefix = 'a'.repeat(24 * 1024)
+    const phrase = 'café résumé\n'
+    await writeFile(pathname, Buffer.from(prefix + phrase + 'a'.repeat(168 * 1024), 'latin1'))
+    const info = await probeLargeMarkdown(pathname)
+    expect(info?.encoding).toBe('cp1252')
+    if (!info) throw new Error('Expected a paged document')
+    const first = await readLargeFilePage({ pathname, ...info }, 0)
+    expect(first.text).toContain(phrase)
+  })
+
+  it('transcodes edited pages and trims a suffix spanning multiple pages', async() => {
+    const original = 'First line\r\n\n' + 'x'.repeat(LARGE_FILE_PAGE_BYTES) + ' café'
+    const ending = '\r\n'.repeat(LARGE_FILE_PAGE_BYTES)
+    await writeFile(pathname, Buffer.from(original + ending, 'latin1'))
+    const info = await probeLargeMarkdown(pathname)
+    if (!info) throw new Error('Expected a paged document')
+    const source = { pathname, ...info }
+    const draft = JSON.stringify({ version: info.baseline.fileVersion, pages: [[0, { start: 0, end: 5, text: 'Edited 😀' }]] })
+    const output = { encoding: { encoding: 'utf8', isBom: true }, trimTrailingNewline: 0, lineEnding: 'crlf' } as const
+    await writeLargeFile(source, pathname, draft, undefined, undefined, output)
+    expect(await readFile(pathname, 'utf8')).toBe('\uFEFFEdited 😀' + original.slice(5))
+  })
+
+  it('keeps the original bytes if transcoding any page would be lossy', async() => {
+    const original = 'a'.repeat(2 * LARGE_FILE_PAGE_BYTES) + '😀\n'
+    await writeFile(pathname, original)
+    const info = await probeLargeMarkdown(pathname)
+    if (!info) throw new Error('Expected a paged document')
+    const output = { encoding: { encoding: 'cp1252', isBom: false }, trimTrailingNewline: 1, lineEnding: 'lf' } as const
+    await expect(writeLargeFile({ pathname, ...info }, pathname, '', undefined, undefined, output))
+      .rejects.toThrow(/cannot be represented/)
+    expect(await readFile(pathname, 'utf8')).toBe(original)
+  })
+
   it.each(['utf16le', 'utf16be'] as const)('preserves %s without adding a BOM', async(encoding) => {
     const text = '# A familiar heading\n\nA document without a byte order mark 😀.\n\n'.repeat(2300)
     const original = iconv.encode(text, encoding)

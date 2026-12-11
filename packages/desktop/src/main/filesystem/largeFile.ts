@@ -3,13 +3,15 @@ import type { BigIntStats } from 'node:fs'
 import { open, realpath, rm, stat, type FileHandle } from 'node:fs/promises'
 import path from 'node:path'
 import iconv from 'iconv-lite'
-import type { DiskBaseline, LineEnding } from '@shared/types/files'
+import type { DiskBaseline, LineEnding, SaveFormatState } from '@shared/types/files'
 import {
   LARGE_FILE_CLIPBOARD_MAX_UNITS,
   LARGE_FILE_PAGE_BYTES, LARGE_FILE_SCAN_PAGES,
   LARGE_FILE_RECOVERY_CHARS,
   LARGE_FILE_SEARCH_CHARS,
+  LARGE_FILE_UNBUFFERED_OPEN_MAX_BYTES,
   bufferedDraftLengthLimit,
+  bufferedMarkdownEncoding,
   isBufferedSnapshotId,
   type BufferedEditCommand,
   type BufferedEditResult,
@@ -80,10 +82,6 @@ function encodePage(text: string, source: LargeFileSource): Buffer {
   }
   if (source.encoding === 'utf16be') return Buffer.from(text, 'utf16le').swap16()
   return Buffer.from(text, source.encoding ?? 'utf8')
-}
-
-export function isBufferedMarkdownEncoding(encoding: string): encoding is BufferedEncoding {
-  return encoding === 'utf8' || encoding === 'utf16le' || encoding === 'utf16be' || isLegacyEncoding(encoding)
 }
 
 export function bufferedOffset(source: LargeFileSource, text: string, byteOffset?: number): number {
@@ -164,6 +162,10 @@ export async function probeLargeMarkdown(pathname: string, force = false, autoGu
     if (encoding === 'utf8' && (autoGuessEncoding || force) && !sample.some(byte => byte >= 0x80) &&
       sample.length < baseline.sizeBytes) {
       const detected = await probeAfterAsciiPrefix(file, baseline.sizeBytes, sample.length)
+      if (detected === null) {
+        if (!force) return null
+        throw new Error('The document encoding changed on disk.')
+      }
       if (detected) encoding = detected
     }
     const newline = text.indexOf('\n')
@@ -230,9 +232,29 @@ function probeLegacySample(sample: Buffer, candidates: LegacyEncoding[], partial
   }
 }
 
-async function probeAfterAsciiPrefix(file: FileHandle, size: number, prefixLength: number): Promise<LegacyEncoding | undefined> {
+async function probeAfterAsciiPrefix(file: FileHandle, size: number, prefixLength: number): Promise<LegacyEncoding | null | undefined> {
+  // Check the initial viewport and nearby pages before sampling distant offsets.
+  // Files eligible for the ordinary loader can be validated end to end.
+  const limit = size <= LARGE_FILE_UNBUFFERED_OPEN_MAX_BYTES ? size : Math.min(size, 4 * ioChunkBytes)
+  const decoder = new TextDecoder('utf-8', { fatal: true })
+  let previous: Buffer = Buffer.alloc(0)
+  for (let offset = prefixLength; offset < limit;) {
+    const length = Math.min(limit - offset, ioChunkBytes)
+    const sample = await read(file, offset, length)
+    const partial = offset + length < size
+    try {
+      decoder.decode(sample, { stream: partial })
+    } catch {
+      const input = Buffer.concat([previous, sample])
+      return probeLegacySample(input, legacyCandidates(guessEncoding(input, true).encoding), partial, offset > prefixLength)?.encoding ?? null
+    }
+    previous = sample.subarray(-3)
+    offset += length
+  }
+  if (limit === size) return
+
   const bytes = Math.min(size - prefixLength, 16 * 1024)
-  const starts = new Set([Math.max(prefixLength, Math.floor((size - bytes) / 2)), size - bytes])
+  const starts = new Set([Math.floor((size - bytes) / 2), size - bytes])
   for (const start of starts) {
     const sample = await read(file, start, bytes)
     let first = 0
@@ -243,7 +265,7 @@ async function probeAfterAsciiPrefix(file: FileHandle, size: number, prefixLengt
     } catch {
       const guess = guessEncoding(sample, true).encoding
       const legacy = probeLegacySample(sample, legacyCandidates(guess), partial, true)
-      if (legacy) return legacy.encoding
+      return legacy?.encoding ?? null
     }
   }
 }
@@ -819,35 +841,70 @@ export async function copyLargeFileRange(
   }
 }
 
+async function finalNewlineEdit(
+  file: FileHandle, source: LargeFileSource, edits: Map<number, MarkdownEdit>, policy: 0 | 1, lineEnding: LineEnding
+): Promise<{ page: number; end: number; suffix: string } | undefined> {
+  let tail: string | undefined = ''
+  for (let page = pageCount(source) - 1; page >= 0; page--) {
+    const { bytes } = await readPageBytes(file, source, page)
+    const text = applyPageEdit(source, bytes, edits.get(page))
+    let end = text.length
+    while (end && (text[end - 1] === '\r' || text[end - 1] === '\n')) end--
+    // Two units suffice to distinguish LF and CRLF from a longer suffix.
+    tail = tail !== undefined && tail.length + text.length - end <= 2 ? text.slice(end) + tail : undefined
+    if (end) {
+      const suffix = policy === 0 ? '' : tail === '\r\n' || tail === '\n' ? tail : lineEnding === 'crlf' ? '\r\n' : '\n'
+      return tail === suffix ? undefined : { page, end, suffix }
+    }
+  }
+  if (tail !== '') return { page: 0, end: 0, suffix: '' }
+}
+
 export async function writeLargeFile(
-  source: LargeFileSource, destination: string, serialized: string, lineEnding?: LineEnding, verifyTarget?: () => Promise<void>
+  source: LargeFileSource, destination: string, serialized: string, lineEnding?: LineEnding, verifyTarget?: () => Promise<void>,
+  format?: Pick<SaveFormatState, 'encoding' | 'lineEnding' | 'trimTrailingNewline'>
 ): Promise<{ baseline: LargeFileBaseline; projection?: BufferedSaveProjection }> {
+  const encoding = format ? bufferedMarkdownEncoding(format.encoding.encoding) : source.encoding ?? 'utf8'
+  if (!encoding) throw new Error('The requested encoding is unavailable for large documents.')
+  const outputSource = { ...source, encoding, bom: format?.encoding.isBom ?? source.bom }
+  const reencoded = encoding !== (source.encoding ?? 'utf8') || outputSource.bom !== source.bom
+  const newlinePolicy = format?.trimTrailingNewline
+  const newlineEdit = newlinePolicy === 0 || newlinePolicy === 1
   const edits = parseDraft(source, serialized).sort(([a], [b]) => a - b)
   const pageShifts: BufferedSaveProjection['pageShifts'] = []
   const count = pageCount(source)
   const head = source.bom ? sourceBOM(source).length : 0
   let firstReflowedPage: number | undefined
-  let canProject = true
+  let canProject = !reencoded
 
   async function* chunks(): AsyncGenerator<Buffer> {
     const file = await openSource(source)
     let position = 0
     try {
-      if (lineEnding) {
-        if (source.bom) yield sourceBOM(source)
-        const byPage = new Map(edits)
+      const byPage = new Map(edits)
+      const tail = format && newlineEdit ? await finalNewlineEdit(file, source, byPage, newlinePolicy, format.lineEnding) : undefined
+      if (lineEnding || reencoded || tail) {
+        if (outputSource.bom) yield sourceBOM(outputSource)
+        if (tail) canProject = false
         let pendingCR = ''
-        for (let index = 0; index < count; index++) {
+        for (let index = 0; index <= (tail?.page ?? count - 1); index++) {
           const { bytes } = await readPageBytes(file, source, index)
-          const text = pendingCR + applyPageEdit(source, bytes, byPage.get(index))
-          pendingCR = text.endsWith('\r') ? '\r' : ''
-          const content = pendingCR ? text.slice(0, -1) : text
-          const encoded = encodePage(content.replace(/\r\n?|\n/g, lineEnding === 'crlf' ? '\r\n' : '\n'), source)
-          if (pendingCR) canProject = false
+          const edited = applyPageEdit(source, bytes, byPage.get(index))
+          let text = tail?.page === index ? edited.slice(0, tail.end) + tail.suffix : edited
+          if (lineEnding) {
+            text = pendingCR + text
+            pendingCR = text.endsWith('\r') ? '\r' : ''
+            if (pendingCR) {
+              text = text.slice(0, -1)
+              canProject = false
+            }
+            text = text.replace(/\r\n?|\n/g, lineEnding === 'crlf' ? '\r\n' : '\n')
+          }
+          const encoded = encodePage(text, outputSource)
           if (encoded.length !== bytes.length) pageShifts.push([index, encoded.length - bytes.length])
           yield encoded
         }
-        if (pendingCR) yield encodePage(lineEnding === 'crlf' ? '\r\n' : '\n', source)
+        if (pendingCR) yield encodePage(lineEnding === 'crlf' ? '\r\n' : '\n', outputSource)
         await verify(file, source)
         return
       }
@@ -906,18 +963,20 @@ export async function writeLargeFile(
   writing.add(key)
   try {
     const digest = process.platform === 'win32' ? createHash('sha256') : undefined
-    const minimumBytes = lineEnding ? 0 :
+    const minimumBytes = lineEnding || reencoded || newlineEdit ? 0 :
       Math.max(0, source.baseline.sizeBytes - edits.length * (LARGE_FILE_PAGE_BYTES + 2 * lookahead))
+    const beforeReplace = async() => {
+      await verifyTarget?.()
+      const matches = await matchesLargeFileBaseline(source.pathname, source.baseline)
+      if (!matches)
+        throw new Error('The file changed on disk. The edited copy was not written.')
+    }
     await writePreservingHardlinks(destination, async target => {
       const reserveBytes = target === destination ? 0 : (await stat(destination)).size
       const output = digest ? hashedChunks(digest) : chunks()
-      await writeFileChunks(target, output, async() => {
-        await verifyTarget?.()
-        const matches = await matchesLargeFileBaseline(source.pathname, source.baseline)
-        if (!matches)
-          throw new Error('The file changed on disk. The edited copy was not written.')
-      }, undefined, { minimumBytes, reserveBytes })
-    })
+      await writeFileChunks(target, output, target === destination ? beforeReplace : undefined,
+        undefined, { minimumBytes, reserveBytes })
+    }, beforeReplace)
     const info = await stat(destination, { bigint: true })
     const baseline = version(info, !!digest)
     if (digest) {
@@ -926,7 +985,7 @@ export async function writeLargeFile(
         sha256: digest.digest('hex')
       }
     }
-    const savedCount = pageCount({ ...source, baseline })
+    const savedCount = pageCount({ ...outputSource, baseline })
     if (!lineEnding && savedCount !== count)
       firstReflowedPage = Math.min(firstReflowedPage ?? Infinity, Math.min(count, savedCount) - 1)
     const projection = canProject

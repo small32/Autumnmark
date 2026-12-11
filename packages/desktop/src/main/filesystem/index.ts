@@ -142,7 +142,7 @@ async function availableChunkSpace(directory: string, minimumBytes: number, rese
   }
 }
 
-async function* chunksWithinSpace(chunks: AsyncIterable<Uint8Array>, available: bigint): AsyncGenerator<Uint8Array> {
+async function* chunksWithinSpace(chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array>, available: bigint): AsyncGenerator<Uint8Array> {
   for await (const chunk of chunks) {
     available -= BigInt(chunk.byteLength)
     if (available < 0n) throw new DocumentFileError(t('largeFile.diskSpace'))
@@ -151,7 +151,7 @@ async function* chunksWithinSpace(chunks: AsyncIterable<Uint8Array>, available: 
 }
 
 export async function writeFileChunks(
-  pathname: string, chunks: AsyncIterable<Uint8Array>, beforeReplace?: () => Promise<void>, mode?: number,
+  pathname: string, chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array>, beforeReplace?: () => Promise<void>, mode?: number,
   space?: { minimumBytes: number; reserveBytes?: number }
 ) {
   let target = pathname

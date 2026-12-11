@@ -16,6 +16,17 @@ export const LARGE_FILE_UNBUFFERED_OPEN_MAX_BYTES = 64 * 1024 ** 2
 export const LARGE_FILE_REPLACE_BLOCK_MAX_UNITS = 4 * 1024 ** 2
 export const BUFFERED_PAGE_END = Number.MAX_SAFE_INTEGER
 
+const bufferedEncodings = [
+  'utf8', 'utf16le', 'utf16be', 'cp1252', 'cp1251', 'cp1250', 'koi8r', 'iso88591', 'iso88592',
+  'gbk', 'gb18030', 'big5', 'shiftjis', 'euckr'
+] as const
+export type BufferedMarkdownEncoding = typeof bufferedEncodings[number]
+
+export function bufferedMarkdownEncoding(encoding: string): BufferedMarkdownEncoding | undefined {
+  const name = encoding.replace(/^windows(125[012])$/, 'cp$1')
+  return bufferedEncodings.find(candidate => candidate === name)
+}
+
 export function isBufferedSnapshotId(value: unknown): value is string {
   return typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value)
 }

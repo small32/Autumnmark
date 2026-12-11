@@ -1,4 +1,5 @@
 import { ENCODING_NAME_MAP, getEncodingName, type Encoding } from 'common/encoding'
+import { bufferedMarkdownEncoding } from '@shared/largeFile'
 import { delay } from '@/util'
 import bus from '../bus'
 import getCommandDescriptionById from './descriptions'
@@ -35,6 +36,7 @@ class FileEncodingCommand {
 
     const encodingObj = this._getCurrentEncoding()
     const { encoding, isBom } = encodingObj
+    const buffered = this._editorState.currentFile?.largeFileEdits !== undefined
 
     // NOTE: We support UTF-BOM encodings but don't allow to set them.
     if (isBom) {
@@ -46,7 +48,9 @@ class FileEncodingCommand {
     }
 
     for (const [key, value] of Object.entries(ENCODING_NAME_MAP)) {
-      const isTabEncoding = !isBom && key === encoding
+      const codec = buffered ? bufferedMarkdownEncoding(key) : key
+      if (!codec) continue
+      const isTabEncoding = !isBom && codec === (buffered ? bufferedMarkdownEncoding(encoding) : encoding)
       const item: EncodingSubcommand = {
         id: key,
         description: isTabEncoding ? `${value} - current` : value

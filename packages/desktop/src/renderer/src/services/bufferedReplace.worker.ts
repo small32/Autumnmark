@@ -39,10 +39,20 @@ function prepare(markdown: string, { query, match }: Scan, final: boolean): { co
   if (!final && !safe) return { completed: 0, parseMs }
   const limit = safe?.index ?? state.length
   function replacements(text: string): MarkdownEdit[] {
-    return match(text).map(result => ({
-      start: result.index, end: result.index + result.match.length,
-      text: query.regexp ? buildRegexValue(result, query.replacement) : query.replacement
-    }))
+    const edits: MarkdownEdit[] = []
+    let offset = 0
+    for (;;) {
+      const newline = query.regexp ? text.indexOf('\n', offset) : -1
+      const line = text.slice(offset, newline === -1 ? text.length : newline)
+      for (const result of match(line)) {
+        edits.push({
+          start: offset + result.index, end: offset + result.index + result.match.length,
+          text: query.regexp ? buildRegexValue(result, query.replacement) : query.replacement
+        })
+      }
+      if (newline === -1) return edits
+      offset = newline + 1
+    }
   }
 
   function emit(start: number, end: number, text: string) {

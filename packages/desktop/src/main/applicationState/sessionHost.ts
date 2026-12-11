@@ -15,7 +15,7 @@ import { loadMarkdownFile, loadCliMarkdownFile, writeMarkdownFile } from '../fil
 import { DocumentFileError } from '../filesystem'
 import type { BufferedPdfSource } from '../filesystem/pdfExport'
 import {
-  BufferedMarkdownSyntax, bufferedFileIdentity, findInLargeFile, isBufferedMarkdownEncoding, matchesLargeFileBaseline, probeLargeMarkdown, readBufferedExportSnapshot,
+  BufferedMarkdownSyntax, bufferedFileIdentity, findInLargeFile, matchesLargeFileBaseline, probeLargeMarkdown, readBufferedExportSnapshot,
   readLargeFilePages, readLargeFileWindow, writeLargeFile, prepareLargeFileEdit, copyLargeFileRange, streamBufferedMarkdown, bufferedOffset,
   archiveBufferedRangeEdit, archiveBufferedSourceEdits, bufferedDraftSnapshot, readArchivedBuffer
 } from '../filesystem/largeFile'
@@ -23,7 +23,7 @@ import type { FileWatchChange } from '../filesystem/watcher'
 import { t } from '../i18n'
 import { documentWrites } from '../filesystem/documentWrites'
 import type { BufferedEditRequest, BufferedReferenceLookup, BufferedSaveProjection, BufferedTextRange } from '@shared/largeFile'
-import { isBufferedSnapshotId, LARGE_FILE_PAGE_BYTES } from '@shared/largeFile'
+import { bufferedMarkdownEncoding, isBufferedSnapshotId, LARGE_FILE_PAGE_BYTES } from '@shared/largeFile'
 import type { MarkdownEdit } from '@shared/markdownEdits'
 import { createDefaultLayout, emptyDocumentBody } from '@shared/applicationState/defaults'
 import { RecoveryStatus, SessionLifecycle } from '@shared/types/applicationState'
@@ -256,6 +256,7 @@ export class SessionHost {
     // Single-page notes keep their full text available for external-change confirmation.
     const large = await probeLargeMarkdown(pathname, forceLarge, preferences.autoGuessEncoding, LARGE_FILE_PAGE_BYTES)
     if (large) {
+      const encoding = { encoding: large.encoding, isBom: large.bom }
       return {
         document: {
           id,
@@ -264,13 +265,14 @@ export class SessionHost {
           content: { kind: 'disk', baseline: large.baseline },
           readOnly: options.readOnly ?? preferences.defaultOpenMode === 'read',
           saveFormat: {
-            encoding: { encoding: large.encoding, isBom: large.bom },
+            encoding,
             lineEnding: large.lineEnding ?? this._accessor.preferences.getPreferredEol(),
             adjustLineEndingOnSave: false,
-            trimTrailingNewline: 0
+            trimTrailingNewline: preferences.trimTrailingNewline
           },
           view: null,
-          largeFile: true
+          largeFile: true,
+          bufferedSourceEncoding: encoding
         },
         content: { documentId: id, markdown: '' }
       }
@@ -496,6 +498,13 @@ export class SessionHost {
           document.largeFile = true
         }
         if (document.largeFile) {
+          document.bufferedSourceEncoding ??= record.document.bufferedSourceEncoding
+          if (!document.bufferedSourceEncoding) {
+            // Older buffered sessions stored 0 even when no newline policy was set.
+            document.bufferedSourceEncoding = document.saveFormat.encoding
+            if (document.saveFormat.trimTrailingNewline === 0 && !document.bufferedBase)
+              document.saveFormat.trimTrailingNewline = 2
+          }
           try {
             await this._clearArchive(document.id, bufferedDraftSnapshot(record.markdown), document.bufferedBase?.snapshot)
           } catch (error) {
@@ -1146,8 +1155,9 @@ export class SessionHost {
     const source = staged?.baseline ?? baseline
     if (!document.largeFile || !source?.exists || source.fileVersion === undefined)
       throw new Error('The large document is unavailable.')
-    const { encoding, isBom } = document.saveFormat.encoding
-    if (!isBufferedMarkdownEncoding(encoding)) throw new Error('The document buffer encoding is unavailable.')
+    const { encoding: name, isBom } = document.bufferedSourceEncoding ?? document.saveFormat.encoding
+    const encoding = bufferedMarkdownEncoding(name)
+    if (!encoding) throw new Error('The document buffer encoding is unavailable.')
     const pathname = staged ? path.join(this._archiveDirectory(document.id), staged.snapshot + '.md') :
       document.resource.kind === 'file' ? document.resource.location.path : ''
     if (!pathname) throw new Error('The large document is unavailable.')
@@ -1227,6 +1237,8 @@ export class SessionHost {
         // A preceding queued Save As may have rebound the resource since the request arrived.
         previousPath = resource.kind === 'file' ? resource.location.path : ''
         let destination = resource.kind === 'file' ? resource.location.path : ''
+        let verifyDestination: (() => Promise<void>) | undefined
+        const diskChanged = new Error('Document changed during save')
         if (saveAs || !destination) {
           const choice = await dialog.showSaveDialog(native, {
             defaultPath:
@@ -1242,12 +1254,12 @@ export class SessionHost {
         } else if (!capture.snapshot.largeFile) {
           const baseline = capture.baseline
           let current = await this._diskBaseline(destination)
+          let location = createFileLocation(destination)
           if (!current.exists && baseline?.exists && preserveDiskChanges) {
             conflictPath = destination
             return null
           }
           while (current.exists) {
-            const location = createFileLocation(destination)
             const changed = !baseline?.exists || current.rawSha256 !== baseline.rawSha256 ||
               (resource.kind === 'file' && location.key !== resource.location.key)
             if (!changed) break
@@ -1267,9 +1279,17 @@ export class SessionHost {
 
             // Approval covers the disk contents that triggered this prompt.
             const approved = current
+            const approvedLocation = location
             current = await this._diskBaseline(destination)
+            location = createFileLocation(destination)
             if (current.exists && current.rawSha256 === approved.rawSha256 &&
-                createFileLocation(destination).key === location.key) break
+                location.key === approvedLocation.key) break
+          }
+          verifyDestination = async() => {
+            const latest = await this._diskBaseline(destination)
+            if (latest.exists !== current.exists ||
+                latest.exists && current.exists && latest.rawSha256 !== current.rawSha256 ||
+                createFileLocation(destination).key !== location.key) throw diskChanged
           }
         }
         let bufferBaseline: DiskBaseline | undefined
@@ -1280,9 +1300,11 @@ export class SessionHost {
           }
           if (capture.snapshot.largeFile) {
             const source = this._largeFileSource(capture.snapshot, capture.baseline)
-            const requestedLineEnding = capture.snapshot.saveFormat.adjustLineEndingOnSave
-              ? capture.snapshot.saveFormat.lineEnding : undefined
-            if (capture.markdown || destination !== previousPath || requestedLineEnding) {
+            const format = capture.snapshot.saveFormat
+            const requestedLineEnding = format.adjustLineEndingOnSave ? format.lineEnding : undefined
+            const encodingChanged = bufferedMarkdownEncoding(format.encoding.encoding) !== source.encoding || format.encoding.isBom !== source.bom
+            const applyNewlinePolicy = format.trimTrailingNewline === 0 || format.trimTrailingNewline === 1
+            if (capture.markdown || destination !== previousPath || requestedLineEnding || encodingChanged || applyNewlinePolicy) {
               const snapshot = bufferedDraftSnapshot(capture.markdown)
               const input = await readArchivedBuffer(source, this._archiveDirectory(documentId), snapshot)
               const verifyTarget = snapshot ? async() => {
@@ -1290,7 +1312,7 @@ export class SessionHost {
                 if (!matches)
                   throw new Error('The file changed on disk. The edited copy was not written.')
               } : undefined
-              const saved = await writeLargeFile(input, destination, capture.markdown, requestedLineEnding, verifyTarget)
+              const saved = await writeLargeFile(input, destination, capture.markdown, requestedLineEnding, verifyTarget, format)
               bufferProjection = saved.projection
               bufferBaseline = saved.baseline
             } else {
@@ -1299,10 +1321,18 @@ export class SessionHost {
                 throw new Error('The file changed on disk. Reopen it before continuing.')
               bufferBaseline = source.baseline
             }
-          } else await writeMarkdownFile(destination, capture.markdown, capture.snapshot.saveFormat)
+          } else {
+            try {
+              await writeMarkdownFile(destination, capture.markdown, capture.snapshot.saveFormat, verifyDestination)
+            } catch (error) {
+              if (error !== diskChanged) throw error
+              conflictPath = destination
+            }
+          }
           return true
         })
         if (!written) throw new Error('Document became read-only before the save completed')
+        if (conflictPath) return null
         savedMarkdown = capture.snapshot.largeFile ? '' : capture.markdown
         savedFormat = capture.snapshot.saveFormat
         const baseline = bufferBaseline ?? await this._diskBaseline(destination)
@@ -1310,6 +1340,7 @@ export class SessionHost {
         const snapshot: DocumentSnapshot = {
           ...capture.snapshot,
           bufferedBase: undefined,
+          bufferedSourceEncoding: capture.snapshot.largeFile ? savedFormat.encoding : undefined,
           title: path.basename(destination),
           resource: {
             kind: 'file',
@@ -1656,6 +1687,7 @@ export class SessionHost {
       const next: DocumentSnapshot = {
         ...current,
         content: { kind: 'disk', baseline: buffer.baseline },
+        bufferedSourceEncoding: { encoding: buffer.encoding, isBom: buffer.bom },
         saveFormat: {
           ...current.saveFormat,
           encoding: { encoding: buffer.encoding, isBom: buffer.bom },
@@ -1940,6 +1972,7 @@ export class SessionHost {
       const next: DocumentSnapshot = {
         ...current,
         content: { kind: 'disk', baseline: buffer.baseline },
+        bufferedSourceEncoding: { encoding: buffer.encoding, isBom: buffer.bom },
         saveFormat: {
           ...current.saveFormat,
           encoding: { encoding: buffer.encoding, isBom: buffer.bom },

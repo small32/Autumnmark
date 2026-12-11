@@ -13,7 +13,7 @@ import type {
 } from '@shared/types/applicationState'
 import type { DiskBaseline, DocumentScrollPosition, SourceSelection, SaveFormatState } from '@shared/types/files'
 import { contentSha256 } from 'common/filesystem'
-import { isBufferedSnapshotId } from '@shared/largeFile'
+import { bufferedMarkdownEncoding, isBufferedSnapshotId } from '@shared/largeFile'
 
 type ObjectValue = Record<string, unknown>
 const object = (value: unknown): value is ObjectValue =>
@@ -265,14 +265,24 @@ export const parseDocument = (value: unknown): DocumentSnapshot | null => {
     content = { kind: 'disk', baseline: base }
   } else return null
   const position = scrollPosition(value.scrollPosition)
+  let bufferedSourceEncoding: DocumentSnapshot['bufferedSourceEncoding']
+  if (value.bufferedSourceEncoding !== undefined) {
+    const source = value.bufferedSourceEncoding
+    if (!object(source) || typeof source.encoding !== 'string' || typeof source.isBom !== 'boolean' ||
+        !bufferedMarkdownEncoding(source.encoding)) return null
+    bufferedSourceEncoding = { encoding: source.encoding, isBom: source.isBom }
+  }
   let bufferedBase: DocumentSnapshot['bufferedBase']
   if (resource.kind === 'untitled' && value.bufferedBase !== undefined) {
+    const source = bufferedSourceEncoding ?? format.encoding
     if (!object(value.bufferedBase) || !isBufferedSnapshotId(value.bufferedBase.snapshot) || content.kind !== 'recovery' ||
-      format.encoding.encoding !== 'utf8' || format.encoding.isBom) return null
+      source.encoding !== 'utf8' || source.isBom) return null
     const base = baseline(value.bufferedBase.baseline)
     if (!base?.exists || !base.fileVersion) return null
     bufferedBase = { snapshot: value.bufferedBase.snapshot, baseline: base }
   }
+  const largeFile = value.largeFile === true && resource.kind === 'file' && !resource.pendingCreation || !!bufferedBase
+  if (largeFile && !bufferedMarkdownEncoding(format.encoding.encoding)) return null
   return {
     id: value.id,
     title: value.title,
@@ -282,7 +292,7 @@ export const parseDocument = (value: unknown): DocumentSnapshot | null => {
     saveFormat: format,
     view: view(value.view),
     ...(position && { scrollPosition: position }),
-    ...(value.largeFile === true && resource.kind === 'file' && !resource.pendingCreation || bufferedBase ? { largeFile: true as const } : {}),
+    ...(largeFile ? { largeFile: true as const, ...(bufferedSourceEncoding && { bufferedSourceEncoding }) } : {}),
     ...(bufferedBase ? { bufferedBase } : {})
   }
 }

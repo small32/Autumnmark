@@ -26,6 +26,7 @@ import type { PersistResult } from '@shared/types/applicationState'
 import type { IFileState, ExportType, SourceSelection, FileChangePayload, FileNotification, FileWordCount, LineEnding, PageOptions, TabOptions } from '@shared/types/files'
 import { usesMarkdownViewport } from '@shared/types/files'
 import type { BufferedOutlineStatus } from '@shared/bufferedOutline'
+import { bufferedMarkdownEncoding } from '@shared/largeFile'
 import { outlineItemForDisplay, VIRTUAL_OUTLINE_MIN_ITEMS } from '@/util/virtualOutline'
 import type { SaveDocumentResult } from '@shared/types/ipc'
 import type { BufferedPdfRequest } from '@shared/types/pdfExport'
@@ -1511,7 +1512,7 @@ export const useEditorStore = defineStore('editor', {
     },
 
     SET_LINE_ENDING(lineEnding: LineEnding | string): void {
-      if (this.currentFile?.readOnly || this.currentFile?.modeChanging) return
+      if (this.currentFile?.readOnly || this.currentFile?.modeChanging || this.currentFile?.largeFileSaving) return
       if (!this.currentFile) return
       const { lineEnding: oldLineEnding } = this.currentFile
       if (lineEnding !== oldLineEnding) {
@@ -1534,14 +1535,14 @@ export const useEditorStore = defineStore('editor', {
 
     LISTEN_FOR_SET_ENCODING(): void {
       bus.on('mt::set-file-encoding', (encodingName) => {
-        if (this.currentFile?.readOnly || this.currentFile?.modeChanging) return
-        if (!this.currentFile) return
-        const { encoding, isBom } = this.currentFile.encoding
+        const file = this.currentFile
+        if (!file || file.readOnly || file.modeChanging || file.largeFileSaving || typeof encodingName !== 'string') return
+        if (file.largeFileEdits !== undefined && !bufferedMarkdownEncoding(encodingName)) return
+        const { encoding, isBom } = file.encoding
         // Selecting the same encoding must still be able to drop a BOM.
         if (encoding !== encodingName || isBom) {
-          this.currentFile.encoding.encoding = encodingName as string
-          this.currentFile.encoding.isBom = false
-          this.currentFile.isSaved = false
+          file.encoding = { encoding: encodingName, isBom: false }
+          file.isSaved = false
           scheduleWindowCheckpoint()
         }
       })
@@ -1550,9 +1551,9 @@ export const useEditorStore = defineStore('editor', {
     LISTEN_FOR_SET_FINAL_NEWLINE(): void {
       bus.on('mt::set-final-newline', (value) => {
         const file = this.currentFile
-        if (!file || file.readOnly || file.modeChanging || typeof value !== 'number') return
+        if (!file || file.readOnly || file.modeChanging || file.largeFileSaving || typeof value !== 'number') return
         this.flushActiveEditor()
-        const markdown = adjustTrailingNewlines(file.markdown, value)
+        const markdown = file.largeFileEdits === undefined ? adjustTrailingNewlines(file.markdown, value) : file.markdown
         if (file.trimTrailingNewline === value && file.markdown === markdown) return
         file.trimTrailingNewline = value
         file.markdown = markdown

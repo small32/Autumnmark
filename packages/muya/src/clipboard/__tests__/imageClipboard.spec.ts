@@ -4,7 +4,7 @@ import type Format from '../../block/base/format';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { tokenizer } from '../../inline/lexer';
 import { Muya } from '../../muya';
-import { SelectionDirection } from '../../selection/types';
+import { SelectionDirection, SelectionType } from '../../selection/types';
 import { getImageInfo } from '../../utils/image';
 import { imageClipboardData, readClipboardImage } from '../image';
 import { PasteType } from '../types';
@@ -62,6 +62,18 @@ function pasteEvent(data: { text: string; html: string }, withBitmap = true): Cl
         },
     } as unknown as ClipboardEvent;
 }
+
+it('pastes an image-only clipboard into a frozen one-cell table selection', async () => {
+    const muya = boot('| Heading |\n| --- |\n| Original |');
+    const cell = { row: 1, column: 0 };
+    expect(muya.setSelection({ kind: SelectionType.TABLE, tablePath: [0], anchor: cell, focus: cell })).toBe(true);
+
+    await muya.editor.clipboard.pasteHandler(pasteEvent({ text: '', html: '' }, false));
+    expect(muya.getMarkdown()).toContain('Original');
+
+    await muya.editor.clipboard.pasteHandler(pasteEvent({ text: '', html: '' }));
+    expect(muya.getMarkdown()).toContain('![image.png](data:image/png;base64,cG5n)');
+});
 
 describe('selected image clipboard formats', () => {
     it.each(['</img>', '</IMG >'])('rejects a closing tag carried as image metadata: %j', (markdown) => {

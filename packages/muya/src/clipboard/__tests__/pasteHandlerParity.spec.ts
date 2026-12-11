@@ -318,6 +318,7 @@ describe('pasteHandler — table-cell paste guards (sub-item 4)', () => {
             : [{ children: [{ text: '' }, { text: '' }] }];
         const tableStub = {
             hasSelection,
+            anchorCellContent: anchorBlock,
             getStateForCopy: () => ({ name: 'table', children: rows }),
             clear: vi.fn(),
         };

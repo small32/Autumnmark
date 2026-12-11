@@ -76,7 +76,7 @@
     </el-dialog>
     <Teleport
       to="#buffered-document-body"
-      :disabled="!sourceCode"
+      :disabled="!sourceCode && !useDocumentSearch"
       defer
     >
       <editor-search

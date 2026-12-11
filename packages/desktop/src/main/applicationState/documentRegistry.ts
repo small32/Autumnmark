@@ -197,9 +197,10 @@ export class DocumentRegistry {
       resource: current.snapshot.resource,
       title: current.snapshot.title,
       largeFile: current.snapshot.largeFile,
-      saveFormat: current.snapshot.largeFile
-        ? { ...metadata.saveFormat, encoding: current.snapshot.saveFormat.encoding }
-        : metadata.saveFormat
+      bufferedSourceEncoding: current.snapshot.largeFile
+        ? current.snapshot.bufferedSourceEncoding ?? current.snapshot.saveFormat.encoding
+        : undefined,
+      saveFormat: metadata.saveFormat
     })
     const revision = update?.contentRevision ?? current.revision
     if (
@@ -305,6 +306,8 @@ export class DocumentRegistry {
       ...current.snapshot,
       title: saved.title,
       resource: saved.resource,
+      bufferedBase: saved.bufferedBase,
+      bufferedSourceEncoding: saved.bufferedSourceEncoding,
       content: clean ? saved.content : { kind: 'recovery', contentRevision: current.revision }
     }
     current.pending = clean ? RecoveryStatus.SAVED : RecoveryStatus.DIRTY
@@ -364,6 +367,7 @@ export class DocumentRegistry {
         entry.snapshot.content = saved.content
         entry.snapshot.resource = saved.resource
         entry.snapshot.saveFormat = saved.saveFormat
+        entry.snapshot.bufferedSourceEncoding = saved.bufferedSourceEncoding
         entry.baseline = structuredClone(saved.content.baseline)
         entry.pending = RecoveryStatus.SAVED
       }

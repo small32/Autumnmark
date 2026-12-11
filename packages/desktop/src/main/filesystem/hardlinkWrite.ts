@@ -21,7 +21,9 @@ async function overwrite(handle: FileHandle, source: string) {
 }
 
 /** Replacing one directory entry atomically would sever every other name for the same document. */
-export async function writePreservingHardlinks(pathname: string, write: (target: string) => Promise<void>) {
+export async function writePreservingHardlinks(
+  pathname: string, write: (target: string) => Promise<void>, beforeOverwrite?: () => Promise<void>
+) {
   const original = await stat(pathname, { bigint: true }).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'ENOENT') throw error
   })
@@ -45,6 +47,7 @@ export async function writePreservingHardlinks(pathname: string, write: (target:
     }
     const target = await open(pathname, 'r+')
     try {
+      await beforeOverwrite?.()
       const current = await target.stat({ bigint: true })
       if (original.dev !== current.dev || original.ino !== current.ino || original.ctimeNs !== current.ctimeNs)
         throw new Error('Document changed during save')
