@@ -15,7 +15,7 @@ import { loadMarkdownFile, loadCliMarkdownFile, writeMarkdownFile } from '../fil
 import { DocumentFileError } from '../filesystem'
 import type { BufferedPdfSource } from '../filesystem/pdfExport'
 import {
-  BufferedMarkdownSyntax, bufferedFileIdentity, findInLargeFile, matchesLargeFileBaseline, probeLargeMarkdown, readBufferedExportSnapshot,
+  BufferedMarkdownSyntax, bufferedFileIdentity, findInLargeFile, largeFileBaseline, matchesLargeFileBaseline, probeLargeMarkdown, readBufferedExportSnapshot,
   readLargeFilePages, readLargeFileWindow, writeLargeFile, prepareLargeFileEdit, copyLargeFileRange, streamBufferedMarkdown, bufferedOffset,
   archiveBufferedRangeEdit, archiveBufferedSourceEdits, bufferedDraftSnapshot, readArchivedBuffer
 } from '../filesystem/largeFile'
@@ -1251,6 +1251,21 @@ export class SessionHost {
             throw new Error(t('sideBar.move.destinationOpen'))
           this._saveDestinations.add(target)
           reservedDestination = target
+          const destinationVersion = async() => {
+            try {
+              const baseline = await largeFileBaseline(destination)
+              return baseline.fileVersion
+            } catch (error) {
+              if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+              return null
+            }
+          }
+          const selected = await destinationVersion()
+          verifyDestination = async() => {
+            const latest = await destinationVersion()
+            if (latest !== selected || createFileLocation(destination).canonicalPath !== target)
+              throw new Error('The Save As destination changed on disk. Choose the destination again.')
+          }
         } else if (!capture.snapshot.largeFile) {
           const baseline = capture.baseline
           let current = await this._diskBaseline(destination)
@@ -1308,10 +1323,11 @@ export class SessionHost {
               const snapshot = bufferedDraftSnapshot(capture.markdown)
               const input = await readArchivedBuffer(source, this._archiveDirectory(documentId), snapshot)
               const verifyTarget = snapshot ? async() => {
+                await verifyDestination?.()
                 const matches = await matchesLargeFileBaseline(source.pathname, source.baseline)
                 if (!matches)
                   throw new Error('The file changed on disk. The edited copy was not written.')
-              } : undefined
+              } : verifyDestination
               const saved = await writeLargeFile(input, destination, capture.markdown, requestedLineEnding, verifyTarget, format)
               bufferProjection = saved.projection
               bufferBaseline = saved.baseline

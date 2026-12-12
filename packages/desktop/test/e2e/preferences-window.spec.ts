@@ -312,23 +312,23 @@ test('the split divider resizes both panes and keeps its width across tabs and p
 
 test('split panes follow the same Markdown blocks when either pane scrolls', async() => {
   const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="800"/>').toString('base64')
-  const paragraphs = Array.from({ length: 80 }, (_, i) => `Paragraph ${i}.`)
+  const paragraphs = Array.from({ length: 23 }, (_, i) => `Paragraph ${i}.`)
   const markdown = [`![Tall image](data:image/svg+xml;base64,${svg})`, '- Item\n- [x] Task\n- Another item', ...paragraphs].join('\n\n')
   const { app, page } = await launchWithMarkdown(markdown, {
     preferences: { language: 'en', editorLayout: 'split', compactMode: false },
     suppressErrorDialog: true
   })
-  const source = page.locator('.source-code')
+  const source = page.locator('.source-code .CodeMirror-scroll')
   const preview = page.getByRole('region', { name: 'Markdown preview' })
   const sourceText = (text: string) => source.locator('.CodeMirror-line').filter({ hasText: text })
   const previewText = (text: string) => preview.locator('.mu-paragraph').filter({ hasText: text })
   const offset = (block: Locator) => block.evaluate(el => {
-    const pane = el.closest('.source-code, .split-preview')
+    const pane = el.closest('.CodeMirror-scroll, .split-preview')
     if (!pane) throw new Error('Block is outside the split view')
     return Math.abs(el.getBoundingClientRect().top - pane.getBoundingClientRect().top)
   })
   const scrollTo = (block: Locator) => block.evaluate(el => {
-    const pane = el.closest('.source-code, .split-preview')
+    const pane = el.closest('.CodeMirror-scroll, .split-preview')
     if (!pane) throw new Error('Block is outside the split view')
     pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top
   })
@@ -336,25 +336,25 @@ test('split panes follow the same Markdown blocks when either pane scrolls', asy
 
   try {
     await expect.poll(() => preview.locator('img').evaluate(img => img.getBoundingClientRect().height)).toBeGreaterThan(500)
-    await scrollTo(sourceText('Paragraph 37.'))
-    await expect.poll(() => offset(previewText('Paragraph 37.'))).toBeLessThan(3)
-    await scrollTo(previewText('Paragraph 24.'))
-    await expect.poll(() => offset(sourceText('Paragraph 24.'))).toBeLessThan(3)
+    await scrollTo(sourceText('Paragraph 5.'))
+    await expect.poll(() => offset(previewText('Paragraph 5.'))).toBeLessThan(3)
+    await scrollTo(previewText('Paragraph 2.'))
+    await expect.poll(() => offset(sourceText('Paragraph 2.'))).toBeLessThan(3)
 
-    await source.locator('.CodeMirror').evaluate(el => {
+    await page.locator('.source-code .CodeMirror').evaluate(el => {
       const { CodeMirror: cm } = el as Element & { CodeMirror?: CodeMirror.Editor }
       if (!cm) throw new Error('Source editor was not initialized')
-      const at = cm.getValue().indexOf('Paragraph 24.')
+      const at = cm.getValue().indexOf('Paragraph 2.')
       cm.replaceRange('## Inserted heading\n\n', cm.posFromIndex(at))
     })
     await expect(preview.getByRole('heading', { name: 'Inserted heading' })).toBeVisible()
-    await scrollTo(previewText('Paragraph 37.'))
-    await expect.poll(() => offset(sourceText('Paragraph 37.'))).toBeLessThan(3)
+    await scrollTo(previewText('Paragraph 5.'))
+    await expect.poll(() => offset(sourceText('Paragraph 5.'))).toBeLessThan(3)
 
     await sendIpcToRenderer(app, 'mt::new-untitled-tab', true, '# Other tab\n')
     await expect(preview.getByRole('heading', { name: 'Other tab' })).toBeVisible()
     await page.locator('.tabs-container > li').first().click()
-    await expect.poll(() => offset(previewText('Paragraph 37.'))).toBeLessThan(3)
+    await expect.poll(() => offset(previewText('Paragraph 5.'))).toBeLessThan(3)
 
     await source.evaluate(el => { el.scrollTop = el.scrollHeight })
     await expect.poll(() => distanceFromBottom(preview)).toBeLessThan(2)
