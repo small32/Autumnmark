@@ -21,3 +21,6 @@ allowBuilds:
   sharp: true
   unrs-resolver: true
   workerd: true
+
+patchedDependencies:
+  app-builder-lib@26.18.1: patches/app-builder-lib@26.18.1.patch

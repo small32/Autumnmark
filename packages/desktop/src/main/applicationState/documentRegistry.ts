@@ -1,7 +1,6 @@
 import type { DocumentRegistration } from '@shared/types/applicationState'
 import type {
   DiscardedRecoveryRecord,
-  SavedRecoveryRecord,
   DocumentSnapshot,
   DirtyContentUpdate,
   RecoveryRecord,
@@ -60,7 +59,7 @@ const checkedDocument = (snapshot: DocumentSnapshot): DocumentSnapshot => {
   return structuredClone(parsed)
 }
 
-export type DocumentCloseRecord = SavedRecoveryRecord | DiscardedRecoveryRecord
+export type DocumentCloseRecord = DiscardedRecoveryRecord
 
 function checkpointMarkdown(current: DocumentEntry, update: DirtyContentUpdate): string {
   const { markdown, reuse } = update
@@ -383,7 +382,7 @@ export class DocumentRegistry {
     )
   }
 
-  prepareClose(id: string, discard: boolean, now: number, keepSavedTab = false): DocumentCloseRecord {
+  prepareClose(id: string, discard: boolean, now: number): DocumentCloseRecord {
     const entry = this._entry(id)
     if (!discard && entry.snapshot.content.kind === 'recovery')
       throw new Error('Cannot close unsaved document')
@@ -393,14 +392,6 @@ export class DocumentRegistry {
       documentId: id,
       contentRevision: entry.revision,
       updatedAtMs: now
-    }
-    // Discarding edits at window close still leaves the on-disk file open for the next launch.
-    if (keepSavedTab && entry.saved) {
-      const document = structuredClone(entry.saved.snapshot)
-      document.view = structuredClone(entry.snapshot.view)
-      document.scrollPosition = structuredClone(entry.snapshot.scrollPosition)
-      document.readOnly = entry.snapshot.readOnly
-      return { ...common, status: RecoveryStatus.SAVED, document }
     }
     return { ...common, status: RecoveryStatus.DISCARDED }
   }
@@ -420,7 +411,6 @@ export class DocumentRegistry {
     entry.closed = true
     entry.markdown = ''
     entry.pending = record.status
-    if (record.status === RecoveryStatus.SAVED) entry.snapshot = record.document
     entry.generation++
   }
 
@@ -459,9 +449,11 @@ export class DocumentRegistry {
     else entry.pending = null
   }
 
-  releaseWindow(windowId: string): void {
+  releaseWindow(windowId: string, keepDrafts = false): void {
     const entries = [...this._entries].filter(([, entry]) => entry.ownerWindowId === windowId)
-    if (entries.some(([, entry]) => !entry.closed && entry.snapshot.content.kind === 'recovery'))
+    if (entries.some(([, entry]) =>
+      !entry.closed && entry.snapshot.content.kind === 'recovery' && (!keepDrafts || entry.pending !== null)
+    ))
       throw new Error('Cannot release unsaved window contents')
     for (const [id, entry] of entries) {
       if (entry.pending === null) this._entries.delete(id)

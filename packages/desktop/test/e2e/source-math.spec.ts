@@ -19,27 +19,8 @@ const FIXTURE = [
   ''
 ].join('\n')
 
-interface CMInstance {
-  lastLine(): number
-  getLine(n: number): string
-  getTokenAt(pos: { line: number; ch: number }, precise?: boolean): unknown
-}
-
 const readSourceState = async(page: Page) => {
-  await page.waitForFunction(
-    () => {
-      const root = document.querySelector('.source-code .CodeMirror') as
-        | (Element & { CodeMirror?: CMInstance })
-        | null
-      if (!root || !root.CodeMirror) return false
-      const cm = root.CodeMirror
-      const last = cm.lastLine()
-      cm.getTokenAt({ line: last, ch: cm.getLine(last).length }, true)
-      return true
-    },
-    null,
-    { timeout: 5000 }
-  )
+  await page.locator('.source-code .cm-line').first().waitFor()
 
   return page.evaluate(() => {
     const emTexts = Array.from(document.querySelectorAll('.source-code .CodeMirror .cm-em')).map(

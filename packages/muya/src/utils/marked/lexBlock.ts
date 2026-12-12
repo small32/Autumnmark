@@ -100,10 +100,12 @@ export function lexSourceBlocks(
     const m = getMarkedInstance(options);
 
     if (frontMatter) {
-        const { token, src: newSrc } = fm(src);
+        const { token } = fm(src);
         if (token) {
-            tokens.push(token);
-            src = newSrc;
+            // Leave the line endings after the closing delimiter to the block lexer.
+            const raw = token.raw.trimEnd();
+            tokens.push({ ...token, raw });
+            src = src.slice(raw.length);
         }
     }
 

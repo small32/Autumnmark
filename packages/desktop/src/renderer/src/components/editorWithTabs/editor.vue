@@ -80,9 +80,10 @@
       defer
     >
       <editor-search
-        v-if="!sourceCode || useDocumentSearch"
+        v-if="!suspended && (!sourceCode || useDocumentSearch || sourceSearch)"
         ref="editorSearch"
         :read-selection="readSearchSelection"
+        :source-search="sourceCode && !useDocumentSearch ? sourceSearch : undefined"
         :replacement-progress="replacementProgress"
         :full-document="useDocumentSearch"
         :document-search="documentSearch"
@@ -171,6 +172,7 @@ import { pickVideo, savedVideoDocument, videoMarkdown } from '@/util/video'
 import { documentVideos } from '@/util/videoAttachments'
 import type { IEmbeddedImageEdit } from '@muyajs/core'
 import { getCssForOptions, type PdfCssOptions } from '@/util/pdf'
+import { capturePdfEditorTheme } from '@/util/pdfEditorTheme'
 import {
   getTocHeadingScrollTop,
   resolveTocHeadingElement,
@@ -181,6 +183,7 @@ import type { BeginOutlineMove } from '@/util/outlineMove'
 import type { HeadingLinkRequest } from '@/util/headingLinks'
 import { applyToolbarAction, readToolbarState, type ToolbarAction } from './formatToolbarCommands'
 import { addCommonStyle, setEditorWidth } from '@/util/theme'
+import { codeBlockSettings } from '@/util/codeBlockTheme'
 import { isDarkThemeId, resolveMermaidTheme } from 'common/theme'
 import { usePreferencesStore } from '@/store/preferences'
 import {
@@ -202,6 +205,7 @@ import { useI18n } from 'vue-i18n'
 import { SyntheticHistory, type IFileHistoryLike } from './syntheticHistory'
 import { LargeFileViewport, type BufferedReplacementProgress, type LargeFileSourceAnchor, type LargeFileSourceScroll, type LargeFileSourceWindow } from './largeFileViewport'
 import type { DocumentSearchStatus } from '@/services/documentSearch'
+import type { SourceSearch } from './sourceSearch'
 
 // Import the engine entrypoint for its editor styles.
 import '@muyajs/core'
@@ -224,6 +228,7 @@ const emit = defineEmits<{
 }>()
 const props = defineProps<{
   imageMenuItem: ContextMenuItem
+  sourceSearch?: SourceSearch
   markdown?: string
   cursor?: unknown
   textDirection: string
@@ -358,6 +363,14 @@ const readSearchSelection = (): string => {
 const editorSearch = ref<InstanceType<typeof EditorSearch> | null>(null)
 const replacementProgress = shallowRef<BufferedReplacementProgress>()
 const documentSearch = shallowRef<DocumentSearchStatus>()
+const syncViewportEditingLock = (muya: Muya, file: IFileState | null) => {
+  const locked = !!file && usesMarkdownViewport(file) && (!!file.largeFileSaving || !!file.bufferedHistoryRebasing)
+  if (locked === muya.isEditingLocked) return
+  // Chromium may move the caret when contenteditable changes on an ancestor.
+  const selection = !muya.isReadOnly && muya.hasFocus() ? muya.getSelectionState() : null
+  muya.setEditingLocked(locked)
+  if (selection) muya.setSelection(selection, { preventScroll: true })
+}
 const useDocumentSearch = computed(() => usesMarkdownViewport(currentFile.value) &&
   currentFile.value?.bufferedViewportPartial !== false)
 const largeViewport = new LargeFileViewport({
@@ -370,7 +383,8 @@ const largeViewport = new LargeFileViewport({
       const sameDocument = renderedDocumentId === file.id
       const freshDocument = !sameDocument && !file.readOnly && !file.viewState && !file.scrollPosition
       muya.bindActiveDocument(file.id, markdown, documentContextFor(file.id, file.pathname))
-      muya.setReadOnly(file.readOnly || !!file.largeFileSaving || !!file.bufferedHistoryRebasing)
+      muya.setReadOnly(file.readOnly)
+      syncViewportEditingLock(muya, file)
       muya.setViewportSuspended(false)
       muya.updateViewportContent(state, overlap, outside)
       muya.domNode.style.visibility = 'visible'
@@ -433,7 +447,7 @@ const largeViewport = new LargeFileViewport({
   },
   showPasteLimit,
   replaceBlockLimit: () => t('largeFile.replaceBlockLimit'),
-  editLimit: () => t('largeFile.editLimit')
+  editLimit: (hasPendingEdits = true) => t(hasPendingEdits ? 'largeFile.editLimit' : 'largeFile.singleEditLimit')
 })
 
 const outlineRequested = ref(false)
@@ -446,10 +460,11 @@ watch(
   },
   { flush: 'sync' }
 )
-watch(() => [currentFile.value?.readOnly, currentFile.value?.largeFileSaving, currentFile.value?.bufferedHistoryRebasing], () => {
-  const file = currentFile.value
-  if (file && usesMarkdownViewport(file))
-    editor.value?.setReadOnly(file.readOnly || !!file.largeFileSaving || !!file.bufferedHistoryRebasing)
+watch(() => [
+  currentFile.value?.id, currentFile.value?.readOnly,
+  currentFile.value?.largeFileSaving, currentFile.value?.bufferedHistoryRebasing
+], () => {
+  if (editor.value) syncViewportEditingLock(editor.value, currentFile.value)
   largeViewport.flushHistoryActions()
 })
 watch(() => currentFile.value?.largeFileSaving, saving => largeViewport.onSavingChange(!!saving))
@@ -597,7 +612,7 @@ defineExpose({
     stopBufferedSourceEndFollow = stopEndFollow
   },
   largeFileComposition: (composing: boolean, text?: string) => largeViewport.composition(composing, text),
-  takeLargeFileScrollControl: () => largeViewport.takeScrollControl(),
+  takeLargeFileScrollControl: (wheel = false) => largeViewport.takeScrollControl(wheel),
   undoLargeFile: (redo: boolean) => largeViewport.undo(redo)
 })
 
@@ -735,6 +750,7 @@ const pruneClosedTabState = (liveTabIds: Set<string>): void => {
 
 const handleBackgroundFileReloaded = (tabId: unknown): void => {
   if (typeof tabId !== 'string' || !tabId) return
+  largeViewport.invalidateTabOutlines(tabId)
   editor.value?.evictDocument(tabId)
   forgetEngineHistory(tabId)
   syntheticHistoryByTab.delete(tabId)
@@ -944,6 +960,7 @@ const applyOutlineAffectingOption = (options: Partial<IMuyaOptions>): void => {
   const muya = editor.value
   if (!muya) return
   muya.setOptions(options, true)
+  largeViewport.invalidateTabOutlines()
   if (largeViewport.active && !largeViewport.viewportComplete) largeViewport.refreshOutline()
   else editorStore.REFRESH_TOC(muya.getTOC())
 }
@@ -1825,7 +1842,7 @@ const scrollToAnchorElement = (element: unknown) => {
   }
 }
 
-interface ExportOptions {
+interface ExportOptions extends PdfCssOptions {
   type: string
   header?: unknown
   footer?: unknown
@@ -1853,25 +1870,28 @@ const handleExport = async (options: unknown) => {
   const file = currentFile.value
   if (!muya || !file) return
 
+  const editorTheme = type === 'pdf' && (!opts.theme || opts.theme === 'default')
+    ? capturePdfEditorTheme(!editorFontFamily.value || editorFontFamily.value === 'Open Sans')
+    : undefined
   editorStore.flushActiveEditor()
   const document = { filename: file.filename, pathname: file.pathname, title: editorStore.documentTitle }
   const dir = props.textDirection
   const draft = file?.largeFileEdits
   if (type === 'pdf' && file && draft !== undefined) {
     const { pageSize, pageSizeWidth, pageSizeHeight, isLandscape } = opts
-    const extraCss = await getCssForOptions(opts as unknown as PdfCssOptions)
+    const extraCss = await getCssForOptions(opts, !!editorTheme)
     if (currentFile.value?.id !== file.id) return
     const {
       cjkEmphasis, superSubScript, footnote, texMathGfm, texMathDollars, texMathSingleBackslash, texMathDoubleBackslash,
       highlightSyntax, inlineDiff, multilineBlockquote, githubAlerts, fancyLists, softNewlineAsSpace, codeFontFamily,
-      sequenceTheme, plantumlServer
+      sequenceTheme, plantumlServer, mermaidTheme, vegaTheme, fontSize, lineHeight, editorFontFamily, codeFontSize
     } = muya.options
     editorStore.EXPORT({
       type, pageOptions: { pageSize, pageSizeWidth, pageSizeHeight, isLandscape },
       bufferedPdf: {
         documentId: file.id, draft,
         options: {
-          printOptimization: true, extraCss, dir: props.textDirection,
+          printOptimization: true, extraCss, editorTheme, dir: props.textDirection,
           tocOptions: { tocTitle: opts.tocTitle, tocIncludeTopHeading: opts.tocIncludeTopHeading },
           header: (opts.header ?? null) as HeaderFooterPart | null,
           footer: (opts.footer ?? null) as HeaderFooterPart | null,
@@ -1880,7 +1900,7 @@ const handleExport = async (options: unknown) => {
         engineOptions: {
           cjkEmphasis, superSubScript, footnote, texMathGfm, texMathDollars, texMathSingleBackslash, texMathDoubleBackslash,
           highlightSyntax, inlineDiff, multilineBlockquote, githubAlerts, fancyLists, softNewlineAsSpace, codeFontFamily,
-          sequenceTheme, plantumlServer
+          sequenceTheme, plantumlServer, mermaidTheme, vegaTheme, fontSize, lineHeight, editorFontFamily, codeFontSize
         }
       }
     })
@@ -1902,7 +1922,8 @@ const handleExport = async (options: unknown) => {
     }
   }
   if (file?.id !== currentFile.value?.id) return
-  const extraCss = await getCssForOptions(opts as unknown as PdfCssOptions)
+  const extraCss = await getCssForOptions(opts, !!editorTheme)
+  if (file?.id !== currentFile.value?.id) return
   const tocOptions = {
     tocTitle: opts.tocTitle,
     tocIncludeTopHeading: opts.tocIncludeTopHeading
@@ -1950,11 +1971,12 @@ const handleExport = async (options: unknown) => {
           ...exportOptions,
           title: '',
           printOptimization: true,
+          editorTheme,
           header,
           footer,
           headerFooterStyled: headerFooterStyled as boolean | undefined
         })
-    await editorStore.EXPORT({ type, pageOptions, content: html }, document)
+        await editorStore.EXPORT({ type, pageOptions, content: html }, document)
       } catch (err) {
         log.error('Failed to export document:', err)
         notice.notify({
@@ -2599,6 +2621,7 @@ onMounted(() => {
     compactCodeMaxLines: compactCodeMaxLines.value,
     wrapCodeBlocks: wrapCodeBlocks.value,
     codeBlockLineNumbers: codeBlockLineNumbers.value,
+    codeBlockSettings,
     listIndentation: listIndentation.value,
     frontmatterType: frontmatterType.value,
     cjkEmphasis: cjkEmphasis.value,
@@ -3086,7 +3109,7 @@ onBeforeUnmount(() => {
   padding-bottom: 100vh;
 }
 
-.editor-component[data-buffered-more-below] .mu-container {
+.editor-component[data-virtual-document] .mu-container {
   padding-bottom: 24px;
 }
 

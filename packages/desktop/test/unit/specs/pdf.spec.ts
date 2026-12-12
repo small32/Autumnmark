@@ -56,10 +56,8 @@ describe('getCssForOptions', () => {
     await expect(getCssForOptions({ theme: 'liber' })).resolves.toBeTypeOf('string')
   }, 20000)
 
-  it('appends no theme CSS for theme:"default" (disk lookup misses) or {}', async() => {
+  it('appends no standalone theme CSS for theme:"default" or {}', async() => {
     const { getCssForOptions } = await loadPdf()
-    // 'default' is NOT special-cased: it falls into the disk branch, which
-    // reads window.marktext.paths + window.fileUtils.isFile (→ false here).
     const def = await getCssForOptions({ theme: 'default' })
     const empty = await getCssForOptions({})
 

@@ -60,7 +60,7 @@ class WindowActivityList {
 /** Active-window changes carry the new window ID, or null when none is active. */
 export interface WindowManagerEvents {
   activeWindowChanged: [windowId: number | null]
-  fileChanged: [windowId: number, change: FileWatchChange]
+  fileChanged: [windowId: number, change: FileWatchChange, isCurrent?: () => boolean]
 }
 
 interface AppMenuLike {
@@ -91,8 +91,8 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
     this._windowActivity = new WindowActivityList()
 
     // TODO(need::refactor): Please see #1035.
-    this._watcher = new Watcher(preferences, (win, change) => {
-      this.emit('fileChanged', win.id, change)
+    this._watcher = new Watcher(preferences, (win, change, isCurrent) => {
+      this.emit('fileChanged', win.id, change, isCurrent)
     })
 
     this._listenForIpcMain()

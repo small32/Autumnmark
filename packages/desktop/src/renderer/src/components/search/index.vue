@@ -281,11 +281,14 @@ import { ArrowDown, ArrowUp, Close, RefreshRight, Switch } from '@element-plus/i
 import IconTooltip from '@/components/iconTooltip/index.vue'
 import type { BufferedReplacementProgress } from '@/components/editorWithTabs/largeFileViewport'
 import type { DocumentSearchStatus } from '@/services/documentSearch'
+import type { SourceSearch } from '@/components/editorWithTabs/sourceSearch'
+import type { IReplaceOption, ISearchOption } from '@muyajs/core'
 const props = defineProps<{
   readSelection: () => string
   replacementProgress?: BufferedReplacementProgress
   fullDocument: boolean
   documentSearch?: DocumentSearchStatus
+  sourceSearch?: SourceSearch
 }>()
 const emit = defineEmits<{ cancelReplacement: []; jumpToMatch: [index: number]; cancelJump: [] }>()
 
@@ -324,9 +327,19 @@ watch(
 )
 const searchMatches = computed(() => currentFile.value?.searchMatches)
 const singleLineSelection = () => {
-  const selected = props.readSelection()
+  const selected = props.sourceSearch?.getSelection() ?? props.readSelection()
   return selected && !selected.includes('\n') ? selected : ''
 }
+
+const editorActions = {
+  setVisible: (visible: boolean) => bus.emit('search-visibility', visible),
+  search: (value: string, opt: ISearchOption) => bus.emit('searchValue', { value, opt }),
+  find: (action: 'previous' | 'next') => bus.emit('find-action', action),
+  selectMatch: (index: number) => emit('jumpToMatch', index),
+  replace: (value: string, opt: IReplaceOption) => bus.emit('replaceValue', { value, query: searchValue.value, opt }),
+  focus: () => bus.emit('search-focus-editor')
+}
+const actions = computed(() => props.sourceSearch ?? editorActions)
 
 watch(searchValue, () => {
   if (!showSearch.value || prefilling) return
@@ -334,7 +347,10 @@ watch(searchValue, () => {
   if (props.fullDocument) emit('cancelJump')
   debouncedSearchFn()
 }, { flush: 'sync' })
-watch(() => props.fullDocument, () => refreshSearch())
+watch([() => props.fullDocument, () => props.sourceSearch], ([fullDocument], [, previousSource]) => {
+  if (fullDocument) previousSource?.clear()
+  refreshSearch()
+})
 
 const prefillFromSelection = () => {
   if (document.activeElement?.closest('.search-bar')) return
@@ -352,13 +368,19 @@ const refreshSearch = () => {
   if (!showSearch.value) return
   nextTick(() => {
     if (!currentFile.value || !showSearch.value) return
-    bus.emit('search-visibility', true)
+    actions.value.setVisible(true)
     searchFn(false)
   })
 }
 
-const highlightIndex = computed(() => props.fullDocument ? props.documentSearch?.index ?? -1 : searchMatches.value?.index ?? -1)
-const highlightCount = computed(() => props.fullDocument ? props.documentSearch?.count ?? 0 : searchMatches.value?.matches.length ?? 0)
+const status = computed(() => {
+  if (props.fullDocument) return props.documentSearch
+  if (props.sourceSearch) return props.sourceSearch.status.value
+  const matches = searchMatches.value
+  return matches && { index: matches.index, count: matches.matches.length }
+})
+const highlightIndex = computed(() => status.value?.index ?? -1)
+const highlightCount = computed(() => status.value?.count ?? 0)
 const isScanning = computed(() => props.fullDocument && !!props.documentSearch?.scanning)
 const regexLabel = computed(() => t(props.fullDocument ? 'largeFile.searchRegexScope' : 'search.useRegex'))
 const displayError = computed(() => searchErrorMsg.value || (props.fullDocument && props.documentSearch?.error
@@ -445,7 +467,7 @@ const toggleCtrl = (ctrl: 'isCaseSensitive' | 'isWholeWord' | 'isRegexp') => {
 const openSearch = (mode: 'search' | 'replace') => {
   type.value = mode
   showSearch.value = true
-  bus.emit('search-visibility', true)
+  actions.value.setVisible(true)
   searchFn(false)
 }
 
@@ -508,7 +530,7 @@ const hideSearch = () => {
   debouncedSearchFn.cancel()
   searchFn(false)
   showSearch.value = false
-  bus.emit('search-visibility', false)
+  actions.value.setVisible(false)
 }
 
 const toggleSearchType = () => {
@@ -521,7 +543,7 @@ const find = (action: 'previous' | 'next') => {
   closeJump()
   debouncedSearchFn.flush()
   if (!searchValue.value || displayError.value) return
-  bus.emit('find-action', action)
+  actions.value.find(action)
 }
 
 const closeJump = (restoreFocus = false) => {
@@ -571,7 +593,7 @@ const submitJump = () => {
     return
   }
   closeJump(true)
-  emit('jumpToMatch', ordinal - 1)
+  actions.value.selectMatch(ordinal - 1)
   if (!props.fullDocument) announceJump(ordinal - 1)
 }
 
@@ -583,7 +605,7 @@ const cancelJump = () => {
 const focusEditorFromInput = (event: KeyboardEvent) => {
   if (event.key === 'ArrowDown' && (event.metaKey || event.ctrlKey)) {
     event.preventDefault()
-    bus.emit('search-focus-editor')
+    actions.value.focus()
   }
 }
 
@@ -641,17 +663,11 @@ const searchFn = (selectHighlight = true) => {
     }
   }
   if (searchErrorMsg.value) {
-    bus.emit('searchValue', { value: '', opt: { selectHighlight: false } })
+    actions.value.search('', { selectHighlight: false })
     return
   }
 
-  bus.emit('searchValue', {
-    value: searchValue.value,
-    opt: {
-      selectHighlight,
-      ...getSearchOptions()
-    }
-  })
+  actions.value.search(searchValue.value, { selectHighlight, ...getSearchOptions() })
 }
 
 const debouncedSearchFn = debounce(() => searchFn(), 150)
@@ -660,14 +676,7 @@ const replace = (isSingle = true) => {
   if (props.replacementProgress) return
   debouncedSearchFn.flush()
   if (isSingle ? !canReplaceSingle.value : !canReplaceAll.value) return
-  bus.emit('replaceValue', {
-    value: replaceValue.value,
-    query: searchValue.value,
-    opt: {
-      isSingle,
-      ...getSearchOptions()
-    }
-  })
+  actions.value.replace(replaceValue.value, { isSingle, ...getSearchOptions() })
 }
 </script>
 

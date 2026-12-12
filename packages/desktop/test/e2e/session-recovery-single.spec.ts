@@ -78,9 +78,10 @@ test('a completed save cleans recovery contents and restores an ordinary saved f
     running = app
     await page.getByRole('textbox', { name: 'Document', exact: true }).fill('Saved before closing')
     await app.evaluate(({ dialog }, destination) => {
-      dialog.showMessageBox = async() => ({ response: 0, checkboxChecked: false })
       dialog.showSaveDialog = async() => ({ canceled: false, filePath: destination })
     }, destination)
+    await sendIpcToRenderer(app, 'mt::editor-ask-file-save')
+    await expect.poll(() => existsSync(destination)).toBe(true)
     const closed = page.waitForEvent('close')
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close())
     await closed
@@ -290,7 +291,7 @@ test('Save As writes the captured version while newer typing remains recoverable
   }
 })
 
-test('cancel keeps an unsaved window and discard commits removal without reviving its text', async() => {
+test('cancel keeps an unsaved tab and discard commits removal without reviving its text', async() => {
   const directory = mkdtempSync(join(tmpdir(), 'mt-session-close-'))
   const { app, page } = await launchElectron([], {
     userDataDir: directory,
@@ -308,7 +309,7 @@ test('cancel keeps an unsaved window and discard commits removal without revivin
         return { response: state.closeChoice, checkboxChecked: false }
       }
     })
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close())
+    await sendIpcToRenderer(app, 'mt::editor-close-tab')
     await expect
       .poll(() =>
         app.evaluate(() => (globalThis as unknown as { closePrompts: number }).closePrompts)
@@ -321,15 +322,12 @@ test('cancel keeps an unsaved window and discard commits removal without revivin
     await app.evaluate(() => {
       ;(globalThis as unknown as { closeChoice: number }).closeChoice = 1
     })
-    const closed = page.waitForEvent('close')
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close())
-    await closed
+    await sendIpcToRenderer(app, 'mt::editor-close-tab')
+    await expect.poll(() => readdirSync(join(directory, 'recovery'))).toEqual([])
     const state = JSON.parse(
       readFileSync(join(directory, 'state', 'application-state.json'), 'utf8')
     )
-    expect(state.session.windows).toEqual([])
-    expect(state.session.lastWindow.documents).toEqual([])
-    expect(readdirSync(join(directory, 'recovery'))).toEqual([])
+    expect(state.session.windows[0].documents).toEqual([])
   } finally {
     await stop(app)
     rmSync(directory, { recursive: true, force: true })

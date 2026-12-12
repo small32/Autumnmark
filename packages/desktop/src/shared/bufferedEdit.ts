@@ -1,5 +1,5 @@
 import {
-  BUFFERED_PAGE_END, LARGE_FILE_PAGE_EDIT_CHARS, LARGE_FILE_RECOVERY_CHARS, LARGE_FILE_SEARCH_CHARS,
+  BUFFERED_PAGE_END, LARGE_FILE_RECOVERY_CHARS, LARGE_FILE_SEARCH_CHARS,
   type BufferedEditCommand, type BufferedEditResult, type BufferedTextRange, type LargeFilePage
 } from './largeFile'
 import { applyMarkdownEdits, pageTextEdit, rawMarkdownOffset, type MarkdownEdit } from './markdownEdits'
@@ -13,7 +13,7 @@ export async function prepareBufferedEdit(
   extents: readonly PageExtent[], byteLength: (text: string) => number, signal: AbortSignal
 ): Promise<BufferedEditResult> {
   const replacement = command.kind === 'source-edits' ? '' : command.replacement
-  if (typeof replacement !== 'string' || !replacement.isWellFormed() || replacement.length > LARGE_FILE_PAGE_EDIT_CHARS)
+  if (typeof replacement !== 'string' || !replacement.isWellFormed() || replacement.length > LARGE_FILE_RECOVERY_CHARS)
     return { status: 'limit' }
   const changes: Extract<BufferedEditResult, { status: 'ready' }>['changes'] = []
   const prior = new Map(extents.map(extent => [extent.index, extent]))
@@ -28,7 +28,7 @@ export async function prepareBufferedEdit(
   }
   const apply = (page: WorkingPage, start: number, end: number, text: string): boolean => {
     page.size += text.length - (end - start)
-    if (page.size > LARGE_FILE_PAGE_EDIT_CHARS) return false
+    if (page.size > Math.max(page.text.length, LARGE_FILE_RECOVERY_CHARS)) return false
     page.edits.push({ start, end, text })
     return true
   }

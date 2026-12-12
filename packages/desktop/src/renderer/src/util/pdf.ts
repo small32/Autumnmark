@@ -15,12 +15,12 @@ export interface PdfCssOptions {
   lineHeight?: number | string
   autoNumberingHeadings?: boolean
   showFrontMatter?: boolean
-  theme?: string
+  theme?: string | null
   headerFooterFontSize?: number
   [key: string]: unknown
 }
 
-export const getCssForOptions = async(options: PdfCssOptions): Promise<string> => {
+export const getCssForOptions = async(options: PdfCssOptions, useEditorTheme = false): Promise<string> => {
   const {
     type,
     pageMarginTop,
@@ -47,14 +47,16 @@ export const getCssForOptions = async(options: PdfCssOptions): Promise<string> =
   }
 
   if (autoNumberingHeadings) {
-    output += autoNumberingHeadingsCss
+    output += useEditorTheme
+      ? autoNumberingHeadingsCss.replace(/(h[2-6](?:\.nocount)?):before/g, '$1 > .mu-content::before')
+      : autoNumberingHeadingsCss
   }
 
   if (!showFrontMatter) {
     output += 'pre.front-matter{display:none!important;}'
   }
 
-  if (theme) {
+  if (theme && theme !== 'default') {
     if (theme === 'academic') {
       output += academicTheme
     } else if (theme === 'liber') {
@@ -91,6 +93,18 @@ export const getCssForOptions = async(options: PdfCssOptions): Promise<string> =
     output += `line-height:${lineHeight};`
   }
   output += '}'
+
+  if (useEditorTheme) {
+    if (fontSize) output += `body.pdf-editor-theme{--mu-font-size:${fontSize}px;}`
+    if (lineHeight) output += `body.pdf-editor-theme{--mu-line-height:${lineHeight};}`
+    output += '.pdf-editor-theme .markdown-body .mu-paragraph{'
+    if (fontSize) output += `font-size:${fontSize}px!important;`
+    if (lineHeight) output += `line-height:${lineHeight}!important;`
+    output += '}'
+    if (fontFamily) {
+      output += `.pdf-editor-theme .markdown-body :is(.mu-paragraph, .mu-atx-heading){font-family:${NOTATION_FONT_FAMILIES},"${fontFamily}",${FALLBACK_FONT_FAMILIES}!important;}`
+    }
+  }
 
   if (headerFooterFontSize) {
     output += `.page-header .hf-container,

@@ -22,6 +22,7 @@ registerBlocks();
 function makeFakeMuya(): Muya {
     return {
         canMutate: true,
+        isEditable: true,
         i18n: { t: (s: string) => s },
         options: {
             autoPairBracket: false,

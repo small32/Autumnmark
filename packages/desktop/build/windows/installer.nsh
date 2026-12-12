@@ -1,5 +1,7 @@
 ; Windows can keep a UserChoice pointing to this ProgId across upgrades.
 !define AUTUMNMARK_PROGID "AutumnMark.Document"
+!define AUTUMNMARK_PORTABLE_PROFILE "autumnmark-user-data"
+!define AUTUMNMARK_PROFILE_UPGRADE_BACKUP ".autumnmark-user-data-backup"
 
 ; MUI2's default 50 DLU Next button clips the UAC shield icon and trailing ">"
 ; when localized labels (e.g. Simplified Chinese "下一步(N) >") carry BCM_SETSHIELD.
@@ -129,6 +131,70 @@
         SendMessage $mui.FinishPage.Text ${WM_SETFONT} $autumnmarkLabelFont 1
       ${EndIf}
     FunctionEnd
+
+    ; The old uninstaller can remove the entire directory. A sibling on the same
+    ; volume lets us move the profile without copying or merging its contents.
+    Function autumnmarkStagePortableProfile
+      Exch $0
+      Push $1
+      Push $2
+
+      ${If} $0 != ""
+        GetFullPathName $0 "$0\."
+        StrCpy $1 "$0\${AUTUMNMARK_PORTABLE_PROFILE}"
+        ${If} ${FileExists} "$1\*.*"
+          ClearErrors
+          StrCpy $2 $0 1 -1
+          ${If} $2 == "\"
+            SetErrors
+          ${Else}
+            Rename "$1" "$0${AUTUMNMARK_PROFILE_UPGRADE_BACKUP}"
+          ${EndIf}
+          ${If} ${Errors}
+            MessageBox MB_OK|MB_ICONSTOP "AutumnMark could not protect the user data for this upgrade.$\r$\n$1" /SD IDOK
+            SetErrorLevel 2
+            Quit
+          ${EndIf}
+        ${EndIf}
+      ${EndIf}
+
+      Pop $2
+      Pop $1
+      Pop $0
+    FunctionEnd
+
+    Function autumnmarkRestorePortableProfile
+      Exch $0
+      Push $1
+      Push $2
+
+      ; The builder still needs the old uninstaller's error flag after restoration.
+      StrCpy $2 0
+      IfErrors 0 +2
+      StrCpy $2 1
+      ${If} $0 != ""
+        GetFullPathName $0 "$0\."
+        StrCpy $1 "$0${AUTUMNMARK_PROFILE_UPGRADE_BACKUP}"
+        ${If} ${FileExists} "$1\*.*"
+          ClearErrors
+          CreateDirectory "$0"
+          Rename "$1" "$0\${AUTUMNMARK_PORTABLE_PROFILE}"
+          ${If} ${Errors}
+            MessageBox MB_OK|MB_ICONSTOP "AutumnMark could not restore the user data. The backup is still saved here.$\r$\n$1" /SD IDOK
+            SetErrorLevel 2
+            Quit
+          ${EndIf}
+        ${EndIf}
+      ${EndIf}
+      ClearErrors
+      ${If} $2 != 0
+        SetErrors
+      ${EndIf}
+
+      Pop $2
+      Pop $1
+      Pop $0
+    FunctionEnd
   !else
     Function un.autumnmarkOnGuiInit
       !insertmacro autumnmarkWidenNextButton
@@ -145,7 +211,21 @@
   DeleteRegValue SHELL_CONTEXT "Software\Classes\${EXT}\OpenWithProgids" "${AUTUMNMARK_PROGID}"
 !macroend
 
+!macro customBeforeUninstallOldVersion INSTALL_DIR
+  Push "${INSTALL_DIR}"
+  Call autumnmarkStagePortableProfile
+!macroend
+
+!macro customAfterUninstallOldVersion INSTALL_DIR
+  Push "${INSTALL_DIR}"
+  Call autumnmarkRestorePortableProfile
+!macroend
+
 !macro customInstall
+  ; A retry can reach this point after the old uninstaller removed its registry entry.
+  Push "$INSTDIR"
+  Call autumnmarkRestorePortableProfile
+
   Push $0
   FileOpen $0 "$INSTDIR\resources\nsis-installed" w
   FileWrite $0 "NSIS"

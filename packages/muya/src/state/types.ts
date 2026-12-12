@@ -1,7 +1,11 @@
 import type { GithubAlertType } from '../utils/githubAlerts';
 import type { ListDelimiter, ListStyle } from '../utils/listMarker';
 
+export interface IParagraphMeta {
+    singleBlankLine?: true;
+}
 export interface IParagraphState {
+    meta?: IParagraphMeta;
     name: 'paragraph';
     text: string;
 }

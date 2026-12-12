@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test'
 import type { ElectronApplication, Page } from 'playwright'
+import type { Editor } from '../../src/renderer/src/codeMirror'
 import {
   launchWithMarkdown,
   sendIpcToRenderer,
   focusEditor,
+  getMarkdownContent,
   setSourceMarkdown,
   enterSourceMode,
   exitSourceMode,
@@ -469,34 +471,87 @@ test.describe('Find bar — Escape clears highlights and keeps the selection (it
   })
 })
 
-test.describe('Find bar — suppressed in source-code mode (item 194)', () => {
+test.describe('Find bar in source mode', () => {
   let app: ElectronApplication
   let page: Page
 
-  test.beforeAll(async() => {
+  test.beforeEach(async() => {
     const launched = await launchWithMarkdown(
-      '# Source mode\n\nfind me in source mode if you can.\n',
-      { suppressErrorDialog: true }
+      '# Heading\n\n**Alpha** and **alpha**\n',
+      { suppressErrorDialog: true, windowLayout: { showTabBar: true } }
     )
     app = launched.app
     page = launched.page
-    await focusEditor(page)
+    await enterSourceMode(page, app)
   })
 
-  test.afterAll(async() => {
+  test.afterEach(async() => {
     if (app) await app.close()
   })
 
-  test('the WYSIWYG search bar is not mounted while in source-code mode', async() => {
-    await enterSourceMode(page, app)
-
-    // The find action is forwarded but the WYSIWYG `.search-bar` is `v-if`-gated
-    // off in source mode, so it must not be present in the DOM.
-    await sendIpcToRenderer(app, 'mt::editor-edit-action', 'find')
-    await page.waitForTimeout(300)
-    await expect(page.locator(SEARCH_BAR)).toHaveCount(0)
-
-    await expectNoRendererErrors(app)
+  test('the native Find shortcut searches Markdown syntax and Escape restores focus', async() => {
+    await page.locator('.source-code .CodeMirror').evaluate(element => {
+      const cm = (element as HTMLElement & { CodeMirror: Editor }).CodeMirror
+      cm.setSelection({ line: 0, ch: 2 }, { line: 0, ch: 9 })
+    })
+    const window = await app.browserWindow(page)
+    await window.evaluate(win => {
+      const modifiers: Array<'meta' | 'control'> = [process.platform === 'darwin' ? 'meta' : 'control']
+      win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'F', modifiers })
+      win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'F', modifiers })
+    })
+    const input = page.locator(FIND_INPUT)
+    const counter = page.locator(RESULT_COUNTER)
+    await expect(input).toBeFocused()
+    await expect(input).toHaveValue('Heading')
+    await input.fill('**Alpha**')
+    await expect(counter).toHaveText('1 / 2')
+    await expect(page.locator('.source-code .cm-searchMatch-selected').first()).toBeVisible()
+    await input.press('Enter')
+    await expect(counter).toHaveText('2 / 2')
+    await input.press('Shift+Enter')
+    await expect(counter).toHaveText('1 / 2')
+    await page.locator('.search-bar .is-case-sensitive').click()
+    await expect(counter).toHaveText('1 / 1')
+    await input.press('Escape')
+    await expect(input).toBeHidden()
+    await expect(page.locator('.source-code .cm-content')).toBeFocused()
+    await expect(page.locator('.source-code .cm-searchMatch')).toHaveCount(0)
     await exitSourceMode(page, app)
+    await openFind(app, page)
+    await input.fill('Heading')
+    await expect(counter).toHaveText('1 / 1')
+    await expectNoRendererErrors(app)
+  })
+
+  test('searches the active tab and scrolls to an offscreen result', async() => {
+    await openFind(app, page)
+    await page.locator(FIND_INPUT).fill('Alpha')
+    const counter = page.locator(RESULT_COUNTER)
+    await expect(counter).toHaveText('1 / 2')
+    await sendIpcToRenderer(app, 'mt::new-untitled-tab', true, 'filler\n\n'.repeat(120) + 'Alpha tail')
+    await expect(counter).toHaveText('1 / 1')
+    await sendIpcToRenderer(app, 'mt::editor-edit-action', 'findNext')
+    await expect(page.locator('.source-code .cm-searchMatch-selected')).toBeInViewport()
+    await page.locator('.tabs-container > li').first().click()
+    await expect(page.locator(FIND_INPUT)).toHaveValue('Alpha')
+    await expect(page.locator('.source-code')).toContainText('Heading')
+    await expect(counter).toHaveText('1 / 2')
+    await expectNoRendererErrors(app)
+  })
+
+  test('regex replace all is a single undoable source edit', async() => {
+    await openReplace(app, page)
+    await page.locator('.search-bar .is-regex').click()
+    await page.locator(FIND_INPUT).fill('(A)lpha')
+    await expect(page.locator(RESULT_COUNTER)).toHaveText('1 / 2')
+    await page.locator(REPLACE_INPUT).fill('$1bc')
+    await page.locator(REPLACE_ALL_BTN).click()
+    await expect(page.locator(RESULT_COUNTER)).toHaveText('0 / 0')
+    expect(await getMarkdownContent(page, app)).toContain('**Abc** and **abc**')
+    await page.keyboard.press('Escape')
+    await undo(app)
+    await expect.poll(() => getMarkdownContent(page, app)).toContain('**Alpha** and **alpha**')
+    await expectNoRendererErrors(app)
   })
 })

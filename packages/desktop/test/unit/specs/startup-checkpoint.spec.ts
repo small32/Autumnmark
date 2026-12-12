@@ -555,22 +555,24 @@ describe('atomic close validation', () => {
     ])
   })
 
-  it('commits approved discards with the final session and rejects checkpoints after quit is committed', async() => {
+  it('keeps drafts in the final session and rejects checkpoints after quit is committed', async() => {
     const f = await setup()
     await f.service.checkpoint(f.window.id, f.request(1))
     expect(await f.service.closeWindows(f.service.getState().session.windows)).toBe(true)
     expect((await f.metadata.load()).value.session).toMatchObject({
       lifecycle: 'closed',
-      windows: [{ documents: [] }]
+      windows: [{ documents: [{ content: { kind: 'recovery' } }] }]
     })
-    expect(await f.recovery.readWindow(f.window.id)).toEqual([])
+    expect(await f.recovery.readWindow(f.window.id)).toMatchObject([
+      { status: 'dirty', markdown: 'Draft' }
+    ])
     expect(await f.service.checkpoint(f.window.id, f.request(2))).toMatchObject({
       status: 'failed',
       reason: 'stale-context'
     })
   })
 
-  it('restores dirty recovery writes after a failed final metadata commit', async() => {
+  it('keeps the draft accessible after a failed final metadata commit', async() => {
     const f = await setup()
     await f.service.checkpoint(f.window.id, f.request(1))
     f.fail('metadata')
@@ -764,45 +766,32 @@ describe('transactional document ends', () => {
     ])
   })
 
-  it.each(['tabs', 'windows'] as const)(
-    'cancels edits received during recovery cleanup before publishing %s closes',
-    async(target) => {
-      const f = await setup()
-      await f.service.checkpoint(f.window.id, f.request(1, 'Approved draft'))
-      const entered = deferred()
-      const release = deferred()
-      const remove = f.recovery.remove.bind(f.recovery)
-      let armed = true
-      f.recovery.remove = async(windowId, documentId) => {
-        if (armed) {
-          armed = false
-          entered.resolve()
-          await release.promise
-        }
-        await remove(windowId, documentId)
+  it('rejects a tab close when edits arrive during recovery cleanup', async() => {
+    const f = await setup()
+    await f.service.checkpoint(f.window.id, f.request(1, 'Approved draft'))
+    const entered = deferred()
+    const release = deferred()
+    const remove = f.recovery.remove.bind(f.recovery)
+    let armed = true
+    f.recovery.remove = async(windowId, documentId) => {
+      if (armed) {
+        armed = false
+        entered.resolve()
+        await release.promise
       }
-      const snapshots = f.service.getState().session.windows
-      let closing:
-        ReturnType<typeof f.service.endDocuments> | ReturnType<typeof f.service.closeWindows>
-      if (target === 'tabs') {
-        closing = f.service.endDocuments(f.window.id, snapshots[0].documents, true)
-      } else {
-        closing = f.service.closeWindows(snapshots)
-      }
-      await entered.promise
-      const editing = f.service.checkpoint(f.window.id, f.request(2, 'New draft during cleanup'))
-      release.resolve()
-      const result = await closing
-      if (target === 'tabs')
-        expect(result).toMatchObject({ status: 'failed', reason: 'stale-sequence' })
-      else expect(result).toBe(false)
-      expect(await editing).toMatchObject({ status: 'persisted' })
-      expect((await f.metadata.load()).value.session.windows[0].documents).toHaveLength(1)
-      expect(await f.recovery.readWindow(f.window.id)).toMatchObject([
-        { status: 'dirty', markdown: 'New draft during cleanup' }
-      ])
+      await remove(windowId, documentId)
     }
-  )
+    const closing = f.service.endDocuments(f.window.id, f.service.getState().session.windows[0].documents, true)
+    await entered.promise
+    const editing = f.service.checkpoint(f.window.id, f.request(2, 'New draft during cleanup'))
+    release.resolve()
+    expect(await closing).toMatchObject({ status: 'failed', reason: 'stale-sequence' })
+    expect(await editing).toMatchObject({ status: 'persisted' })
+    expect((await f.metadata.load()).value.session.windows[0].documents).toHaveLength(1)
+    expect(await f.recovery.readWindow(f.window.id)).toMatchObject([
+      { status: 'dirty', markdown: 'New draft during cleanup' }
+    ])
+  })
 
   it('does not leave the close guard blocked after a rejected checkpoint completes', async() => {
     const f = await setup()

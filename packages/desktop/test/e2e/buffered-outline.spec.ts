@@ -1,7 +1,72 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import type CodeMirror from 'codemirror'
+import type * as CodeMirror from '@/codeMirror'
 import { clickMenuById, launchWithMarkdown, sendIpcToRenderer, showOutline } from './helpers'
+
+test('switching tabs preserves the buffered index for subsequent edits', async() => {
+  const markdown = '# Start\n\nBody text.\n\n## Nearby\n\n' +
+    'Paragraphs between headings keep the document buffered.\n\n'.repeat(50000) + '# Distant\n'
+  const { app, page } = await launchWithMarkdown(markdown, {
+    preferences: { language: 'en', autoSave: false },
+    windowLayout: { showTabBar: true }
+  })
+  try {
+    await showOutline(app, page)
+    const sidebar = page.locator('#sidebar-panel-outline')
+    const labels = sidebar.locator('.el-tree-node__label')
+    const tabs = page.locator('.tabs-container > li')
+    const activeTab = tabs.and(page.locator('[aria-current="true"]'))
+    const id = await activeTab.getAttribute('data-id')
+    if (!id) throw new Error('Missing buffered tab')
+    const bufferedTab = tabs.and(page.locator(`[data-id="${id}"]`))
+    await expect(labels).toHaveText(['Start', 'Nearby', 'Distant'])
+    await expect(sidebar.locator('.outline-progress')).toHaveCount(0)
+    await app.evaluate(({ ipcMain }, id) => {
+      const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => Promise<unknown>> })._invokeHandlers
+      const channel = 'mt::large-file::pages'
+      const read = handlers.get(channel)
+      if (!read) throw new Error('Missing outline page reader')
+      const pages: unknown[] = []
+      Reflect.set(globalThis, 'tabOutlinePages', pages)
+      handlers.set(channel, (...args) => {
+        if (args[1] === id) pages.push(args[2])
+        return read(...args)
+      })
+    }, id)
+    const readPages = () => app.evaluate(() => Reflect.get(globalThis, 'tabOutlinePages'))
+
+    await sendIpcToRenderer(app, 'mt::new-untitled-tab', true, '# Other tab\n')
+    await expect(labels).toHaveText(['Other tab'])
+    const otherId = await activeTab.getAttribute('data-id')
+    if (!otherId) throw new Error('Missing second tab')
+    await bufferedTab.click()
+    await expect(labels).toHaveText(['Start', 'Nearby', 'Distant'])
+    await expect(labels.first()).toHaveAttribute('draggable', 'true')
+    expect(await readPages()).toEqual([])
+
+    const nearby = await labels.nth(1).evaluateHandle(element => element)
+    const body = page.locator('.editor-component p').filter({ hasText: 'Body text.' })
+    await body.click()
+    await page.keyboard.press('End')
+    await page.keyboard.insertText(' Edited.')
+    await expect(body).toHaveText('Body text. Edited.')
+    await expect.poll(readPages).toEqual([0, 8])
+    await expect(labels.first()).toHaveAttribute('draggable', 'true')
+    await expect(labels).toHaveText(['Start', 'Nearby', 'Distant'])
+    expect(await labels.nth(1).evaluate((element, before) => element === before, nearby)).toBe(true)
+
+    await tabs.and(page.locator(`[data-id="${otherId}"]`)).click()
+    await expect(labels).toHaveText(['Other tab'])
+    await bufferedTab.click()
+    await expect(labels).toHaveText(['Start', 'Nearby', 'Distant'])
+    await expect(labels.first()).toHaveAttribute('draggable', 'true')
+    expect(await readPages()).toEqual([0, 8])
+    await labels.last().click()
+    await expect(page.locator('.editor-component h1').filter({ hasText: 'Distant' })).toBeInViewport()
+  } finally {
+    await app.close()
+  }
+})
 
 test('the buffered outline retains both ends and navigates in all editor layouts', async() => {
   const markdown = '# First outline heading\r\n\r\n' +

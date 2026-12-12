@@ -366,7 +366,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.mu-container .mu-table-inner tr:first-child > :is(th, td) {
+.mu-container .mu-table-inner tr:first-child:not(:where(thead ~ tbody > tr)) > :is(th, td) {
   color: #254638;
   background: #dce8d9;
 }

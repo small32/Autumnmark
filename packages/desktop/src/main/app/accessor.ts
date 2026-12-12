@@ -39,11 +39,11 @@ class Accessor {
     this.menu = new AppMenu(this.preferences, this.keybindings, userDataPath)
     this.windowManager = new WindowManager(this.menu, this.preferences)
     this.sessionHost = new SessionHost(this)
-    this.windowManager.on('fileChanged', (windowId, change) => {
+    this.windowManager.on('fileChanged', (windowId, change, isCurrent) => {
       const editor = this.windowManager.get(windowId) as EditorWindow | undefined
       const host = this.sessionHost
       if (host && editor?.sessionStateId) {
-        void host.observeFile(editor.sessionStateId, change)
+        void host.observeWatchedFile(editor.sessionStateId, change, isCurrent)
           .catch(error => host.report(error, editor.sessionStateId ?? undefined))
       }
     })

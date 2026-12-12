@@ -23,7 +23,7 @@ import type { FileWatchChange } from '../filesystem/watcher'
 import { t } from '../i18n'
 import { documentWrites } from '../filesystem/documentWrites'
 import type { BufferedEditRequest, BufferedReferenceLookup, BufferedSaveProjection, BufferedTextRange } from '@shared/largeFile'
-import { bufferedMarkdownEncoding, isBufferedSnapshotId, LARGE_FILE_PAGE_BYTES } from '@shared/largeFile'
+import { bufferedMarkdownEncoding, isBufferedSnapshotId, LARGE_FILE_PAGE_BYTES, LARGE_FILE_UNBUFFERED_OPEN_MAX_BYTES } from '@shared/largeFile'
 import type { MarkdownEdit } from '@shared/markdownEdits'
 import { createDefaultLayout, emptyDocumentBody } from '@shared/applicationState/defaults'
 import { RecoveryStatus, SessionLifecycle } from '@shared/types/applicationState'
@@ -32,6 +32,7 @@ import { activateSessionWindow } from '@shared/applicationState/session'
 import {
   buildWorkspacePlan,
   buildStartupPlan,
+  unsavedDocuments,
   type StartupWindowPlan,
   type ExplicitTarget
 } from '@shared/applicationState/startupPlan'
@@ -137,16 +138,6 @@ export class SessionHost {
     this._coordinator = new CloseCoordinator({
       getSession: () => this._owner().getState().session,
       checkpoint: (id, transactionId) => this._requestCheckpoint(id, transactionId, true),
-      choose: (snapshot) => this._choose(snapshot),
-      save: async(snapshot) => {
-        for (const document of snapshot.documents.filter(
-          (document) => document.content.kind === 'recovery'
-        )) {
-          const result = await this.saveDocument(snapshot.id, document.id, false, true)
-          if (result.status !== 'saved') return result.status === 'canceled' ? 'canceled' : 'failed'
-        }
-        return 'saved'
-      },
       commit: (snapshots, windowId) => this._owner().closeWindows(snapshots, windowId),
       destroy: async(id) => {
         const editor = this._editors.get(id)
@@ -320,6 +311,39 @@ export class SessionHost {
 
   start(paths: StartupPath[], create: (prepared: PreparedSessionWindow) => void, forceNewWindow = false): Promise<void> {
     const result = this._startQueue.then(() => this._startNow(paths, create, forceNewWindow))
+    this._startQueue = result.catch(() => {})
+    return result
+  }
+
+  recoverDrafts(create: (prepared: PreparedSessionWindow) => void, sender?: BrowserWindow): Promise<void> {
+    const result = this._startQueue.then(async() => {
+      if (!this._service || this._quitting) return
+      const windowIds = await this._recovery.listWindowIds()
+      let opened = false
+      for (const id of windowIds) {
+        if (this._quitting) return
+        if (this._editors.has(id)) continue
+        const records = await this._recovery.readWindow(id, true)
+        const drafts = records.filter(record => record.status === RecoveryStatus.DIRTY)
+        if (!drafts.length) continue
+        const snapshot = {
+          ...this._blankWindow(),
+          id,
+          documents: drafts.map(record => record.document)
+        }
+        const prepared = await this._preparePlan({ kind: 'restore', snapshot, restoreGeometry: false }, [], drafts)
+        if (this._quitting) return
+        if (!prepared.openable) continue
+        create(prepared)
+        opened = true
+      }
+      if (!opened && sender && !sender.isDestroyed())
+        sender.webContents.send('mt::show-notification', {
+          title: t('menu.file.noDraftsToRecover'),
+          message: '',
+          type: 'info'
+        })
+    })
     this._startQueue = result.catch(() => {})
     return result
   }
@@ -1105,7 +1129,7 @@ export class SessionHost {
   }
 
   private async _choose(snapshot: WindowSnapshot): Promise<'save' | 'discard' | 'cancel'> {
-    const documents = snapshot.documents.filter((document) => document.content.kind === 'recovery')
+    const documents = unsavedDocuments(snapshot)
     const documentLabels = documents.map((document) =>
       document.resource.kind === 'file' ? document.resource.location.path : document.title
     )
@@ -1661,20 +1685,63 @@ export class SessionHost {
     return result
   }
 
+  private _watchedDocument(windowId: string, pathname: string): DocumentSnapshot | undefined {
+    return this._owner().getWindow(windowId)?.documents.find(document =>
+      document.resource.kind === 'file' &&
+      (path.relative(document.resource.location.path, pathname) === '' ||
+        path.relative(document.resource.location.canonicalPath, pathname) === ''))
+  }
+
+  async observeWatchedFile(windowId: string, event: FileWatchChange, isCurrent?: () => boolean): Promise<void> {
+    if (event.type === 'unlink' || !isCurrent) {
+      await this.observeFile(windowId, event)
+      return
+    }
+
+    const { pathname } = event.change
+    const owner = this._owner()
+    const document = this._watchedDocument(windowId, pathname)
+    if (!document) return
+
+    const preferences = this._accessor.preferences
+    const { autoGuessEncoding, trimTrailingNewline, autoNormalizeLineEndings } = preferences.getAll()
+    // The write can be visible while the saved revision is still being committed.
+    // Read the current file when the save settles, so external changes still reach the tab.
+    while (isCurrent()) {
+      await owner.settlePendingSaves([document.id])
+      if (!isCurrent() || this._watchedDocument(windowId, pathname)?.id !== document.id) return
+      const baseline = owner.getDocumentBaseline(document.id)
+      const change: FileWatchChange['change'] = { pathname }
+      try {
+        const minimumBytes = document.largeFile ? 0 : LARGE_FILE_UNBUFFERED_OPEN_MAX_BYTES + 1
+        change.buffer = await probeLargeMarkdown(pathname, false, autoGuessEncoding, minimumBytes) ?? undefined
+        if (!document.largeFile && !change.buffer)
+          change.data = await loadMarkdownFile(pathname, preferences.getPreferredEol(), autoGuessEncoding,
+            trimTrailingNewline, autoNormalizeLineEndings)
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
+        throw error
+      }
+      if (!isCurrent() || this._watchedDocument(windowId, pathname)?.id !== document.id) return
+      if (owner.hasPendingSave(document.id) ||
+        JSON.stringify(baseline) !== JSON.stringify(owner.getDocumentBaseline(document.id))) continue
+
+      const wasMissing = this._statuses.get(windowId)?.some(status => status.documentId === document.id && status.diskMissing)
+      const raw = change.data?.rawBaseline
+      if (!wasMissing && baseline?.exists && raw?.exists && raw.rawSha256 && raw.rawSha256 === baseline.rawSha256) return
+      const observed = { type: event.type, change }
+      await this.observeFile(windowId, observed, isCurrent)
+      if (!document.largeFile && isCurrent()) this._native(windowId).webContents.send('mt::update-file', observed)
+      return
+    }
+  }
+
   async observeFile(
     windowId: string,
-    payload: FileWatchChange
+    payload: FileWatchChange,
+    isCurrent = () => true
   ): Promise<void> {
-    const document = this._owner()
-      .getWindow(windowId)
-      ?.documents.find(
-        (document) =>
-          document.resource.kind === 'file' &&
-          (path.resolve(document.resource.location.path) ===
-            path.resolve(payload.change.pathname) ||
-            path.resolve(document.resource.location.canonicalPath) ===
-              path.resolve(payload.change.pathname))
-      )
+    const document = this._watchedDocument(windowId, payload.change.pathname)
     if (!document) return
     if (document.largeFile && payload.type !== 'unlink') {
       const buffer = payload.change.buffer
@@ -1687,7 +1754,9 @@ export class SessionHost {
           if (matches) return
         }
       }
+      if (!isCurrent()) return
       const snapshot = await this._requestCheckpoint(windowId)
+      if (!isCurrent() || this._owner().hasPendingSave(document.id)) return
       const current = snapshot.documents.find(file => file.id === document.id)
       if (!current) return
       if (buffer && current.content.kind !== 'disk') {
@@ -1771,7 +1840,7 @@ export class SessionHost {
       const selected = initial.documents.filter((document) => ids.includes(document.id))
       if (selected.length !== new Set(ids).size) return { status: 'failed' }
       const snapshot = { ...initial, documents: selected }
-      const dirty = selected.filter((document) => document.content.kind === 'recovery')
+      const dirty = unsavedDocuments(snapshot)
       const choice = dirty.length ? await this._choose(snapshot) : 'discard'
       if (choice === 'cancel') return { status: 'canceled' }
       if (choice === 'save') {

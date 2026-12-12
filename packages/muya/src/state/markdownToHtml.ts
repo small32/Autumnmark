@@ -3,6 +3,7 @@ import githubMarkdownCss from 'github-markdown-css/github-markdown-light.css?inl
 import katexCss from 'katex/dist/katex.css?inline';
 import prismCss from 'prismjs/themes/prism.css?inline';
 import exportStyle from '../assets/styles/exportStyle.css?inline';
+import editorPrismCss from '../assets/styles/prismjs/light.theme.css?inline';
 import { EXPORT_DOMPURIFY_CONFIG } from '../config';
 import { isHTMLElement, sanitize, unescapeHTML } from '../utils';
 import loadRenderer from '../utils/diagram';
@@ -74,7 +75,11 @@ export function assignExportHeadingIds(container: HTMLElement): IExportHeading[]
 export class MarkdownToHtml {
     private _exportContainer: HTMLDivElement | null = null;
 
-    constructor(public markdown: string, private _muya?: { options: Partial<IMuyaOptions> }) {}
+    constructor(
+        public markdown: string,
+        private _muya?: { options: Partial<IMuyaOptions> },
+        private _useEditorTheme = false,
+    ) {}
 
     private async _renderMermaid() {
         const codes = this._exportContainer!.querySelectorAll(
@@ -102,7 +107,8 @@ export class MarkdownToHtml {
         // Isolate renders so one invalid Mermaid diagram cannot abort the entire export (#4812).
         for (const node of nodes) {
             try {
-                await renderMermaid({ target: node, theme: 'default' });
+                const theme = this._useEditorTheme ? this._muya?.options.mermaidTheme : undefined;
+                await renderMermaid({ target: node, theme: theme ?? 'default' });
             }
             catch {
                 node.innerHTML = '< Invalid Diagram >';
@@ -140,7 +146,7 @@ export class MarkdownToHtml {
                     actions: false,
                     tooltip: false,
                     renderer: 'svg',
-                    theme: 'latimes', // only render light theme
+                    theme: this._useEditorTheme ? this._muya?.options.vegaTheme ?? 'latimes' : 'latimes',
                     // Parse the spec to an AST and evaluate expressions with the
                     // interpreter instead of compiling them via `new Function`,
                     // which the sandboxed renderer's CSP blocks (`unsafe-eval`
@@ -280,7 +286,10 @@ export class MarkdownToHtml {
         const dirAttr = dir === 'rtl' || dir === 'auto' ? ` dir="${dir}"` : '';
 
         let baseStyles: string;
-        if (inlineStyles) {
+        if (this._useEditorTheme) {
+            baseStyles = `  <style>${embedExportFonts(katexCss)}</style>\n  <style>${editorPrismCss}</style>`;
+        }
+        else if (inlineStyles) {
             baseStyles = [githubMarkdownCss, embedExportFonts(katexCss), prismCss]
                 .map(css => `  <style>${css}</style>`)
                 .join('\n');
@@ -297,7 +306,7 @@ export class MarkdownToHtml {
   <title>${sanitize(title, EXPORT_DOMPURIFY_CONFIG, true)}</title>
 ${baseStyles}
   <style>${embedExportFonts(exportStyleFinal)}${codeFontCSS}</style>
-  <style>${extraCSS.replace(/<\//g, '<\\/')}</style>
+  <style>${extraCSS.replace(/<(?=\/style)/gi, '\\3c ')}</style>
 </head>
 <body>
   ${html}

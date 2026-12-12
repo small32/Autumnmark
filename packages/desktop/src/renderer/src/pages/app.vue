@@ -45,6 +45,7 @@ import { computed, watch, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useMainStore } from '@/store'
 import { storeToRefs } from 'pinia'
 import { addStyles, addThemeStyle, addCustomStyle, type AddStylesOptions } from '@/util/theme'
+import { applyCodeBlockTheme } from '@/util/codeBlockTheme'
 import Recent from '@/components/recent/index.vue'
 import EditorWithTabs from '@/components/editorWithTabs/index.vue'
 import BatchMediaDialog from '@/components/batchMediaDialog.vue'
@@ -122,6 +123,7 @@ const hasCurrentFile = computed<boolean>(() => {
   return currentFile.value?.markdown !== undefined
 })
 
+watch(() => preferencesStore.codeBlockTheme, applyCodeBlockTheme, { immediate: true })
 watch(() => [theme.value, preferencesStore.localThemes] as const, ([id, library]) => addThemeStyle(id, library))
 
 watch(customCss, (value, oldValue) => {

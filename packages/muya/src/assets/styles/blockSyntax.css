@@ -912,7 +912,8 @@ figure.mu-diagram-block:not(.mu-diagram-card) > .mu-diagram-container {
 
 figure:not(.mu-active, .mu-disable-html-render).mu-html-block .mu-html-container,
 figure:not(.mu-active).mu-math-block .mu-math-container,
-figure.mu-diagram-block:not(.mu-diagram-card):not(.mu-active) > .mu-diagram-container {
+figure.mu-diagram-block:not(.mu-diagram-card):not(.mu-active)
+    > .mu-diagram-container {
     overflow: hidden;
 }
 
@@ -1198,6 +1199,7 @@ figure.mu-active.mu-diagram-block:not(.mu-diagram-card) > div.mu-diagram-preview
 }
 
 .mu-read-only .mu-diagram-source-toggle,
+.mu-read-only .mu-diagram-header > .mu-code-settings,
 .mu-read-only .mu-diagram-preview-panel > .mu-diagram-caption,
 .mu-diagram-card:not(.mu-diagram-source-open) .mu-diagram-preview-panel > .mu-diagram-caption {
     display: none;

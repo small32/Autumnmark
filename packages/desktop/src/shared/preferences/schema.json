@@ -1,4 +1,9 @@
 {
+  "ignoredUpdateVersion": {
+    "description": "The latest release skipped during automatic software updates.",
+    "type": "string",
+    "default": ""
+  },
   "autoSave": {
     "description": "General--Automatically save the content being edited.",
     "type": "boolean",
@@ -200,6 +205,45 @@
     "type": "string",
     "pattern": "^(?:$|[^\\s]+((-|\\s)*[^\\s])*)$",
     "default": "DejaVu Sans Mono"
+  },
+  "codeBlockTheme": {
+    "description": "Editor--Syntax highlighting theme for rendered code blocks",
+    "type": "string",
+    "enum": [
+      "auto",
+      "ayu-dark",
+      "ayu-light",
+      "ayu-mirage",
+      "catppuccin-latte",
+      "catppuccin-mocha",
+      "cyberdream",
+      "dark",
+      "dracula",
+      "everforest-dark",
+      "everforest-light",
+      "graphite",
+      "gruvbox-dark",
+      "gruvbox-light",
+      "horizon-dark",
+      "kanagawa",
+      "monokai-pro",
+      "nightfox",
+      "nord",
+      "one-dark",
+      "oxocarbon-dark",
+      "palenight",
+      "rose-pine",
+      "rose-pine-dawn",
+      "rose-pine-moon",
+      "solarized-dark",
+      "solarized-light",
+      "synthwave-84",
+      "tokyo-night",
+      "tokyo-night-light",
+      "tokyo-night-storm",
+      "ulysses"
+    ],
+    "default": "auto"
   },
   "codeBlockLineNumbers": {
     "description": "Editor--Whether to show the line numbers",

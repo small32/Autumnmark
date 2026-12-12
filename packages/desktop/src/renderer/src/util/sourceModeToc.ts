@@ -1,4 +1,4 @@
-import type CodeMirror from 'codemirror'
+import type * as CodeMirror from '@/codeMirror'
 
 type ISourceEditor = Pick<CodeMirror.Editor, 'setCursor' | 'heightAtLine'>
 

@@ -8,12 +8,13 @@
     }"
     @scroll.passive="handleScroll"
     @click="handleCaretClick"
-    @keydown.capture="emit('largeFileKeydown', $event)"
+    @keydown.capture="handleSourceKeydown"
     @beforeinput.capture="emit('largeFileBeforeInput', $event)"
     @pointerdown.capture="emit('largeFilePointerDown', $event)"
     @wheel.capture.passive="emit('largeFileScrollInteraction')"
     @compositionstart.capture="recordComposition(true)"
     @compositionend.capture="recordComposition(false, $event.data)"
+    @compositionend="sourceQuickInsert?.compositionEnd($event.data)"
     @contextmenu.capture="showContextMenu"
     @paste.capture="handleSourceClipboard"
     @drop.capture="dropEmbeddedImage"
@@ -43,7 +44,7 @@ import type { HeadingLinkRequest } from '@/util/headingLinks'
 import { getMarkdownToStateOptions } from '@muyajs/core/state/markdownToState'
 import { getMarkdownOutline, headingLinkAt } from '@muyajs/core'
 import { storeToRefs } from 'pinia'
-import type CodeMirror from 'codemirror'
+import type * as CodeMirror from '@/codeMirror'
 import { usesMarkdownViewport } from '@shared/types/files'
 import type { LargeFileSourceAnchor, LargeFileSourceScroll, LargeFileSourceWindow } from './largeFileViewport'
 import codeMirror, { setCursorAtFirstLine, setTextDirection } from '../../codeMirror'
@@ -68,7 +69,10 @@ import { popupContextMenu, type ContextMenuItem } from '@/contextMenu/popupMenu'
 import { oneDarkThemes, railscastsThemes, themeBaseId } from 'common/theme'
 import { isSourceCaretClick, type SourceScrollView } from './splitScroll'
 import { createSourceFormatToolbar } from './sourceFormatToolbar'
+import { createSourceQuickInsert } from './sourceQuickInsert'
+import { SourceSearch } from './sourceSearch'
 import type { ToolbarAction, ToolbarState } from './formatToolbarCommands'
+import { getMuyaLocale } from '@/util/muyaLocale'
 
 interface MuyaIndexCursorLike {
   anchor: CodeMirror.Position
@@ -107,9 +111,11 @@ const virtualSource = ref(false)
 const VIRTUAL_SOURCE_LINES = 1500
 
 const editor = shallowRef<CodeMirror.Editor | null>(null)
+const sourceSearch = shallowRef<SourceSearch>()
 const sourceComposing = ref(false)
 const formatToolbarVersion = ref(0)
 const sourceToolbar = createSourceFormatToolbar()
+let sourceQuickInsert: ReturnType<typeof createSourceQuickInsert> | undefined
 const viewDestroyed = ref(false)
 const tabId = ref<string | null>(null)
 const cmDocsByTab = new Map<string, CodeMirror.Doc>()
@@ -120,6 +126,7 @@ let releaseEmbeddedImages: (() => void) | undefined
 let applyingDiskText = false
 let loadedLargeFile: LargeFileSourceWindow | undefined
 let followBufferedEnd = false
+let pendingLargeFileScroll: number | undefined
 let appliedLargeFileTop: number | undefined
 let previousLargeFileTop = 0
 let pendingCaretClick: string | undefined
@@ -139,6 +146,10 @@ const { currentFile: currentTab } = storeToRefs(editorStore)
 const sourceToolbarOptions = computed(() => ({
   ...getMarkdownToStateOptions(preferencesStore),
   frontMatter: props.largeFileWindow?.startsDocument ?? true,
+  preserveLeadingEmptyParagraphs: props.largeFileWindow?.startsDocument ?? true,
+  preserveTrailingEmptyParagraphs: props.largeFileWindow?.endsDocument ?? true,
+  frontmatterType: preferencesStore.frontmatterType,
+  locale: getMuyaLocale(preferencesStore.language),
   cjkEmphasis: preferencesStore.cjkEmphasis,
   superSubScript: preferencesStore.superSubScript,
   highlightSyntax: preferencesStore.highlightSyntax,
@@ -152,7 +163,13 @@ const sourceToolbarOptions = computed(() => ({
 
 function recordComposition(composing: boolean, text?: string): void {
   sourceComposing.value = composing
+  if (composing) sourceQuickInsert?.close()
   emit('largeFileComposition', composing, text)
+}
+
+function handleSourceKeydown(event: KeyboardEvent): void {
+  sourceQuickInsert?.keydown(event)
+  if (!event.defaultPrevented) emit('largeFileKeydown', event)
 }
 
 function formatToolbarTarget() {
@@ -387,11 +404,10 @@ function getSourceScroller() {
   return virtualSource.value ? editor.value?.getScrollerElement() : sourceCodeContainer.value
 }
 
-function setSourceViewport(cm: CodeMirror.Editor, enabled: boolean) {
+function setSourceViewport(enabled: boolean) {
   if (virtualSource.value === enabled) return
   virtualSource.value = enabled
   sourceCodeContainer.value?.classList.toggle('source-virtual', enabled)
-  cm.setOption('viewportMargin', enabled ? 12 : Infinity)
 }
 
 function largeSplitSource(markdown: string): boolean {
@@ -400,9 +416,8 @@ function largeSplitSource(markdown: string): boolean {
 
 function swapSourceDoc(cm: CodeMirror.Editor, doc: CodeMirror.Doc, markdown: string) {
   const virtual = doc.lineCount() >= VIRTUAL_SOURCE_LINES || largeSplitSource(markdown)
-  // CodeMirror must see the incoming viewport margin and document in the same display update.
   cm.operation(() => {
-    setSourceViewport(cm, virtual)
+    setSourceViewport(virtual)
     cm.swapDoc(doc)
   })
 }
@@ -436,9 +451,14 @@ function getBufferedSourceAnchor(offset: number): LargeFileSourceAnchor | undefi
 
 function stopEndFollow(): void {
   followBufferedEnd = false
+  if (pendingLargeFileScroll !== undefined) {
+    cancelAnimationFrame(pendingLargeFileScroll)
+    pendingLargeFileScroll = undefined
+  }
 }
 
 defineExpose({
+  sourceSearch, focusBufferedWindow,
   applyMediaEdits, getScrollView, getSourceScroller, getBufferedPointerOffset, readMarkdown, selectBufferedRange,
   getBufferedSourceAnchor, stopEndFollow, formatToolbarState, runFormatToolbarAction
 })
@@ -517,7 +537,7 @@ watch(sourceCodeLineNumbers, (value) => {
 // A fresh instance reads these at mount; the watch is for a preference changed
 // while the source view is already open (#5446).
 const markdownMathMode = () => ({
-  name: 'markdown-math',
+  name: 'markdown-math' as const,
   texMathDollars: texMathDollars.value,
   texMathGfm: texMathGfm.value,
   texMathSingleBackslash: texMathSingleBackslash.value,
@@ -587,6 +607,7 @@ const getSourceCursor = (cm: CodeMirror.Editor) => {
 const getMarkdownAndCursor = (cm: CodeMirror.Editor) => ({ cursor: getSourceCursor(cm), markdown: cm.getValue() })
 
 const prepareTabSwitch = () => {
+  sourceQuickInsert?.close()
   pendingCaretClick = undefined
   if (tabId.value && editor.value) {
     const outgoing = editorStore.tabs.find(tab => tab.id === tabId.value)
@@ -627,6 +648,7 @@ const handleFileChange = (payload: unknown) => {
   if (reason === 'source-handoff') return
   if (usesMarkdownViewport(editorStore.tabs.find(tab => tab.id === id))) return
   if (!editor.value) return
+  sourceQuickInsert?.close()
 
   // On same-tab reload (external file change), preserve scroll across
   // setValue. Snapshot every plausible scroll element (the outer
@@ -702,7 +724,7 @@ const handleFileChange = (payload: unknown) => {
     try {
       const cm = editor.value
       cm.operation(() => {
-        if (largeSplitSource(newMarkdown)) setSourceViewport(cm, true)
+        if (largeSplitSource(newMarkdown)) setSourceViewport(true)
         cm.setValue(newMarkdown)
       })
     } finally {
@@ -979,7 +1001,7 @@ function updateHeadingLink(cm: CodeMirror.Editor) {
   const text = cm.getLine(pos.line)
   const link = !currentTab.value?.readOnly && cm.hasFocus() && !cm.somethingSelected()
     ? headingLinkAt(text, pos.ch) : undefined
-  if (!link || cm.getModeAt(pos).name !== 'markdown' || /(?:comment|math|code-block)/.test(cm.getTokenTypeAt(pos) ?? '')) {
+  if (!link || !cm.isMarkdownProse(pos)) {
     emit('headingLink', null)
     return
   }
@@ -1026,7 +1048,7 @@ const handleCodeMirrorScroll = (): void => {
   if (virtualSource.value) handleScroll()
   const cm = editor.value
   const view = loadedLargeFile
-  if (!cm || !view || view.documentId !== currentTab.value?.id || applyingDiskText) return
+  if (!cm || !view || view.documentId !== currentTab.value?.id || applyingDiskText || pendingLargeFileScroll !== undefined) return
   const scroller = cm.getScrollerElement()
   const info = cm.getScrollInfo()
   if (appliedLargeFileTop !== undefined && Math.abs(info.top - appliedLargeFileTop) < 1) return
@@ -1036,10 +1058,11 @@ const handleCodeMirrorScroll = (): void => {
   const top = scroller.getBoundingClientRect().top + scroller.clientTop
   emit('largeFileScroll', {
     revision: view.revision,
+    direction,
     ...sourceAnchorAtTop(cm, top),
     atEnd: info.top + info.clientHeight >= info.height - 1,
-    nearStart: direction < 0 && info.top < info.clientHeight * 0.35,
-    nearEnd: direction > 0 && info.top + info.clientHeight * 1.35 > info.height
+    nearStart: direction < 0 && info.top < info.clientHeight * 1.5,
+    nearEnd: direction > 0 && info.top + info.clientHeight * 2.5 > info.height
   })
 }
 
@@ -1047,6 +1070,32 @@ function sourceReadOnly() {
   const tab = currentTab.value
   return !!tab?.readOnly || (!!tab && usesMarkdownViewport(tab) &&
     (loadedLargeFile?.documentId !== tab.id || !!tab.largeFileSaving || !!tab.bufferedHistoryRebasing))
+}
+
+function focusBufferedWindow(view: LargeFileSourceWindow): void {
+  if (loadedLargeFile === view) editor.value?.focus()
+}
+
+function restoreLargeFileScroll(cm: CodeMirror.Editor, view: LargeFileSourceWindow): void {
+  if (pendingLargeFileScroll !== undefined) cancelAnimationFrame(pendingLargeFileScroll)
+  if (view.scrolling) {
+    pendingLargeFileScroll = undefined
+    cm.positionWindow(view.offset, view.inset)
+    appliedLargeFileTop = cm.getScrollInfo().top
+    previousLargeFileTop = appliedLargeFileTop
+    return
+  }
+  // A document swap resets CodeMirror's line heights and padding until its next measurement.
+  pendingLargeFileScroll = requestAnimationFrame(() => {
+    pendingLargeFileScroll = undefined
+    if (editor.value !== cm || loadedLargeFile !== view || view.documentId !== currentTab.value?.id) return
+    const position = cm.posFromIndex(view.offset)
+    const top = view.end ? cm.getScrollInfo().height :
+      view.startsDocument && view.offset === 0 && view.inset === 0 ? 0 : cm.heightAtLine(position.line, 'local') - view.inset
+    cm.scrollTo(null, top)
+    appliedLargeFileTop = cm.getScrollInfo().top
+    previousLargeFileTop = appliedLargeFileTop
+  })
 }
 
 function applyLargeFileWindow(view: LargeFileSourceWindow | undefined): void {
@@ -1057,25 +1106,20 @@ function applyLargeFileWindow(view: LargeFileSourceWindow | undefined): void {
   try {
     tabId.value = view.documentId
     const sameText = loadedLargeFile?.documentId === view.documentId && cm.getValue() === view.markdown
+    if (!sameText) sourceQuickInsert?.close()
     loadedLargeFile = view
     followBufferedEnd = view.end
     cm.operation(() => {
-      setSourceViewport(cm, true)
+      setSourceViewport(true)
       if (!sameText) cm.swapDoc(markRaw(new codeMirror.Doc(view.markdown, markdownMathMode())))
       cm.setOption('readOnly', sourceReadOnly())
       if (view.focus) {
-        cm.focus()
         const position = cm.posFromIndex(view.offset)
         cm.setSelection(position, position, { scroll: false })
       }
       if (view.selection) selectBufferedRange(view.selection.start, view.selection.end, view.selection.anchorSticky, view.selection.focusSticky)
     })
-    const position = cm.posFromIndex(view.offset)
-    const top = view.end ? cm.getScrollInfo().height :
-      view.startsDocument && view.offset === 0 && view.inset === 0 ? 0 : cm.heightAtLine(position.line, 'local') - view.inset
-    cm.scrollTo(null, top)
-    appliedLargeFileTop = cm.getScrollInfo().top
-    previousLargeFileTop = appliedLargeFileTop
+    restoreLargeFileScroll(cm, view)
   } finally {
     applyingDiskText = false
   }
@@ -1089,6 +1133,9 @@ watch(() => [
 ], () => {
   editor.value?.setOption('readOnly', sourceReadOnly())
 })
+watch([formatToolbarTarget, () => preferencesStore.editorLayout], ([cm, layout]) => {
+  if (!cm || layout !== 'split') sourceQuickInsert?.close()
+})
 
 const listenChange = (cm: CodeMirror.Editor) => {
   const rememberSelection = () => {
@@ -1099,7 +1146,9 @@ const listenChange = (cm: CodeMirror.Editor) => {
     emit('largeFileSelection', view.revision, cm.indexFromPos(anchor), cm.indexFromPos(head), anchor.sticky, head.sticky)
   }
   cm.on('focus', rememberSelection)
+  cm.on('blur', () => sourceQuickInsert?.blur())
   cm.on('cursorActivity', (instance: CodeMirror.Editor) => {
+    sourceQuickInsert?.cursorActivity()
     formatToolbarVersion.value++
     rememberSelection()
     const tab = currentTab.value
@@ -1140,7 +1189,7 @@ onMounted(() => {
   const doc = markRaw(new codeMirror.Doc(markdown ?? '', mode))
   virtualSource.value = large || doc.lineCount() >= VIRTUAL_SOURCE_LINES || largeSplitSource(markdown ?? '')
   container.classList.toggle('source-virtual', virtualSource.value)
-  const codeMirrorConfig: Record<string, unknown> = {
+  const codeMirrorConfig: CodeMirror.EditorOptions = {
     value: doc,
     mode,
     lineNumbers: sourceCodeLineNumbers.value,
@@ -1149,8 +1198,7 @@ onMounted(() => {
     lineWrapping: true,
     styleActiveLine: true,
     extraKeys: getSourceExtraKeys(isWindows),
-    direction: textDirection,
-    viewportMargin: virtualSource.value ? 12 : Infinity
+    direction: textDirection
   }
 
   const base = themeBaseId(theme.value)
@@ -1175,8 +1223,16 @@ onMounted(() => {
 
   editor.value = codeMirrorInstance
   tabId.value = id
+  sourceQuickInsert = createSourceQuickInsert(codeMirrorInstance, sourceToolbar, () => {
+    if (preferencesStore.editorLayout !== 'split' || !formatToolbarTarget()) return
+    return {
+      options: sourceToolbarOptions.value,
+      bounds: formattingBounds(),
+    }
+  })
   releaseEmbeddedImages = installEmbeddedImages(codeMirrorInstance, (image, event) => emit('editEmbeddedImage', image, event),
     text => tabId.value ? documentVideos(tabId.value).compact(text) : text)
+  sourceSearch.value = markRaw(new SourceSearch(codeMirrorInstance))
 
   codeMirrorInstance.on('contextmenu', (_cm: CodeMirror.Editor, event: Event) => {
     event.preventDefault()
@@ -1196,15 +1252,18 @@ onMounted(() => {
   }
   updateSelectionWordCount(codeMirrorInstance)
   refreshOutline(codeMirrorInstance)
-  codeMirrorInstance.on('changes', (cm: CodeMirror.Editor) => {
+  codeMirrorInstance.on('changes', (cm: CodeMirror.Editor, changes: CodeMirror.EditorChange[]) => {
     formatToolbarVersion.value++
     if (!virtualSource.value && (cm.lineCount() >= VIRTUAL_SOURCE_LINES || largeSplitSource(cm.getValue()))) {
       const top = container.scrollTop
-      setSourceViewport(cm, true)
+      setSourceViewport(true)
       cm.scrollTo(null, top)
     }
     refreshOutline(cm)
-    if (!applyingDiskText) saveContent(cm)
+    if (!applyingDiskText) {
+      saveContent(cm)
+      sourceQuickInsert?.update(changes)
+    }
   })
 
   // Pane resizing rewraps lines without triggering CodeMirror's window-resize listener.
@@ -1248,6 +1307,10 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  stopEndFollow()
+  sourceSearch.value?.destroy()
+  sourceQuickInsert?.destroy()
+  sourceQuickInsert = undefined
   pendingOutline = undefined
   outlineParser.dispose()
   releaseEmbeddedImages?.()
@@ -1291,6 +1354,7 @@ onBeforeUnmount(() => {
       renderCursor: true
     })
   }
+  editor.value?.destroy()
 })
 </script>
 
@@ -1302,10 +1366,16 @@ onBeforeUnmount(() => {
   background: var(--editorBgColor);
 }
 .source-code .CodeMirror {
+  --source-top-spacing: 32px;
   height: auto;
-  margin: 50px auto;
+  /* CodeMirror adds 4px of content padding when the outer container scrolls. */
+  margin: calc(var(--source-top-spacing) - 4px) auto 50px;
   max-width: var(--editorAreaWidth);
   background: transparent;
+}
+.source-code:not(.source-virtual) .cm-scroller {
+  overflow: visible;
+  height: auto;
 }
 .source-code.source-virtual {
   overflow: clip;
@@ -1315,14 +1385,19 @@ onBeforeUnmount(() => {
   margin: 0 auto;
 }
 .source-virtual .CodeMirror-lines {
-  padding-block: 54px;
-}
-.source-large-file .CodeMirror-vscrollbar {
-  visibility: hidden;
+  padding-block: var(--source-top-spacing) 54px;
 }
 .source-code .CodeMirror-gutters {
   border-right: none;
   background-color: transparent;
+}
+.source-code .cm-searchMatch {
+  background-color: var(--selectionColor);
+}
+.source-code .cm-searchMatch-selected {
+  background-color: var(--highlightColor);
+  outline: 1px solid var(--themeColor);
+  border-radius: 2px;
 }
 .source-code .CodeMirror-activeline-background,
 .source-code .CodeMirror-activeline-gutter {

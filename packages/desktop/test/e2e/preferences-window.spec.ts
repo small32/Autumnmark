@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import en from '../../static/locales/en.json'
-import type CodeMirror from 'codemirror'
+import type * as CodeMirror from '@/codeMirror'
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -312,23 +312,23 @@ test('the split divider resizes both panes and keeps its width across tabs and p
 
 test('split panes follow the same Markdown blocks when either pane scrolls', async() => {
   const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="800"/>').toString('base64')
-  const paragraphs = Array.from({ length: 23 }, (_, i) => `Paragraph ${i}.`)
+  const paragraphs = Array.from({ length: 45 }, (_, i) => `Paragraph ${i}.`)
   const markdown = [`![Tall image](data:image/svg+xml;base64,${svg})`, '- Item\n- [x] Task\n- Another item', ...paragraphs].join('\n\n')
   const { app, page } = await launchWithMarkdown(markdown, {
     preferences: { language: 'en', editorLayout: 'split', compactMode: false },
     suppressErrorDialog: true
   })
-  const source = page.locator('.source-code .CodeMirror-scroll')
+  const source = page.locator('.source-code:not(.source-virtual), .source-code.source-virtual .cm-scroller')
   const preview = page.getByRole('region', { name: 'Markdown preview' })
   const sourceText = (text: string) => source.locator('.CodeMirror-line').filter({ hasText: text })
   const previewText = (text: string) => preview.locator('.mu-paragraph').filter({ hasText: text })
   const offset = (block: Locator) => block.evaluate(el => {
-    const pane = el.closest('.CodeMirror-scroll, .split-preview')
+    const pane = el.closest('.source-code:not(.source-virtual), .source-virtual .cm-scroller, .split-preview')
     if (!pane) throw new Error('Block is outside the split view')
     return Math.abs(el.getBoundingClientRect().top - pane.getBoundingClientRect().top)
   })
   const scrollTo = (block: Locator) => block.evaluate(el => {
-    const pane = el.closest('.CodeMirror-scroll, .split-preview')
+    const pane = el.closest('.source-code:not(.source-virtual), .source-virtual .cm-scroller, .split-preview')
     if (!pane) throw new Error('Block is outside the split view')
     pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top
   })
@@ -461,7 +461,7 @@ test('split preview follows the first source click at a restored caret after swi
   const caret = () => source.evaluate(el => {
     const { CodeMirror: cm } = el as Element & { CodeMirror?: CodeMirror.Editor }
     const position = cm?.getCursor('head')
-    return position && { line: position.line, ch: position.ch, sticky: position.sticky }
+    return position && { line: position.line, ch: position.ch }
   })
   const headingPoint = () => source.evaluate(el => {
     const { CodeMirror: cm } = el as Element & { CodeMirror?: CodeMirror.Editor }

@@ -33,7 +33,12 @@ const worker = self as unknown as DedicatedWorkerGlobalScope
 
 function prepare(markdown: string, { query, match }: Scan, final: boolean): { completed: number; parseMs: number } {
   const started = performance.now()
-  const { state, offsets } = parseMarkdownWithSourceOffsets(markdown, { ...query.options, frontMatter: !consumed && query.options.frontMatter })
+  const { state, offsets } = parseMarkdownWithSourceOffsets(markdown, {
+    ...query.options,
+    frontMatter: !consumed && query.options.frontMatter,
+    preserveLeadingEmptyParagraphs: !consumed,
+    preserveTrailingEmptyParagraphs: final
+  })
   const parseMs = performance.now() - started
   const safe = final ? null : completedMarkdownBlocks(offsets, markdown.length)
   if (!final && !safe) return { completed: 0, parseMs }

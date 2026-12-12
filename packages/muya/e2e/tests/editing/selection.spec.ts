@@ -1,8 +1,47 @@
 import { expect, test } from '../fixtures/muya';
-import { metaKey } from '../helpers/keyboard';
+import { loadMarkdown, metaKey } from '../helpers/keyboard';
 import { editor, toolbar } from '../helpers/selectors';
 
 test.describe('selection', () => {
+    for (const [direction, xOffset] of [
+        ['forward', 8],
+        ['backward', 8],
+        ['forward', -2],
+        ['backward', -2],
+    ] as const) {
+        const startPosition = xOffset < 0 ? 'the line start' : 'within the text';
+        test(`dragging ${direction} from ${startPosition} selects through consecutive HTML previews`, async ({ page }) => {
+            const html = ['prompt', 'history', 'response1']
+                .map(name => `<${name}>\n{{${name}}}\n</${name}>`)
+                .join('\n\n');
+            await loadMarkdown(page, `Before.\n\n${html}\n\nAfter.\n`);
+            const previews = page.locator('.mu-html-preview');
+            await expect(previews).toHaveCount(3);
+            const start = direction === 'forward' ? 0 : 2;
+            const end = 2 - start;
+            const points = await Promise.all([start, 1, end].map(async (index) => {
+                const box = await previews.nth(index).boundingBox();
+                if (!box)
+                    throw new Error('HTML preview is not visible');
+                return { x: box.x + xOffset, y: box.y + box.height / 2 };
+            }));
+
+            await page.mouse.move(points[0].x, points[0].y);
+            await page.mouse.down();
+            await page.mouse.move(points[1].x, points[1].y, { steps: 8 });
+            await page.mouse.move(points[2].x, points[2].y, { steps: 8 });
+            await page.mouse.up();
+
+            await expect.poll(() => page.evaluate(() => {
+                const muya = window.muya!;
+                return {
+                    text: muya.getSelectedText(),
+                    direction: muya.editor.selection.getTextSelection()?.direction,
+                };
+            })).toEqual({ text: html, direction });
+        });
+    }
+
     test('keeps keyboard-selected block endpoints across a transient native collapse', async ({ page }) => {
         await page.evaluate(() => window.muya!.setContent('alpha\n\nbeta\n'));
         await page.locator(editor.paragraph).first().click();

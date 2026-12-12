@@ -1,4 +1,4 @@
-import { chmod, link, mkdtemp, readFile, readdir, rm, stat, statfs, truncate, unlink, writeFile } from 'node:fs/promises'
+import { chmod, link, mkdtemp, open, readFile, readdir, rm, stat, statfs, truncate, unlink, utimes, writeFile } from 'node:fs/promises'
 import type * as FileSystemPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -10,7 +10,7 @@ import { parseMarkdownWithSourceOffsets } from '@muyajs/core/state/markdownToSta
 import { ReferenceDefinitionIndex } from '@muyajs/core/inline/referenceDefinitions'
 import {
   BufferedMarkdownSyntax, bufferedDraftSnapshot, findInLargeFile, probeLargeMarkdown, readBufferedExportSnapshot, readLargeFilePage, readLargeFilePages,
-  readLargeFileWindow, writeLargeFile, prepareLargeFileEdit, bufferedOffset, archiveBufferedRangeEdit
+  readLargeFileWindow, writeLargeFile, prepareLargeFileEdit, bufferedOffset, archiveBufferedRangeEdit, matchesLargeFileBaseline
 } from 'main_renderer/filesystem/largeFile'
 import { readMarkdownSource } from 'main_renderer/filesystem/markdown'
 import {
@@ -35,6 +35,71 @@ describe('large-file pages', () => {
   beforeEach(async() => {
     directory = await mkdtemp(path.join(tmpdir(), 'autumnmark-large-file-'))
     pathname = path.join(directory, 'document.md')
+  })
+
+  it('prepares local edits around the middle page seam of a 1 GiB file', async() => {
+    const middle = 512 * 1024 ** 2
+    const index = middle / LARGE_FILE_PAGE_BYTES
+    const handle = await open(pathname, 'w')
+    try {
+      await handle.truncate(1024 ** 3)
+      await handle.write(Buffer.alloc(16 * 1024, 0x61), 0, 16 * 1024, 0)
+      await handle.write(Buffer.from('left\r\nright\r\n'), 0, 13, middle - 6)
+    } finally {
+      await handle.close()
+    }
+
+    const info = await probeLargeMarkdown(pathname, false, false)
+    if (!info) throw new Error('Missing disk buffer')
+    const source = { pathname, ...info }
+    const [left, right] = await readLargeFilePages(source, index - 1, 2)
+    expect(left.endByte).toBe(middle)
+    expect(right.startByte).toBe(middle)
+    const endOfLeft = left.text.replace(/\r\n/g, '\n').length
+    const replacement = ('Unicode text 中文 😀.\r\n').repeat(31000)
+    for (const position of [
+      { page: index - 1, offset: endOfLeft - 2 },
+      { page: index, offset: 0 },
+      { page: index, offset: 1 }
+    ]) {
+      const result = await prepareLargeFileEdit(source, '', {
+        kind: 'range', range: { start: position, end: position }, replacement
+      }, [], new AbortController().signal)
+      expect(result.status).toBe('ready')
+      if (result.status !== 'ready') throw new Error('Expected a local patch')
+      expect(result.changes).toHaveLength(1)
+      expect(result.changes[0]).toMatchObject({
+        basis: { index: position.page },
+        edit: { text: replacement }
+      })
+    }
+    expect((await stat(pathname)).size).toBe(1024 ** 3)
+  }, 20000)
+
+  it('reports source offsets for editable empty paragraphs between text blocks', () => {
+    const markdown = 'First\n\n\n\n\nSecond\n'
+    const { state, offsets } = parseMarkdownWithSourceOffsets(markdown, {})
+    expect(state).toMatchObject([
+      { name: 'paragraph', text: 'First' },
+      { name: 'paragraph', text: '' },
+      { name: 'paragraph', text: '' },
+      { name: 'paragraph', text: 'Second' }
+    ])
+    expect(offsets).toEqual([0, 7, 9, 10])
+  })
+
+  it('maps positions after large inline media and preserves payloads inside code', () => {
+    const image = '![Image](data:image/png;base64,' + 'A'.repeat(12 * 1024 ** 2) + ')'
+    const literal = '![Literal](data:image/png;base64,' + 'B'.repeat(128 * 1024) + ')'
+    const markdown = '# Start\n\n' + image + '\n\n~~~text\n' + literal + '\n~~~\n\n# End\n'
+    const { state, offsets } = parseMarkdownWithSourceOffsets(markdown, {})
+    expect(state).toMatchObject([
+      { name: 'atx-heading', text: '# Start' },
+      { name: 'paragraph', text: image },
+      { name: 'code-block', text: literal },
+      { name: 'atx-heading', text: '# End' }
+    ])
+    expect(offsets).toEqual([0, markdown.indexOf(image), markdown.indexOf('~~~text'), markdown.indexOf('# End')])
   })
 
   afterEach(async() => {
@@ -134,6 +199,21 @@ describe('large-file pages', () => {
     await writeFile(pathname, '# External revision\n')
     await expect(writeLargeFile(source, pathname, edits)).rejects.toThrow('changed on disk')
     expect(await readFile(pathname, 'utf8')).toBe('# External revision\n')
+  })
+
+  it('checks saved bytes when a file changes timestamps without changing size', async() => {
+    const markdown = 'Saved paragraph\n'
+    await writeFile(pathname, markdown)
+    const info = await probeLargeMarkdown(pathname)
+    if (!info) throw new Error('Missing document buffer')
+    const destination = path.join(directory, 'saved.md')
+    const { baseline } = await writeLargeFile({ pathname, ...info }, destination, '')
+    const written = await stat(destination)
+    await utimes(destination, written.atime, new Date(written.mtimeMs + 4000))
+    await expect(matchesLargeFileBaseline(destination, baseline)).resolves.toBe(true)
+
+    await writeFile(destination, 'Other paragraph\n')
+    await expect(matchesLargeFileBaseline(destination, baseline)).resolves.toBe(false)
   })
 
   it.skipIf(process.platform !== 'win32')('reads and saves after Windows changes only the metadata of a saved file', async() => {

@@ -272,7 +272,8 @@ const runCheck = async(automatic: boolean, getWindow: () => BrowserWindow | null
       return
     }
     publish({ phase: 'available', version })
-    if (announceDownload) showDialog(getWindow())
+    const ignored = readPreferences?.()?.getItem('ignoredUpdateVersion')
+    if (announceDownload && ignored !== version) showDialog(getWindow())
   } catch (error) {
     log.warn('Software update check failed:', error)
     if (generation !== dismissedNoticeGeneration) return

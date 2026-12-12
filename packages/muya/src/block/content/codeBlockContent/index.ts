@@ -455,8 +455,12 @@ class CodeBlockContent extends Content {
 
     override backspaceHandler(event: KeyboardEvent): void {
         const { start, end } = this.getCursor()!;
+        const deleteWordOrLine = event.ctrlKey || event.altKey || event.metaKey;
         if (start.offset === end.offset && start.offset === 0) {
             event.preventDefault();
+            if (deleteWordOrLine)
+                return;
+
             const { text, muya } = this;
             const state = {
                 name: 'paragraph',
@@ -470,7 +474,7 @@ class CodeBlockContent extends Content {
         }
 
         // Ctrl/Alt/Cmd+Backspace deletes a word or line: leave it to the browser (#5239).
-        if (event.ctrlKey || event.altKey || event.metaKey)
+        if (deleteWordOrLine)
             return;
 
         // Firefox needs manual deletion at a newline boundary.

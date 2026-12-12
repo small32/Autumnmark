@@ -3,10 +3,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { showOutline, launchWithMarkdown, waitForEditor, enterSourceMode, clickMenuById } from './helpers'
 
 // marktext #3580: clicking a TOC entry in SOURCE CODE mode must scroll the
-// editor to that heading and place it near the TOP of the viewport. The editor
-// runs CodeMirror with viewportMargin: Infinity, so the OUTER `.source-code`
-// container is the scrollable element — neither cm.scrollTo nor cm.scrollIntoView
-// moves it.
+// editor to that heading near the top of the outer source viewport.
 const HEADING_COUNT = 20
 const buildLongDoc = (): string => {
   const parts: string[] = []
@@ -19,12 +16,11 @@ const buildLongDoc = (): string => {
 
 const srcScrollTop = (page: Page): Promise<number> =>
   page.evaluate(() => {
-    const el = document.querySelector('.source-code') as HTMLElement | null
+    const el = document.querySelector<HTMLElement>('.source-code.source-virtual .cm-scroller, .source-code:not(.source-virtual)')
     return el ? Math.round(el.scrollTop) : -1
   })
 
-// Distance of the `# Heading Number N` source line from the top of the
-// `.source-code` viewport (CodeMirror renders all lines, so the line is in the DOM).
+// Once scrolling reaches the heading, CodeMirror renders its line in the viewport.
 const headingLineTopInViewport = (page: Page, text: string): Promise<number | null> =>
   page.evaluate((needle) => {
     const container = document.querySelector('.source-code') as HTMLElement | null
@@ -64,7 +60,7 @@ test.describe('Source Code mode: TOC click scrolls to the heading at the top', (
 
   test('clicking a deep heading scrolls down and lands it near the top', async() => {
     await page.evaluate(() => {
-      const el = document.querySelector('.source-code') as HTMLElement | null
+      const el = document.querySelector<HTMLElement>('.source-code.source-virtual .cm-scroller, .source-code:not(.source-virtual)')
       if (el) el.scrollTop = 0
     })
     await expect.poll(() => srcScrollTop(page)).toBe(0)

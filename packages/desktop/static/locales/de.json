@@ -109,7 +109,9 @@
       "closeWindow": "Fenster schließen",
       "quit": "Beenden",
       "preferences": "Einstellungen",
-      "addFolder": "Add Folder…"
+      "addFolder": "Add Folder…",
+      "recoverDrafts": "Entwürfe wiederherstellen",
+      "noDraftsToRecover": "Keine geschlossenen Entwürfe zum Wiederherstellen"
     },
     "edit": {
       "edit": "Bearbeiten",
@@ -503,7 +505,8 @@
       "themes": {
         "academic": "Akademisch",
         "default": "GitHub (Standard)",
-        "liber": "Liber"
+        "liber": "Liber",
+        "editor": "Aktuelles Editor-Design"
       }
     }
   },
@@ -661,7 +664,9 @@
         "title": "Code-Block",
         "fontSize": "Schriftgröße für Codeblöcke",
         "showLineNumbers": "Zeilennummern anzeigen",
-        "removeEmptyLines": "Leere Zeilen entfernen"
+        "removeEmptyLines": "Leere Zeilen entfernen",
+        "theme": "Design für Codeblöcke",
+        "followAppTheme": "App-Design folgen"
       },
       "writingBehavior": {
         "title": "Schreibeinstellungen",
@@ -1309,7 +1314,24 @@
     "available": "Version {version} ist auf GitHub Release verfügbar.",
     "openRelease": "Release ansehen",
     "download": "Herunterladen und installieren",
-    "cancel": "Download abbrechen"
+    "cancel": "Download abbrechen",
+    "automatic": "Automatische Updates",
+    "automaticOn": "Updates im Hintergrund suchen und herunterladen. Vor der Installation wirst du gefragt.",
+    "automaticOff": "Du kannst hier oder im Hilfemenü manuell nach Updates suchen.",
+    "unsupported": "Diese Version unterstützt keine Updates in der App. Nutze den ursprünglichen Installationsweg.",
+    "currentVersion": "Aktuelle Version {version}",
+    "settings": "Update-Einstellungen",
+    "turnOff": "Automatische Updates deaktivieren?",
+    "turnOffAction": "Automatische Updates deaktivieren",
+    "turnOffDetail": "AutumnMark sucht und lädt im Hintergrund keine Updates mehr und zeigt keine Update-Hinweise mehr an. Du kannst manuell nach Updates suchen.",
+    "turnOffChecking": "Die Suche im Hintergrund wird beendet.",
+    "turnOffDownloading": "Der Download im Hintergrund wird beendet.",
+    "turnOffReady": "Das heruntergeladene Installationsprogramm bleibt verfügbar. Du kannst es nach einer manuellen Suche installieren.",
+    "saveFailed": "Die Update-Einstellungen konnten nicht gespeichert werden. Versuche es erneut.",
+    "ignoreVersion": "Diese Version ignorieren",
+    "ignoredReady": "Updates für diese Version werden im Hintergrund übersprungen. Du kannst sie hier manuell installieren.",
+    "ignoredNotice": "Version {version} wurde ignoriert.",
+    "ignoredNoticeWithReminder": "Version {version} wurde ignoriert. Sobald eine neuere Version verfügbar ist, wirst du benachrichtigt."
   },
   "notifications": {
     "defaultMessage": "Standardnachricht",
@@ -1427,6 +1449,7 @@
     "replacementApply": "Ersetzungen werden angewendet…",
     "editLimit": "Speichere die ausstehenden Änderungen, bevor du weiteren Text hinzufügst.",
     "reopen": "Die Datei wurde auf dem Datenträger geändert. Öffne sie erneut, um den aktuellen Stand zu laden.",
-    "exportLimit": "Das Dokument ist für das gewählte Export- oder Druckformat zu groß."
+    "exportLimit": "Das Dokument ist für das gewählte Export- oder Druckformat zu groß.",
+    "singleEditLimit": "Diese Änderung ist zu groß für den Wiederherstellungsentwurf. Verkleinere die Änderung und versuche es erneut."
   }
 }

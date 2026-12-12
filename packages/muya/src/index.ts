@@ -1,5 +1,5 @@
 export type { IHeadingFoldState } from './block/folding';
-export type { IRenderedScrollAnchor } from './block/scrollPage';
+export type { IRenderedScrollAnchor, IViewportOverlap } from './block/scrollPage';
 export type { IClipboardImageCopy } from './clipboard/image';
 export { imageDocumentMarkdown } from './clipboard/markdownSource';
 export { embeddedImageDestination, findDocumentImages, findLinkedDocumentMedia, findPastedImageSources } from './clipboard/pastedImageSources';

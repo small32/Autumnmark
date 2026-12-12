@@ -109,7 +109,9 @@
       "closeWindow": "關閉視窗",
       "quit": "退出",
       "preferences": "偏好設定",
-      "addFolder": "加入資料夾…"
+      "addFolder": "加入資料夾…",
+      "recoverDrafts": "復原草稿",
+      "noDraftsToRecover": "沒有可復原的已關閉草稿"
     },
     "edit": {
       "edit": "編輯",
@@ -503,7 +505,8 @@
       "themes": {
         "academic": "學術",
         "default": "GitHub（預設）",
-        "liber": "Liber"
+        "liber": "Liber",
+        "editor": "目前的編輯器主題"
       }
     }
   },
@@ -661,7 +664,9 @@
         "title": "程式碼區塊",
         "fontSize": "程式碼區塊字型大小",
         "showLineNumbers": "顯示行號",
-        "removeEmptyLines": "移除空行"
+        "removeEmptyLines": "移除空行",
+        "theme": "程式碼區塊主題",
+        "followAppTheme": "跟隨應用程式主題"
       },
       "writingBehavior": {
         "title": "寫作偏好",
@@ -1309,7 +1314,24 @@
     "available": "GitHub Release 已發布新版本 {version}。",
     "openRelease": "查看發布頁",
     "download": "下載並安裝",
-    "cancel": "取消下載"
+    "cancel": "取消下載",
+    "automatic": "自動更新",
+    "automaticOn": "在背景檢查並下載新版本，安裝前會請你確認。",
+    "automaticOff": "需要更新時，可在這裡或透過「說明」選單手動檢查更新。",
+    "unsupported": "這個安裝套件不支援應用程式內更新，請透過原安裝管道更新。",
+    "currentVersion": "目前版本 {version}",
+    "settings": "更新設定",
+    "turnOff": "關閉自動更新？",
+    "turnOffAction": "關閉自動更新",
+    "turnOffDetail": "關閉後，AutumnMark 將停止在背景檢查、下載及提醒更新。你可以手動檢查更新。",
+    "turnOffChecking": "這次的背景檢查將停止。",
+    "turnOffDownloading": "這次的背景下載將停止。",
+    "turnOffReady": "已下載的安裝套件將保留。手動檢查時可以安裝。",
+    "saveFailed": "無法儲存更新設定，請再試一次。",
+    "ignoreVersion": "忽略此版本",
+    "ignoredReady": "已忽略此版本的背景更新。你可以在這裡手動安裝。",
+    "ignoredNotice": "已忽略 {version} 版本。",
+    "ignoredNoticeWithReminder": "已忽略 {version} 版本。發現較新版本時會再次提醒。"
   },
   "notifications": {
     "defaultMessage": "預設訊息",
@@ -1427,6 +1449,7 @@
     "replacementApply": "正在套用取代…",
     "editLimit": "請先儲存現有變更，再繼續新增文字。",
     "reopen": "磁碟上的檔案已變更。請重新開啟以載入目前版本。",
-    "exportLimit": "文件過大，無法依選取的格式匯出或列印。"
+    "exportLimit": "文件過大，無法依選取的格式匯出或列印。",
+    "singleEditLimit": "這次變更過大，無法寫入復原草稿。請縮小編輯範圍後再試一次。"
   }
 }

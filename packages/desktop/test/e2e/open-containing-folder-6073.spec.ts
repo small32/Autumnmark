@@ -192,7 +192,7 @@ test('appends file locations to the editor menu on blank lines, line ends and ma
   await showOutline(app, page)
   await enterSourceMode(page, app)
   const sourceItems = ['Cut', 'Copy', 'Paste', ...backgroundItems]
-  const sourceLine = page.locator('.CodeMirror-code pre.CodeMirror-line').first()
+  const sourceLine = page.locator('.CodeMirror-code .CodeMirror-line').first()
   const sourceEnd = await sourceLine.evaluate(line => ({ x: line.clientWidth - 12, y: Math.floor(line.clientHeight / 2) }))
   await sourceLine.click({ button: 'right', position: sourceEnd })
   await expect.poll(async() => (await menuState()).items).toEqual(sourceItems)

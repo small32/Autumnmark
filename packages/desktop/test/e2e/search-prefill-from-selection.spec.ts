@@ -12,9 +12,8 @@ test.describe('Find bar prefill from selection', () => {
   let page: Page
 
   test.beforeAll(async() => {
-    const launched = await launchWithMarkdown(
-      '# Find test\n\nThe lazy dog watches the quick brown fox.\n'
-    )
+    // Windows includes a following space in a double-click selection.
+    const launched = await launchWithMarkdown('# Find test\n\nThe quick brown fox.\n')
     app = launched.app
     page = launched.page
     await focusEditor(page)

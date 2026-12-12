@@ -91,7 +91,7 @@ class Clipboard {
             event.stopPropagation();
 
             const isCut = event.type === 'cut';
-            if (isCut && this.muya.isReadOnly)
+            if (isCut && !this.muya.isEditable)
                 return;
 
             this.copyHandler(event);
@@ -101,7 +101,7 @@ class Clipboard {
         };
 
         const keydownHandler = (event: Event) => {
-            if (this.muya.isReadOnly)
+            if (!this.muya.isEditable)
                 return;
             if (!ownsEvent() || !isKeyboardEvent(event))
                 return;
@@ -140,7 +140,7 @@ class Clipboard {
         };
 
         const beforeInputHandler = (event: Event) => {
-            if (this.muya.isReadOnly)
+            if (!this.muya.isEditable)
                 return;
             if (!ownsEvent() || !isInputEvent(event) || !event.cancelable)
                 return;
@@ -214,7 +214,7 @@ class Clipboard {
         const before = this.selection.getSelectionState();
         try {
             const html = await markdown;
-            if (!html || !target || !this.muya.isBlockInDocument(target) || this.muya.isReadOnly
+            if (!html || !target || !this.muya.isBlockInDocument(target) || !this.muya.isEditable
                 || target.text !== original || !equalSelections(before, this.selection.getSelectionState())) {
                 return;
             }
@@ -279,7 +279,7 @@ class Clipboard {
         const table = this._tableAtCaret;
         const target = table ?? this.selection.getTextSelection()?.anchor.block;
         const text = await this._readClipboardText();
-        if (!text || this.muya.isReadOnly || !this.muya.isBlockInDocument(target))
+        if (!text || !this.muya.isEditable || !this.muya.isBlockInDocument(target))
             return;
         if ((this._tableAtCaret ?? this.selection.getTextSelection()?.anchor.block) !== target)
             return;

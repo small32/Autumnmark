@@ -18,6 +18,7 @@ import { parseFenceLine } from '../utils/fenceLine';
 import { toListDelimiter } from '../utils/listMarker';
 import logger from '../utils/logger';
 import { lexBlock } from '../utils/marked/lexBlock';
+import { projectMarkdownMedia } from './mediaProjection';
 
 const debug = logger('import markdown: ');
 
@@ -32,6 +33,8 @@ export interface IMarkdownToStateOptions {
     multilineBlockquote: boolean;
     githubAlerts: boolean;
     fancyLists: boolean;
+    preserveLeadingEmptyParagraphs?: boolean;
+    preserveTrailingEmptyParagraphs?: boolean;
 };
 
 const DEFAULT_OPTIONS: IMarkdownToStateOptions = {
@@ -45,6 +48,8 @@ const DEFAULT_OPTIONS: IMarkdownToStateOptions = {
     multilineBlockquote: false,
     githubAlerts: false,
     fancyLists: false,
+    preserveLeadingEmptyParagraphs: true,
+    preserveTrailingEmptyParagraphs: true,
 };
 
 export function getMarkdownToStateOptions(options: Partial<IMarkdownToStateOptions>): IMarkdownToStateOptions {
@@ -66,8 +71,10 @@ export interface IParsedMarkdown {
 /** Pair each root state with its UTF-16 offset in the LF-normalized input. */
 export function parseMarkdownWithSourceOffsets(markdown: string, options: Partial<IMarkdownToStateOptions>) {
     const offsets: Array<number | null> = [];
-    const state = new MarkdownToState(options).generate(markdown.replace(/\r\n?/g, '\n'), offsets);
-    return { state, offsets };
+    const source = markdown.replace(/\r\n?/g, '\n');
+    const projection = projectMarkdownMedia(source);
+    const state = new MarkdownToState(options).generate(projection?.markdown ?? source, offsets);
+    return projection?.restore(state, offsets) ?? { state, offsets };
 }
 
 function sourceTokenOffsets(tokens: TLexedToken[], markdown: string): Map<TBlockToken, number> {
@@ -77,7 +84,7 @@ function sourceTokenOffsets(tokens: TLexedToken[], markdown: string): Map<TBlock
         // A mixed list can produce several root blocks that share the original token's raw text.
         const parts = token.type === 'list' ? token.items : [token];
         for (const part of parts) {
-            const raw = part.raw.trimEnd();
+            const raw = token.type === 'space' ? part.raw : part.raw.trimEnd();
             if (!raw)
                 continue;
             const start = markdown.indexOf(raw, end);
@@ -110,7 +117,8 @@ export class MarkdownToState {
     }
 
     private _convertMarkdownToState(markdown: string, offsets?: Array<number | null>): TState[] {
-        const { trimUnnecessaryCodeBlockEmptyLines, ...lexOptions } = getMarkdownToStateOptions(this._options);
+        const { trimUnnecessaryCodeBlockEmptyLines, preserveLeadingEmptyParagraphs, preserveTrailingEmptyParagraphs, ...lexOptions }
+            = getMarkdownToStateOptions(this._options);
 
         // Synthetic block-end markers make this stream wider than the lexer output.
         const tokens = lexBlock(markdown, lexOptions);
@@ -122,9 +130,15 @@ export class MarkdownToState {
         for (let i = tokens.length - 1; i >= 0; i--)
             stack.push(tokens[i]!);
         const parentStack: TState[][] = [states];
+        const document = { preserveLeadingEmptyParagraphs, preserveTrailingEmptyParagraphs, offsets };
 
         while (stack.length > 0) {
             const token = stack.pop()!;
+            if (token.type === 'space') {
+                const parent = parentStack[parentStack.length - 1]!;
+                this._handleSpaceToken(token.raw, parent, stack.at(-1), tokenOffsets?.get(token), parent === states ? document : undefined);
+                continue;
+            }
             const before = states.length;
             if (CONTAINER_TOKEN_TYPES.has(token.type))
                 this._handleContainerToken(token, parentStack, stack);
@@ -137,6 +151,53 @@ export class MarkdownToState {
         if (states.length === 0)
             offsets?.push(0);
         return states.length ? states : [{ name: 'paragraph', text: '' }];
+    }
+
+    private _handleSpaceToken(
+        raw: string,
+        parent: TState[],
+        next: TBlockToken | undefined,
+        start: number | undefined,
+        document?: Pick<IMarkdownToStateOptions, 'preserveLeadingEmptyParagraphs' | 'preserveTrailingEmptyParagraphs'> & {
+            offsets?: Array<number | null>;
+        },
+    ) {
+        const hasPrevious = parent.length > 0;
+        const hasNext = !!next && next.type !== 'block-end';
+        if ((!hasPrevious && !document?.preserveLeadingEmptyParagraphs) || (!hasNext && !document?.preserveTrailingEmptyParagraphs))
+            return;
+
+        if (!hasPrevious && !hasNext) {
+            parent.push({ name: 'paragraph', text: '' });
+            document?.offsets?.push(0);
+        }
+        // At EOF only the preceding line needs a terminator, including the
+        // initial editable paragraph in a document containing only blank lines.
+        const separatorLength = hasNext ? (hasPrevious ? 2 : 0) : 1;
+        this._appendEmptyParagraphs(parent, raw, separatorLength, document?.offsets, start);
+    }
+
+    private _appendEmptyParagraphs(
+        parent: TState[],
+        raw: string,
+        separatorLength: number,
+        offsets: Array<number | null> | undefined,
+        start: number | undefined,
+    ) {
+        if (raw.length <= separatorLength)
+            return;
+
+        // Muya writes two additional line endings per empty paragraph. Preserve an odd remainder
+        // so opening and saving Markdown written elsewhere does not add a line ending.
+        const lineEnds = [...raw.matchAll(/\n/g)];
+        for (let i = separatorLength; i < lineEnds.length; i += 2) {
+            const singleBlankLine = i + 1 === lineEnds.length;
+            parent.push(singleBlankLine
+                ? { name: 'paragraph', text: '', meta: { singleBlankLine } }
+                : { name: 'paragraph', text: '' });
+            const previousLine = lineEnds[i - 1];
+            offsets?.push(start === undefined ? null : start + (previousLine ? previousLine.index + 1 : 0));
+        }
     }
 
     private _pushReversed(stack: TBlockToken[], items: readonly TBlockToken[]) {
@@ -430,10 +491,6 @@ export class MarkdownToState {
                 break;
             }
 
-            case 'space': {
-                break;
-            }
-
             case 'def': {
                 // Keep reference definitions as raw paragraph text for rendering and lossless Markdown round-trips.
                 state = {
@@ -504,7 +561,6 @@ export class MarkdownToState {
     ): TState {
         const { codeBlockStyle, text, lang: infoString = '', raw = '' } = token;
         // Marked includes the final line terminator for indented code.
-        const codeText = codeBlockStyle === 'indented' ? text.replace(/\n$/, '') : text;
         // Read the opening fence itself so its character (` or ~) and
         // run length both survive the round trip (CommonMark §4.5).
         const fence = parseFenceLine(raw);
@@ -516,7 +572,8 @@ export class MarkdownToState {
         const isFenced = (codeBlockStyle as 'indented' | 'fenced' | undefined) === 'fenced';
         const input = isFenced && isInputFence(info);
 
-        let value = input ? text : codeText;
+        // Marked excludes the line break before a closing fence, so a trailing newline represents a blank row.
+        let value = isFenced ? text : text.replace(/\n$/, '');
         // Fix: #1265.
         if (
             !input && trimUnnecessaryCodeBlockEmptyLines

@@ -17,6 +17,7 @@ export interface ExportStyledHtmlOptions {
   footer?: HeaderFooterPart | null
   headerFooterStyled?: boolean
   dir?: string
+  editorTheme?: { css: string; dark: boolean; useThemeFont: boolean }
 }
 
 export interface BufferedPdfRequest {

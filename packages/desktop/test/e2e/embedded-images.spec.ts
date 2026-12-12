@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import type CodeMirror from 'codemirror'
+import type * as CodeMirror from '@/codeMirror'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -131,7 +131,8 @@ test('embedded images survive save and mode changes and delete in one keystroke'
     await enterSourceMode(page, app)
     const chip = page.locator('.CodeMirror .embedded-image-chip')
     await expect(chip).toHaveCount(1)
-    await expect(chip).toHaveCSS('color', await chip.evaluate(el => getComputedStyle(el.parentElement!).color))
+    const sourceColor = await page.locator('.source-code .CodeMirror').evaluate(editor => getComputedStyle(editor).color)
+    await expect(chip).toHaveCSS('color', sourceColor)
     await expect(page.locator('.CodeMirror-code')).not.toContainText(png)
     expect((await getMarkdownContent(page, app)).trim()).toBe(markdown)
     await page.locator('.CodeMirror').evaluate(node => {
@@ -539,7 +540,7 @@ async function pasteDocument(target: Locator, content: string, format = 'text/pl
   await target.evaluate((node, { content, format }) => {
     const transfer = new DataTransfer()
     transfer.setData(format, content)
-    const input = node.querySelector('textarea') ?? node
+    const input = node.querySelector('.cm-content') ?? node
     input.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: transfer }))
   }, { content, format })
 }

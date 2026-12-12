@@ -65,6 +65,55 @@ test.describe('Parity PG2 — WYSIWYG caret restored after a source-mode edit', 
     expect(enclosingText).toContain('third para')
     await app.close()
   })
+
+  test('hands focus to both editors and returns a source EOF caret to the final code block', async() => {
+    const { app, page } = await launchWithMarkdown('Start\n\n```js\nconst count = 1\n```\n')
+    const rendered = page.locator('.editor-wrapper:not(.source) .mu-editor')
+    const input = page.locator('.source-code .cm-content')
+    const code = rendered.locator('.mu-codeblock-content')
+    try {
+      await code.click()
+      await page.keyboard.press('End')
+      await expect(rendered).toBeFocused()
+      for (const { line, ch } of [{ line: 4, ch: 1 }, { line: 5, ch: 0 }]) {
+        await enterSourceMode(page, app)
+        await expect(input, `focus entering source before placing the cursor on line ${line + 1}`).toBeFocused()
+        await page.locator('.source-code .CodeMirror').evaluate((el, position) => {
+          const root = el as HTMLElement & { CodeMirror?: { setCursor(position: { line: number; ch: number }): void } }
+          if (!root.CodeMirror) throw new Error('Source editor was not initialized')
+          root.CodeMirror.setCursor(position)
+        }, { line, ch })
+        await exitSourceMode(page, app)
+        await expect(rendered).toBeFocused()
+        await expect.poll(() => code.evaluate(el => el.contains(document.getSelection()?.focusNode ?? null))).toBe(true)
+      }
+      await page.keyboard.insertText(' + 1')
+      await expect(code).toHaveText('const count = 1 + 1')
+    } finally {
+      await app.close()
+    }
+  })
+
+  test('keeps the source caret inside a literal fence at the end of an unclosed code block', async() => {
+    const { app, page } = await launchWithMarkdown('Start\n\n````txt\nprefix\n```\n')
+    const code = page.locator('.editor-wrapper:not(.source) .mu-codeblock-content')
+    try {
+      await code.click()
+      await enterSourceMode(page, app)
+      await expect(page.locator('.source-code .cm-content')).toBeFocused()
+      await page.locator('.source-code .CodeMirror').evaluate(el => {
+        const root = el as HTMLElement & { CodeMirror?: { setCursor(position: { line: number; ch: number }): void } }
+        if (!root.CodeMirror) throw new Error('Source editor was not initialized')
+        root.CodeMirror.setCursor({ line: 4, ch: 1 })
+      })
+      await exitSourceMode(page, app)
+      await expect.poll(() => code.evaluate(el => el.contains(document.getSelection()?.focusNode ?? null))).toBe(true)
+      await page.keyboard.insertText('x')
+      await expect(code).toHaveJSProperty('textContent', 'prefix\n`x``')
+    } finally {
+      await app.close()
+    }
+  })
 })
 
 test.describe('Parity PG14 — first undo after source mode reverts the edit in one step', () => {

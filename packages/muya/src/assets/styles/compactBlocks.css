@@ -212,7 +212,8 @@
 
 @media print {
     .mu-language-input,
-    .mu-compact-toggle {
+    .mu-compact-toggle,
+    .mu-code-settings {
         display: none;
     }
 }
@@ -363,13 +364,58 @@
         overflow: clip;
     }
 
-    .mu-editor .mu-code-block > .mu-code-copy {
-        position: relative;
+    .mu-editor .mu-code-block:has(> .mu-code-settings) {
+        grid-template-columns: minmax(0, 1fr) auto auto;
+    }
 
+    .mu-editor .mu-code-block:has(> .mu-code-settings) > .mu-code-copy {
+        grid-column: 3;
+    }
+
+    .mu-code-settings {
+        z-index: 1;
+
+        display: grid;
         grid-area: 1 / 2;
+        width: 24px;
+        height: 24px;
+        padding: 0;
 
-        opacity: 1;
-        inset: auto;
+        color: var(--icon-color);
+        font:
+            16px/1 system-ui,
+            sans-serif;
+
+        background: transparent;
+        border: 0;
+        border-radius: 4px;
+        cursor: pointer;
+
+        user-select: none;
+        place-items: center;
+    }
+
+    .mu-code-settings:is(:hover, :focus-visible) {
+        background: var(--float-hover-color);
+    }
+
+    .mu-input-box > .mu-code-settings {
+        display: none;
+    }
+
+    .mu-editor .mu-code-block > .mu-code-block-title {
+        grid-area: 1 / 1 / 2 / -1;
+        min-width: 0;
+        margin: 0 max(30%, 30px);
+        padding: 0;
+        overflow: hidden;
+        font-size: 13px;
+        font-weight: 500;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        background: transparent;
+        pointer-events: none;
+        user-select: none;
     }
 
     .mu-editor .mu-code-block > .mu-code {

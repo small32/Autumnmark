@@ -109,7 +109,9 @@
       "closeWindow": "Fermer la fenêtre",
       "quit": "Quitter",
       "preferences": "Préférences",
-      "addFolder": "Add Folder…"
+      "addFolder": "Add Folder…",
+      "recoverDrafts": "Récupérer les brouillons",
+      "noDraftsToRecover": "Aucun brouillon fermé à récupérer"
     },
     "edit": {
       "edit": "Édition",
@@ -503,7 +505,8 @@
       "themes": {
         "academic": "Académique",
         "default": "GitHub (par défaut)",
-        "liber": "Liber"
+        "liber": "Liber",
+        "editor": "Thème actuel de l’éditeur"
       }
     }
   },
@@ -661,7 +664,9 @@
         "title": "Bloc de code",
         "fontSize": "Taille de police des blocs de code",
         "showLineNumbers": "Afficher les numéros de ligne",
-        "removeEmptyLines": "Supprimer les lignes vides"
+        "removeEmptyLines": "Supprimer les lignes vides",
+        "theme": "Thème des blocs de code",
+        "followAppTheme": "Suivre le thème de l'application"
       },
       "writingBehavior": {
         "title": "Préférences de rédaction",
@@ -1309,7 +1314,24 @@
     "available": "La version {version} est disponible sur GitHub Release.",
     "openRelease": "Voir la version",
     "download": "Télécharger et installer",
-    "cancel": "Annuler le téléchargement"
+    "cancel": "Annuler le téléchargement",
+    "automatic": "Mises à jour automatiques",
+    "automaticOn": "Recherche et télécharge les mises à jour en arrière-plan. Une confirmation sera demandée avant l’installation.",
+    "automaticOff": "Vous pouvez rechercher les mises à jour ici ou depuis le menu Aide.",
+    "unsupported": "Cette version ne prend pas en charge les mises à jour intégrées. Utilisez le canal d’installation d’origine.",
+    "currentVersion": "Version actuelle {version}",
+    "settings": "Paramètres de mise à jour",
+    "turnOff": "Désactiver les mises à jour automatiques ?",
+    "turnOffAction": "Désactiver les mises à jour automatiques",
+    "turnOffDetail": "AutumnMark arrêtera de rechercher et de télécharger les mises à jour en arrière-plan et d’afficher les notifications. Vous pouvez rechercher les mises à jour manuellement.",
+    "turnOffChecking": "La recherche en arrière-plan va s’arrêter.",
+    "turnOffDownloading": "Le téléchargement en arrière-plan va s’arrêter.",
+    "turnOffReady": "Le programme d’installation téléchargé sera conservé. Vous pourrez l’installer après une recherche manuelle.",
+    "saveFailed": "Impossible d’enregistrer les paramètres de mise à jour. Réessayez.",
+    "ignoreVersion": "Ignorer cette version",
+    "ignoredReady": "La mise à jour en arrière-plan de cette version est ignorée. Vous pouvez l’installer manuellement ici.",
+    "ignoredNotice": "Version {version} ignorée.",
+    "ignoredNoticeWithReminder": "Version {version} ignorée. Vous serez averti lorsqu’une version plus récente sera disponible."
   },
   "notifications": {
     "defaultMessage": "Message par défaut",
@@ -1427,6 +1449,7 @@
     "replacementApply": "Application des remplacements…",
     "editLimit": "Enregistrez les modifications en cours avant de continuer à ajouter du texte.",
     "reopen": "Le fichier a changé sur le disque. Rouvrez-le pour charger la version actuelle.",
-    "exportLimit": "Le document est trop volumineux pour le format d’exportation ou d’impression choisi."
+    "exportLimit": "Le document est trop volumineux pour le format d’exportation ou d’impression choisi.",
+    "singleEditLimit": "Cette modification est trop volumineuse pour être enregistrée dans un brouillon de récupération. Limitez la taille de la modification et réessayez."
   }
 }

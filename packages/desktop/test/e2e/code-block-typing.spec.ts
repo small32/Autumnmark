@@ -1,10 +1,12 @@
 import { expect, test } from '@playwright/test'
+import { readFileSync } from 'node:fs'
 import type { ElectronApplication, Page } from 'playwright'
 import {
   launchWithMarkdown,
   getMarkdownContent,
   setSourceMarkdown,
-  placeCaretInEditor
+  placeCaretInEditor,
+  sendIpcToRenderer
 } from './helpers'
 
 // Item 95 — the live REAL-keyboard path that converts a paragraph into a
@@ -73,4 +75,34 @@ test.describe('Code block typing — real-keyboard fenced conversion (item 95)',
 
     await expect.poll(() => getMarkdownContent(page, app)).toContain('```js')
   })
+})
+
+test('deleting code at the document tail preserves the fences when saved', async() => {
+  const { app, page, filePath } = await launchWithMarkdown('First paragraph\n\nFinal paragraph\n', {
+    preferences: { autoSave: false }
+  })
+  const editor = page.locator('.editor-wrapper:not(.source) .mu-editor')
+  try {
+    await editor.locator('.mu-paragraph-content').last().click()
+    await page.keyboard.press('End')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('```')
+    await page.keyboard.press('Enter')
+    const code = editor.locator('pre.mu-fenced-code .mu-codeblock-content')
+    await expect(code).toBeVisible()
+    await page.keyboard.type('first line')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('second line')
+    await page.keyboard.press('Shift+Home')
+    await page.keyboard.press('Backspace')
+    await expect(code).toHaveJSProperty('textContent', 'first line\n')
+    await page.keyboard.press('ArrowUp')
+    await page.keyboard.press('Home')
+    await page.keyboard.press(process.platform === 'darwin' ? 'Alt+Backspace' : 'Control+Backspace')
+    await expect(code).toHaveJSProperty('textContent', 'first line\n')
+    await sendIpcToRenderer(app, 'mt::editor-ask-file-save')
+    await expect.poll(() => readFileSync(filePath, 'utf8')).toMatch(/```\nfirst line\n\n```\n$/)
+  } finally {
+    await app.close()
+  }
 })

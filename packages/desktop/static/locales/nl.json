@@ -109,7 +109,9 @@
       "closeWindow": "Venster sluiten",
       "quit": "Afsluiten",
       "preferences": "Voorkeuren",
-      "addFolder": "Add Folder…"
+      "addFolder": "Add Folder…",
+      "recoverDrafts": "Concepten herstellen",
+      "noDraftsToRecover": "Geen gesloten concepten om te herstellen"
     },
     "edit": {
       "edit": "Bewerken",
@@ -503,7 +505,8 @@
       "themes": {
         "academic": "Academisch",
         "default": "GitHub (Standaard)",
-        "liber": "Liber"
+        "liber": "Liber",
+        "editor": "Huidig editorthema"
       }
     }
   },
@@ -661,7 +664,9 @@
         "title": "Codeblok",
         "fontSize": "Lettergrootte van codeblokken",
         "showLineNumbers": "Regelnummers tonen",
-        "removeEmptyLines": "Lege regels verwijderen"
+        "removeEmptyLines": "Lege regels verwijderen",
+        "theme": "Thema voor codeblokken",
+        "followAppTheme": "App-thema volgen"
       },
       "writingBehavior": {
         "title": "Schrijfvoorkeuren",
@@ -1309,7 +1314,24 @@
     "available": "Versie {version} is beschikbaar op GitHub Release.",
     "openRelease": "Release bekijken",
     "download": "Downloaden en installeren",
-    "cancel": "Download annuleren"
+    "cancel": "Download annuleren",
+    "automatic": "Automatische updates",
+    "automaticOn": "Zoek en download updates op de achtergrond. Voor de installatie wordt om bevestiging gevraagd.",
+    "automaticOff": "Je kunt hier of via het menu Help handmatig op updates controleren.",
+    "unsupported": "Deze versie ondersteunt geen updates vanuit de app. Gebruik het oorspronkelijke installatiekanaal.",
+    "currentVersion": "Huidige versie {version}",
+    "settings": "Update-instellingen",
+    "turnOff": "Automatische updates uitschakelen?",
+    "turnOffAction": "Automatische updates uitschakelen",
+    "turnOffDetail": "AutumnMark stopt met zoeken naar en downloaden van updates op de achtergrond en met het tonen van updatemeldingen. Je kunt handmatig op updates controleren.",
+    "turnOffChecking": "De controle op de achtergrond wordt gestopt.",
+    "turnOffDownloading": "De download op de achtergrond wordt gestopt.",
+    "turnOffReady": "Het gedownloade installatieprogramma blijft beschikbaar. Je kunt het na een handmatige controle installeren.",
+    "saveFailed": "De update-instellingen konden niet worden opgeslagen. Probeer het opnieuw.",
+    "ignoreVersion": "Deze versie overslaan",
+    "ignoredReady": "Updates op de achtergrond voor deze versie worden overgeslagen. Je kunt deze versie hier handmatig installeren.",
+    "ignoredNotice": "Versie {version} is overgeslagen.",
+    "ignoredNoticeWithReminder": "Versie {version} is overgeslagen. Je krijgt een melding zodra er een nieuwere versie beschikbaar is."
   },
   "notifications": {
     "defaultMessage": "Standaardbericht",
@@ -1427,6 +1449,7 @@
     "replacementApply": "Vervangingen toepassen…",
     "editLimit": "Sla de openstaande wijzigingen op voordat je meer tekst toevoegt.",
     "reopen": "Het bestand op schijf is gewijzigd. Open het opnieuw om de huidige versie te laden.",
-    "exportLimit": "Het document is te groot voor de gekozen export- of afdrukindeling."
+    "exportLimit": "Het document is te groot voor de gekozen export- of afdrukindeling.",
+    "singleEditLimit": "Deze wijziging is te groot om in een hersteldocument op te slaan. Maak een kleinere wijziging en probeer het opnieuw."
   }
 }

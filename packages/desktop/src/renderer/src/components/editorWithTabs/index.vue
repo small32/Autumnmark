@@ -13,7 +13,6 @@
       :key="store.currentFile?.id"
       ref="formatToolbar"
       v-model:expanded="formatToolbarExpanded"
-      :arrow-position="formatToolbarArrow"
       :html-enabled="preferences.isHtmlEnabled"
       :saving-visibility="formatToolbarSaving"
       :state="formatToolbarState"
@@ -31,6 +30,7 @@
       >
         <editor
           ref="renderedEditor"
+          :source-search="sourceEditor?.sourceSearch"
           :format-toolbar-expanded="formatToolbarActive"
           :image-menu-item="imageMenuItem"
           :markdown="markdown"
@@ -67,7 +67,7 @@
           @large-file-select-all="renderedEditor?.largeFileSelectAll()"
           @large-file-pointer-down="renderedEditor?.largeFilePointerDown($event)"
           @large-file-composition="forwardBufferedComposition"
-          @large-file-scroll-interaction="renderedEditor?.takeLargeFileScrollControl()"
+          @large-file-scroll-interaction="renderedEditor?.takeLargeFileScrollControl(true)"
           @large-file-undo="renderedEditor?.undoLargeFile($event)"
         />
         <split-preview
@@ -79,10 +79,12 @@
           :text-direction="textDirection"
           :get-source-view="sourceEditor?.getScrollView"
           :large-file-starts-document="activeSourceWindow?.startsDocument"
+          :large-file-ends-document="activeSourceWindow?.endsDocument"
           :large-file-syntax="activeSourceWindow && largeFileSyntax"
           :large-file-revision="activeSourceWindow?.revision"
           :large-file-at-end="activeSourceWindow?.end"
-          @wheel.capture.passive="renderedEditor?.takeLargeFileScrollControl()"
+          :large-file-scrolling="activeSourceWindow?.scrolling"
+          @wheel.capture.passive="renderedEditor?.takeLargeFileScrollControl(true)"
           @pointerdown.capture="renderedEditor?.takeLargeFileScrollControl()"
           @keydown.capture="renderedEditor?.takeLargeFileScrollControl()"
         />
@@ -216,6 +218,10 @@
         />
       </div>
     </div>
+    <code-block-theme-menu
+      v-if="store.currentFile && (!sourceCode || showSplitPreview)"
+      :key="store.currentFile.id"
+    />
     <heading-link-picker v-if="headingLink" :request="headingLink" @close="headingLink = null" />
     <embedded-image-dialog
       v-if="embeddedImage"
@@ -243,6 +249,7 @@ import { documentVideos } from '@/util/videoAttachments'
 import EmbeddedImageDialog from './embeddedImageDialog.vue'
 import { dragOriginal, showImageMenu, type EmbeddedTab, reportImageError } from '@/util/embeddedImageActions'
 import HeadingLinkPicker from './headingLinkPicker.vue'
+import CodeBlockThemeMenu from './codeBlockThemeMenu.vue'
 import type { HeadingLinkRequest } from '@/util/headingLinks'
 import Editor from './editor.vue'
 import SourceCode from './sourceCode.vue'
@@ -326,7 +333,10 @@ function showLargeFileSource(view: LargeFileSourceWindow): void {
   largeFileSyntax.value = view.syntax
   largeFileWindow.value = view
   void nextTick(() => {
-    if (view === largeFileWindow.value && props.sourceCode) showLargeFileMounted(view.documentId)
+    if (view !== activeSourceWindow.value || !props.sourceCode) return
+    showLargeFileMounted(view.documentId)
+    // The source viewport can take DOM focus once document opening releases inert.
+    if (view.focus && !documentBody.value?.inert) sourceEditor.value?.focusBufferedWindow(view)
   })
 }
 
@@ -494,11 +504,6 @@ const {
   startResize: startSplitResize, moveResize: moveSplitResize, endResize: endSplitResize,
   resizeWithKeyboard: resizeSplitWithKeyboard
 } = useSplitResize(documentBody, showSplitPreview, () => props.splitSourcePosition === 'right')
-const formatToolbarArrow = computed(() => {
-  if (!showSplitPreview.value) return 50
-  const sourceMidpoint = splitSourceRatio.value * 50
-  return props.splitSourcePosition === 'right' ? 100 - sourceMidpoint : sourceMidpoint
-})
 const sourceEditor = ref<InstanceType<typeof SourceCode> | null>(null)
 const renderedEditor = ref<InstanceType<typeof Editor> | null>(null)
 const splitPreviewView = ref<InstanceType<typeof SplitPreview> | null>(null)
@@ -888,7 +893,8 @@ watch([() => props.sourceCode, () => store.currentFile?.id, () => store.currentF
   pointer-events: none;
 }
 .document-loading.document-seeking {
-  background: color-mix(in srgb, var(--editorBgColor) 78%, transparent);
+  align-items: end;
+  background: transparent;
   color: var(--editorColor);
   pointer-events: none;
 }

@@ -367,13 +367,26 @@ class TextSelection {
         if (!(target instanceof Element) || target.closest('a[href], button, input, select, textarea, summary, video, audio, [draggable="true"]'))
             return;
 
-        const figure = findHtmlPreviewFigure(target);
+        const start = caretAt(this._doc, event.clientX, event.clientY);
+        const selection = this._doc.getSelection();
+        if (!start || !selection)
+            return;
+
+        const figure = findHtmlPreviewFigure(start.node);
         if (!figure)
             return;
 
-        const start = caretAt(this._doc, event.clientX, event.clientY);
-        if (start && findHtmlPreviewFigure(start.node) === figure)
-            this._htmlPreviewDrag = { figure, start, crossed: false };
+        // At the line start, the container can receive the press while the caret lands in the preview.
+        if (findHtmlPreviewFigure(target) !== figure) {
+            const { top, bottom } = figure.getBoundingClientRect();
+            if (!target.contains(figure) || event.clientY < top || event.clientY >= bottom)
+                return;
+        }
+
+        // Blink can start a native drag as soon as the new range covers the mouse-down point.
+        event.preventDefault();
+        selection.collapse(start.node, getLegalOffset(start.node, start.offset));
+        this._htmlPreviewDrag = { figure, start, crossed: false };
     }
 
     private _extendHtmlPreviewDrag(event: MouseEvent, drag: IHtmlPreviewDrag): void {
@@ -388,12 +401,13 @@ class TextSelection {
 
         const targetFigure = findHtmlPreviewFigure(caret.node);
         if (targetFigure === drag.figure) {
-            if (drag.crossed && drag.figure.contains(drag.start.node)) {
+            if (!drag.figure.contains(drag.start.node))
+                return;
+            if (drag.crossed) {
                 drag.crossed = false;
                 this._selection.clear();
-                event.preventDefault();
-                selection.setBaseAndExtent(drag.start.node, getLegalOffset(drag.start.node, drag.start.offset), caret.node, caret.offset);
             }
+            selection.setBaseAndExtent(drag.start.node, getLegalOffset(drag.start.node, drag.start.offset), caret.node, caret.offset);
             return;
         }
         if (!targetFigure && !resolveEndpoint(caret.node, caret.offset))

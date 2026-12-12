@@ -9,10 +9,14 @@ import { ScrollPage } from '../../scrollPage';
 
 @mixins(LeafQueryBlock)
 class Paragraph extends Parent {
+    public meta?: IParagraphState['meta'];
+
     static override blockName = 'paragraph';
 
     static create(muya: Muya, state: IParagraphState) {
         const paragraph = new Paragraph(muya);
+        if (state.meta?.singleBlankLine)
+            paragraph.meta = { singleBlankLine: true };
 
         paragraph.append(
             ScrollPage.loadBlock('paragraph.content').create(muya, state.text),
@@ -38,6 +42,7 @@ class Paragraph extends Parent {
     override getState(): IParagraphState {
         return {
             name: 'paragraph',
+            ...(this.meta ? { meta: { ...this.meta } } : {}),
             text: (this.children.head as ParagraphContent).text,
         };
     }

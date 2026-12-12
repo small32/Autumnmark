@@ -283,7 +283,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, watch, type Ref } from 'vue'
+import { computed, ref, onMounted, onBeforeUnmount, watch, type Ref } from 'vue'
 import bus from '../../bus'
 import { loadExportSettings, saveExportSettings } from './persistence'
 import Bool from '@/prefComponents/common/bool/index.vue'
@@ -292,6 +292,7 @@ import FontTextBox from '@/prefComponents/common/fontTextBox/index.vue'
 import Range from '@/prefComponents/common/range/index.vue'
 import TextBox from '@/prefComponents/common/textBox/index.vue'
 import { getPageSizeList, getHeaderFooterTypes, getExportThemeList } from './exportOptions'
+import type { PrefSelectOption } from '@/prefComponents/common/types'
 import { useI18n } from 'vue-i18n'
 import { END_USER_DOCS_URL } from '@shared/brand'
 
@@ -318,7 +319,8 @@ const lineHeight = ref(1.5)
 const autoNumberingHeadings = ref(false)
 const showFrontMatter = ref(false)
 const theme = ref('default')
-const themeList = ref(getExportThemeList())
+const localExportThemes = ref<PrefSelectOption<string>[]>([])
+const themeList = computed(() => [...getExportThemeList(exportType.value), ...localExportThemes.value])
 const pageSizeList = ref(getPageSizeList())
 const headerFooterTypes = ref(getHeaderFooterTypes())
 const headerType = ref(0)
@@ -396,7 +398,6 @@ onBeforeUnmount(() => {
 })
 
 const updateTranslations = () => {
-  themeList.value = getExportThemeList()
   pageSizeList.value = getPageSizeList()
   headerFooterTypes.value = getHeaderFooterTypes()
 }
@@ -542,7 +543,7 @@ const loadThemesFromDisk = async () => {
       const content = buf instanceof Uint8Array ? new TextDecoder('utf-8').decode(buf) : String(buf)
       const match = content.match(/^(?:\/\*+[ \t]*([A-z0-9 -]+)[ \t]*(?:\*+\/|[\n\r])?)/)
       const label = match && match[1] ? match[1] : filename
-      themeList.value.push({ value: filename, label })
+      localExportThemes.value.push({ value: filename, label })
     } catch (e) {
       console.error('loadThemesFromDisk failed:', e)
     }

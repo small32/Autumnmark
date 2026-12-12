@@ -109,7 +109,9 @@
       "closeWindow": "Cerrar Ventana",
       "quit": "Salir",
       "preferences": "Preferencias",
-      "addFolder": "Add Folder…"
+      "addFolder": "Add Folder…",
+      "recoverDrafts": "Recuperar borradores",
+      "noDraftsToRecover": "No hay borradores cerrados para recuperar"
     },
     "edit": {
       "edit": "Editar",
@@ -503,7 +505,8 @@
       "themes": {
         "academic": "Académico",
         "default": "GitHub (Predeterminado)",
-        "liber": "Liber"
+        "liber": "Liber",
+        "editor": "Tema actual del editor"
       }
     }
   },
@@ -661,7 +664,9 @@
         "title": "Bloque de Código",
         "fontSize": "Tamaño de fuente de los bloques de código",
         "showLineNumbers": "Mostrar números de línea",
-        "removeEmptyLines": "Eliminar líneas vacías"
+        "removeEmptyLines": "Eliminar líneas vacías",
+        "theme": "Tema de los bloques de código",
+        "followAppTheme": "Usar el tema de la aplicación"
       },
       "writingBehavior": {
         "title": "Preferencias de escritura",
@@ -1309,7 +1314,24 @@
     "available": "La versión {version} está disponible en GitHub Release.",
     "openRelease": "Ver lanzamiento",
     "download": "Descargar e instalar",
-    "cancel": "Cancelar descarga"
+    "cancel": "Cancelar descarga",
+    "automatic": "Actualizaciones automáticas",
+    "automaticOn": "Busca y descarga actualizaciones en segundo plano. Se te pedirá confirmación antes de instalarlas.",
+    "automaticOff": "Puedes buscar actualizaciones manualmente aquí o desde el menú Ayuda.",
+    "unsupported": "Esta compilación no admite actualizaciones desde la aplicación. Usa el canal de instalación original para actualizar.",
+    "currentVersion": "Versión actual {version}",
+    "settings": "Ajustes de actualización",
+    "turnOff": "¿Desactivar las actualizaciones automáticas?",
+    "turnOffAction": "Desactivar actualizaciones automáticas",
+    "turnOffDetail": "AutumnMark dejará de buscar y descargar actualizaciones en segundo plano y de mostrar avisos de actualización. Puedes buscar actualizaciones manualmente.",
+    "turnOffChecking": "Se detendrá la búsqueda en segundo plano.",
+    "turnOffDownloading": "Se detendrá la descarga en segundo plano.",
+    "turnOffReady": "Se conservará el instalador descargado. Puedes instalarlo después de buscar actualizaciones manualmente.",
+    "saveFailed": "No se pudieron guardar los ajustes de actualización. Inténtalo de nuevo.",
+    "ignoreVersion": "Ignorar esta versión",
+    "ignoredReady": "Se ha omitido la actualización en segundo plano de esta versión. Puedes instalarla manualmente aquí.",
+    "ignoredNotice": "Se ha ignorado la versión {version}.",
+    "ignoredNoticeWithReminder": "Se ha ignorado la versión {version}. Recibirás un aviso cuando haya una versión más reciente."
   },
   "notifications": {
     "defaultMessage": "Mensaje predeterminado",
@@ -1427,6 +1449,7 @@
     "replacementApply": "Aplicando los reemplazos…",
     "editLimit": "Guarda los cambios pendientes antes de añadir más texto.",
     "reopen": "El archivo cambió en el disco. Vuelve a abrirlo para cargar la versión actual.",
-    "exportLimit": "El documento es demasiado grande para el formato de exportación o impresión seleccionado."
+    "exportLimit": "El documento es demasiado grande para el formato de exportación o impresión seleccionado.",
+    "singleEditLimit": "Este cambio es demasiado grande para guardarlo en un borrador de recuperación. Reduce el tamaño del cambio y vuelve a intentarlo."
   }
 }

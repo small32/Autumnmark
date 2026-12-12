@@ -28,6 +28,7 @@ export interface IMuyaOptions {
     orderListDelimiter: string;
     tabSize: number | 'tab';
     codeBlockLineNumbers: boolean;
+    codeBlockSettings?: { popoverId: string; label: () => string };
     listIndentation: number | 'dfm' | 'tab';
     frontMatter: boolean;
     frontmatterType: string; // '-' | '+' | ';' | '{';

@@ -150,6 +150,13 @@
           :bool="codeBlockLineNumbers"
           :on-change="(value) => onSelectChange('codeBlockLineNumbers', value)"
         />
+        <cur-select
+          id="setting-codeBlockTheme"
+          :description="preferenceLabel('codeBlockTheme')"
+          :value="codeBlockTheme"
+          :options="codeBlockThemeOptions()"
+          :on-change="(value) => saveCodeBlockTheme(String(value))"
+        />
         <bool
           id="setting-trimUnnecessaryCodeBlockEmptyLines"
           :description="preferenceLabel('trimUnnecessaryCodeBlockEmptyLines')"
@@ -350,6 +357,7 @@ import { preferenceLabel, preferenceNotes } from '@/prefComponents/registry'
 import { useKeybindingsStore } from '@/store/keybindings'
 import { isMac } from '@/util'
 import { acceleratorToLabel } from '@/util/accelerator'
+import { codeBlockThemeOptions, saveCodeBlockTheme } from '@/util/codeBlockTheme'
 
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
@@ -420,6 +428,7 @@ const {
   textDirection,
   codeFontSize,
   codeFontFamily,
+  codeBlockTheme,
   codeBlockLineNumbers,
   trimUnnecessaryCodeBlockEmptyLines,
   hideQuickInsertHint,

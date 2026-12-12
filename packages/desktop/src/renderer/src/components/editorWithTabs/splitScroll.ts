@@ -1,4 +1,4 @@
-import type CodeMirror from 'codemirror'
+import type * as CodeMirror from '@/codeMirror'
 
 export interface SourceScrollView {
   container: HTMLElement
@@ -13,6 +13,11 @@ export interface SplitPreviewPosition {
   top: number
   spaceBefore: number
   spaceAfter: number
+}
+
+export interface SplitPreviewAnchor {
+  block: HTMLElement
+  top: number
 }
 
 interface InitialPreviewPosition {
@@ -290,13 +295,35 @@ export function synchronizeSplitScroll(
   })
 
   return {
-    positionFromSource(atEnd = false): void {
-      leader = 'source'
+    capturePreviewAnchor(): SplitPreviewAnchor | undefined {
+      if (leader !== 'preview' || !page) return
+      const top = preview.getBoundingClientRect().top + preview.clientTop
+      let first = 0
+      let end = visibleAnchors.length
+      while (first < end) {
+        const middle = Math.floor((first + end) / 2)
+        if (visibleAnchors[middle].block.getBoundingClientRect().bottom <= top) first = middle + 1
+        else end = middle
+      }
+      const block = visibleAnchors[first]?.block
+      if (block && page.contains(block)) return { block, top: block.getBoundingClientRect().top }
+    },
+    positionFromSource(atEnd = false, immediate = false, anchor?: SplitPreviewAnchor): void {
+      const retained = anchor && page?.contains(anchor.block) ? anchor : undefined
+      leader = retained ? 'preview' : 'source'
       pendingCaret = false
       followSourceEnd = atEnd
       setCaretSpace(0, 0)
+      // Wheel input may have moved the preview again since its follower requested this window.
+      if (retained) {
+        applied.source = panes.source.scrollTop
+        movePane('preview', preview.scrollTop + retained.block.getBoundingClientRect().top - retained.top)
+      }
       applied.preview = preview.scrollTop
-      schedule()
+      if (immediate) {
+        if (frame !== undefined) cancelAnimationFrame(frame)
+        sync()
+      } else schedule()
     },
     capturePosition(): SplitPreviewPosition {
       return { top: preview.scrollTop, spaceBefore: caretSpaceBefore, spaceAfter: caretSpaceAfter }

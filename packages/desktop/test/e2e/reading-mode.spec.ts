@@ -1,4 +1,4 @@
-import type CodeMirror from 'codemirror'
+import type * as CodeMirror from '@/codeMirror'
 import type { KeyboardInputEvent } from 'electron'
 import { expect, test } from '@playwright/test'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'

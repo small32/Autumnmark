@@ -608,7 +608,7 @@ export const useEditorStore = defineStore('editor', {
 
     UPDATE_LARGE_FILE_PAGE(id: string, page: number): void {
       const file = this.tabs.find(tab => tab.id === id)
-      if (file && usesMarkdownViewport(file)) {
+      if (file && usesMarkdownViewport(file) && file.largeFilePage !== page) {
         file.largeFilePage = page
         scheduleWindowCheckpoint()
       }
@@ -636,12 +636,13 @@ export const useEditorStore = defineStore('editor', {
     UPDATE_BUFFERED_DOCUMENT_VIEW(id: string, markdown: string | undefined, partial: boolean, sizeBytes: number): void {
       const file = this.tabs.find(tab => tab.id === id)
       if (!file || !usesMarkdownViewport(file)) return
+      const unchanged = file.bufferedDocumentComplete && file.markdown === markdown
       file.bufferedDocumentComplete = markdown !== undefined
       file.bufferedViewportPartial = partial
       if (file.bufferedMemory) return
       file.largeFileSizeBytes = sizeBytes
       file.markdown = markdown ?? ''
-      if (markdown !== undefined) file.wordCount = documentVideos(id).wordCount(markdown)
+      if (!unchanged && markdown !== undefined) file.wordCount = documentVideos(id).wordCount(markdown)
     },
 
     FILE_SAVE({ waitForResult = false } = {}): Promise<SaveDocumentResult> | void {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import CodeMirror from 'codemirror'
+import CodeMirror from '@/codeMirror'
+import type { Editor } from '@/codeMirror'
 import { Muya, SelectionType, type TSelectionState } from '@muyajs/core'
 import { createHash, webcrypto } from 'node:crypto'
 import { DocumentViewAdapter, isDocumentViewReady, registerRenderedViewState } from '@/services/documentViewState'
@@ -8,6 +9,7 @@ import type { DocumentViewState } from '../../../src/shared/types/files'
 const hash = async(text: string) => createHash('sha256').update(text).digest('hex')
 const createRange = document.createRange.bind(document)
 const engines: Muya[] = []
+const sources: Editor[] = []
 beforeEach(() =>
   vi.spyOn(document, 'createRange').mockImplementation(() =>
     Object.assign(createRange(), {
@@ -18,6 +20,7 @@ beforeEach(() =>
 )
 afterEach(() => {
   engines.splice(0).forEach((engine) => engine.destroy())
+  sources.splice(0).forEach(source => source.destroy())
   document.body.replaceChildren()
   vi.restoreAllMocks()
 })
@@ -29,7 +32,10 @@ const rendered = (markdown: string) => {
   engines.push(engine)
   return { engine, container: engine.domNode }
 }
-const sourceView = (editor: CodeMirror.Editor) => ({ editor, container: document.createElement('div') })
+const sourceView = (editor: Editor) => {
+  if (!sources.includes(editor)) sources.push(editor)
+  return { editor, container: document.createElement('div') }
+}
 const adapter = new DocumentViewAdapter(hash)
 describe('document view adapters with reconstructed editors', () => {
   it('restores the saved block-relative position after estimated heights change', async() => {

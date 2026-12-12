@@ -1,4 +1,4 @@
-import type CodeMirror from 'codemirror'
+import type * as CodeMirror from '@/codeMirror'
 import { getReferenceDefinitionParagraphs, Muya, parseMarkdownWithSourceOffsets, type IMuyaOptions, type TState } from '@muyajs/core'
 import { applyMarkdownEdits } from '@shared/markdownEdits'
 import { mapCanonicalOffset, textChanges } from '@shared/reversibleText'
@@ -7,6 +7,7 @@ import { applyToolbarAction, readToolbarState, type ToolbarAction } from './form
 interface SourceBounds {
   startsDocument: boolean
   end: boolean
+  endsDocument?: boolean
 }
 
 function positionAt(text: string, offset: number): CodeMirror.Position {
@@ -51,14 +52,19 @@ export function createSourceFormatToolbar() {
     const firstAfterEnd = starts.findIndex(offset => offset > Math.max(anchor, head))
     const firstSelected = (firstAfterStart < 0 ? starts.length : firstAfterStart) - 1
     // The blocks at a window edge can continue into Markdown that CodeMirror has not loaded.
-    if (bounds && ((!bounds.startsDocument && firstSelected <= 0) || (!bounds.end && firstAfterEnd < 0))) return
+    const endsDocument = bounds?.endsDocument ?? bounds?.end ?? true
+    if (bounds && ((!bounds.startsDocument && firstSelected <= 0) || (!endsDocument && firstAfterEnd < 0))) return
     // The adjacent blocks retain any separators required when a conversion changes the selected block's type.
     const start = firstSelected > 0 ? starts[firstSelected - 1] : 0
     const end = firstAfterEnd >= 0 ? starts[firstAfterEnd + 1] ?? markdown.length : markdown.length
     const source = markdown.slice(start, end)
-    const muya = new Muya(document.createElement('div'), {
-      ...options, markdown: source, frontMatter: options.frontMatter && start === 0
-    })
+    const fragmentOptions = {
+      ...options,
+      frontMatter: options.frontMatter && start === 0,
+      preserveLeadingEmptyParagraphs: start === 0 && (bounds?.startsDocument ?? true),
+      preserveTrailingEmptyParagraphs: end === markdown.length && endsDocument
+    }
+    const muya = new Muya(document.createElement('div'), { ...fragmentOptions, markdown: source })
     try {
       muya.editor.setViewportSuspended(true)
       // Links in the snapshot can refer to definitions outside its neighboring blocks.
@@ -71,8 +77,10 @@ export function createSourceFormatToolbar() {
       muya.init({ focus: false, plugins: false })
       const canonical = muya.getMarkdown()
       const projection = textChanges(canonical, source)
-      const a = mapCanonicalOffset(projection, anchor - start, anchor > head)
-      const h = mapCanonicalOffset(projection, head - start, head > anchor)
+      // A collapsed caret at EOF belongs before any newline added by the serializer.
+      const atEnd = anchor === head && head === end && !source.endsWith('\n')
+      const a = mapCanonicalOffset(projection, anchor - start, atEnd || anchor > head)
+      const h = mapCanonicalOffset(projection, head - start, atEnd || head > anchor)
       const ready = muya.setCursorByOffset(
         { anchor: positionAt(canonical, a), focus: positionAt(canonical, h) },
         { preserveFocus: true }
@@ -83,9 +91,9 @@ export function createSourceFormatToolbar() {
     }
   }
 
-  function apply(cm: CodeMirror.Editor, options: Partial<IMuyaOptions>, bounds: SourceBounds | undefined, action: ToolbarAction): void {
+  function edit(cm: CodeMirror.Editor, options: Partial<IMuyaOptions>, bounds: SourceBounds | undefined, run: (muya: Muya) => void, origin: string): void {
     const result = withSelection(cm, options, bounds, (muya, source, canonical, start) => {
-      applyToolbarAction(muya, action)
+      run(muya)
       muya.flush()
       const updated = muya.getMarkdown()
       if (updated === canonical) return
@@ -110,7 +118,7 @@ export function createSourceFormatToolbar() {
     cm.operation(() => {
       for (const edit of result.edits.reverse()) {
         cm.replaceRange(edit.text, cm.posFromIndex(result.start + edit.start),
-          cm.posFromIndex(result.start + edit.end), 'format-toolbar')
+          cm.posFromIndex(result.start + edit.end), origin)
       }
       if (result.anchor != null && result.head != null) {
         cm.setSelection(cm.posFromIndex(result.anchor), cm.posFromIndex(result.head))
@@ -120,8 +128,11 @@ export function createSourceFormatToolbar() {
   }
 
   return {
+    withSelection,
+    edit,
     read: (cm: CodeMirror.Editor, options: Partial<IMuyaOptions>, bounds: SourceBounds | undefined) =>
       withSelection(cm, options, bounds, readToolbarState) ?? null,
-    apply
+    apply: (cm: CodeMirror.Editor, options: Partial<IMuyaOptions>, bounds: SourceBounds | undefined, action: ToolbarAction) =>
+      edit(cm, options, bounds, muya => applyToolbarAction(muya, action), 'format-toolbar')
   }
 }

@@ -10,7 +10,6 @@ import { normalizePageText } from './largeFileText'
 
 /** Memory storage for documents that have no disk baseline yet. */
 export class MemoryMarkdownBuffer {
-  readonly chatVersion = crypto.randomUUID()
   private readonly _offsets = [0]
   private _patches: ReadonlyMap<number, MarkdownEdit> = new Map()
   private readonly _index = new MarkdownContextIndex()
@@ -75,15 +74,23 @@ export class MemoryMarkdownBuffer {
       [...edits.values()].reduce((length, edit) => length + edit.text.length, 0)))
   }
 
-  private *_chatPages(edits: ReadonlyMap<number, MarkdownEdit>): Generator<string> {
-    for (let page = 0; page < this._offsets.length - 1; page++) yield this._pageText(page, edits)
-  }
-
   snapshot(edits: ReadonlyMap<number, MarkdownEdit>): string {
     if (!edits.size) return this._text
     return applyMarkdownEdits(this._text, [...edits].sort(([a], [b]) => a - b).map(([page, edit]) => ({
       start: this._offsets[page] + edit.start, end: this._offsets[page] + edit.end, text: edit.text
     })))
+  }
+
+  /** The new buffer contains the edited text with the tab's trailing newline policy applied. */
+  firstReflowedPage(next: MemoryMarkdownBuffer, edits: ReadonlyMap<number, MarkdownEdit>): number | undefined {
+    let shift = 0
+    const count = Math.min(this._offsets.length, next._offsets.length) - 1
+    for (let page = 0; page < count; page++) {
+      const edit = edits.get(page)
+      if (edit) shift += edit.text.length - (edit.end - edit.start)
+      if (this._offsets[page + 1] + shift !== next._offsets[page + 1]) return page
+    }
+    if (this._offsets.length !== next._offsets.length) return count - 1
   }
 
   context(

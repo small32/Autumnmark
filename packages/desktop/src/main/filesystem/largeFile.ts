@@ -100,7 +100,7 @@ function fileIdentity(info: BigIntStats): string {
 function version(info: BigIntStats, hasSavedContent = false): LargeFileBaseline {
   // NTFS reads can change ctime. Open files keep the identity used by older recovery records.
   const openTime = process.platform === 'win32' ? info.birthtimeNs : info.ctimeNs
-  const stamp = hasSavedContent ? 'saved/' + info.ctimeNs : openTime
+  const stamp = hasSavedContent && process.platform === 'win32' ? 'saved/' + info.ctimeNs : openTime
   return {
     exists: true,
     sizeBytes: Number(info.size),
@@ -375,9 +375,9 @@ async function matchesOpenFile(file: FileHandle, baseline: LargeFileBaseline): P
   const { fileVersion } = current
   if (fileVersion === (baseline.diskVersion ?? baseline.fileVersion)) return true
 
-  // Windows can update change time after a save. Prove the bytes still match before accepting the new timestamp.
+  // Writes by a sync client can change timestamps even when the saved bytes match.
   const saved = baseline.savedContent
-  if (!saved || saved.identity !== createHash('sha256').update(fileIdentity(info)).digest('hex')) return false
+  if (!saved || current.sizeBytes !== baseline.sizeBytes) return false
   const key = fileVersion + ':' + saved.sha256
   const pending = savedContentChecks.get(key)
   if (pending) return pending
@@ -962,7 +962,7 @@ export async function writeLargeFile(
   if (writing.has(key)) throw new Error('Another save is updating this file.')
   writing.add(key)
   try {
-    const digest = process.platform === 'win32' ? createHash('sha256') : undefined
+    const digest = createHash('sha256')
     const minimumBytes = lineEnding || reencoded || newlineEdit ? 0 :
       Math.max(0, source.baseline.sizeBytes - edits.length * (LARGE_FILE_PAGE_BYTES + 2 * lookahead))
     const beforeReplace = async() => {
@@ -973,17 +973,15 @@ export async function writeLargeFile(
     }
     await writePreservingHardlinks(destination, async target => {
       const reserveBytes = target === destination ? 0 : (await stat(destination)).size
-      const output = digest ? hashedChunks(digest) : chunks()
+      const output = hashedChunks(digest)
       await writeFileChunks(target, output, target === destination ? beforeReplace : undefined,
         undefined, { minimumBytes, reserveBytes })
     }, beforeReplace)
     const info = await stat(destination, { bigint: true })
-    const baseline = version(info, !!digest)
-    if (digest) {
-      baseline.savedContent = {
-        identity: createHash('sha256').update(fileIdentity(info)).digest('hex'),
-        sha256: digest.digest('hex')
-      }
+    const baseline = version(info, true)
+    baseline.savedContent = {
+      identity: createHash('sha256').update(fileIdentity(info)).digest('hex'),
+      sha256: digest.digest('hex')
     }
     const savedCount = pageCount({ ...outputSource, baseline })
     if (!lineEnding && savedCount !== count)

@@ -6,7 +6,7 @@ import type { Nullable } from '../../types';
 import type { ICodeBlockState } from '../types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Muya } from '../../muya';
-import { MarkdownToState } from '../markdownToState';
+import { MarkdownToState, parseMarkdownWithSourceOffsets } from '../markdownToState';
 import ExportMarkdown from '../stateToMarkdown';
 
 function roundTrip(md: string): string {
@@ -60,6 +60,78 @@ function findCodeBlock(muya: Muya): CodeBlock {
         node = node.parent;
     return node as CodeBlock;
 }
+
+describe('stateToMarkdown — empty paragraphs', () => {
+    it.each([
+        ['paragraph', 'Middle'],
+        ['atx-heading', '# Heading'],
+        ['table', '| Name |\n| ---- |\n| Cell |'],
+        ['code-block', '~~~text\nCode\n~~~'],
+        ['math-block', '$$\nx+y\n$$'],
+    ])('round-trips empty paragraphs on both sides of a %s', (name, block) => {
+        const blocks = ['Before', block, 'After'];
+        const paragraph = { name: 'paragraph', text: '' };
+        expect(parse(`${blocks.join('\n\n')}\n`).map(state => state.name)).toEqual(['paragraph', name, 'paragraph']);
+
+        for (const lineEnds of [3, 4, 8]) {
+            const separator = '\n'.repeat(lineEnds);
+            const markdown = `${blocks.join(separator)}\n`;
+            const { state, offsets } = parseMarkdownWithSourceOffsets(markdown, {});
+            const count = Math.ceil((lineEnds - 2) / 2);
+            expect(state).toHaveLength(3 + count * 2);
+            expect(state[count + 1].name).toBe(name);
+            for (let i = 0; i < count; i++) {
+                const first = i + 1;
+                const second = count + i + 2;
+                expect(state[first]).toMatchObject(paragraph);
+                expect(state[second]).toMatchObject(paragraph);
+                expect(offsets[first]).toBe('Before'.length + 2 + i * 2);
+                expect(offsets[second]).toBe('Before'.length + lineEnds + block.length + 2 + i * 2);
+            }
+            expect(roundTrip(markdown)).toBe(markdown);
+        }
+    });
+
+    it('keeps a short blank paragraph when rebuilding live editor state', () => {
+        const markdown = 'Before\n\n\n# Heading\n\n\nAfter\n';
+        const muya = bootMuya(markdown);
+        expect(muya.domNode.querySelectorAll('.mu-paragraph')).toHaveLength(4);
+        const state = muya.editor.scrollPage!.children.map(block => (block as Parent).getState());
+        muya.setContent(state);
+        expect(muya.getMarkdown()).toBe(markdown);
+    });
+
+    it.each([0, 1, 2, 7, 40])('round-trips %i empty paragraphs at each document edge', (count) => {
+        const before = '\n'.repeat(count * 2);
+        const markdown = `${before}# Heading${'\n'.repeat(1 + count * 2)}`;
+        const { state, offsets } = parseMarkdownWithSourceOffsets(markdown, {});
+        expect(state).toHaveLength(count * 2 + 1);
+        expect(state[count].name).toBe('atx-heading');
+        expect(state.filter(block => block.name === 'paragraph' && block.text === '')).toHaveLength(count * 2);
+        expect(offsets[count]).toBe(before.length);
+        expect(roundTrip(markdown)).toBe(markdown);
+    });
+
+    it('keeps the original line ending counts in Markdown from other editors', () => {
+        for (const markdown of ['\nAfter\n\n', '\n\n\nAfter\n\n\n\n', '---\nname: test\n---\n\n\n\n\n', '$$\nx+y\n$$\n\n\n\n\n']) {
+            expect(roundTrip(markdown)).toBe(markdown);
+        }
+    });
+
+    it('restores each editable paragraph in a whitespace-only document', () => {
+        const markdown = '\n'.repeat(5);
+        expect(parse(markdown)).toEqual(Array.from({ length: 3 }, () => ({ name: 'paragraph', text: '' })));
+        expect(roundTrip(markdown)).toBe(markdown);
+    });
+
+    it('ignores outer whitespace on a document fragment', () => {
+        const { state } = parseMarkdownWithSourceOffsets('\n\n\nBefore\n\n\n# Heading\n\n\n\n\n', {
+            preserveLeadingEmptyParagraphs: false,
+            preserveTrailingEmptyParagraphs: false,
+        });
+        expect(state.map(block => block.name)).toEqual(['paragraph', 'paragraph', 'atx-heading']);
+    });
+});
 
 describe('stateToMarkdown — heading round-trip', () => {
     it('round-trips an atx heading at every level', () => {

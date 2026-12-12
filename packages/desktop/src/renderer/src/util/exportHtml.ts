@@ -15,6 +15,7 @@ import { sanitize, EXPORT_DOMPURIFY_CONFIG } from './dompurify'
 import { resolveLocalLinkHref } from './resolveLinkHref'
 import { getHtmlToc, type HtmlTocOptions } from './pdf'
 import type { ExportStyledHtmlOptions, HeaderFooterPart } from '@shared/types/pdfExport'
+import { applyPdfEditorClasses, getPdfEditorThemeCss } from './pdfEditorTheme'
 
 export type { HeaderFooterPart } from '@shared/types/pdfExport'
 
@@ -128,10 +129,11 @@ const rewriteAnchorHrefs = (html: string, localDirectory: string): string =>
   })
 
 export async function renderStyledArticleFragment(
-  engine: { options: Partial<IMuyaOptions> }, markdown: string, documentPath: string | null | undefined, first: boolean
+  engine: { options: Partial<IMuyaOptions> }, markdown: string, options: ExportStyledHtmlOptions, first: boolean
 ): Promise<string> {
+  const { documentPath } = options
   const localDirectory = documentPath ? window.path.dirname(documentPath) : ''
-  const { html } = await new MarkdownToHtml(markdown, engine).renderHtmlWithHeadings(localDirectory, false, first, true)
+  const { html } = await new MarkdownToHtml(markdown, engine, !!options.editorTheme).renderHtmlWithHeadings(localDirectory, false, first, true)
   return rewriteAnchorHrefs(html.slice('<article class="markdown-body">'.length, -'</article>'.length), localDirectory)
 }
 
@@ -154,12 +156,13 @@ export const exportStyledHTML = async(
   markdown: string,
   options: ExportStyledHtmlOptions = {}
 ): Promise<string> => {
-  const { title = '', tocOptions, header, footer, headerFooterStyled, dir } = options
+  const { title = '', tocOptions, header, footer, headerFooterStyled, dir, editorTheme } = options
   const localDirectory = options.documentPath === undefined
     ? window.DIRNAME ?? ''
     : options.documentPath ? window.path.dirname(options.documentPath) : ''
   let { extraCss = '' } = options
 
+  if (editorTheme) extraCss = getPdfEditorThemeCss(editorTheme, muya.options) + '\n' + extraCss
   const appendHeaderFooter = !!header || !!footer
   if (appendHeaderFooter) {
     extraCss = extraCss ? HEADER_FOOTER_CSS + extraCss : HEADER_FOOTER_CSS
@@ -167,7 +170,7 @@ export const exportStyledHTML = async(
 
   // Render the engine's full HTML document. We re-extract its <article> body so
   // we can inject the TOC / header-footer, then re-emit the document shell.
-  const { html: fullDoc, headings } = await new MarkdownToHtml(markdown, muya).generateWithHeadings({
+  const { html: fullDoc, headings } = await new MarkdownToHtml(markdown, muya, !!editorTheme).generateWithHeadings({
     title,
     extraCSS: extraCss,
     dir,
@@ -175,30 +178,43 @@ export const exportStyledHTML = async(
   })
 
   const toc = tocOptions ? getHtmlToc(headings, tocOptions) : ''
-  const articleMatch = /<article class="markdown-body">([\s\S]*)<\/article>/.exec(fullDoc)
-  let article = articleMatch ? articleMatch[1] : fullDoc
+  const headEnd = fullDoc.lastIndexOf('</head>')
+  const bodyStart = headEnd + '</head>'.length
+  const articleOpening = /^\s*<body>\s*<article class="markdown-body">/.exec(fullDoc.slice(bodyStart))
+  const articleEnd = fullDoc.lastIndexOf('</article>')
+  if (headEnd === -1 || !articleOpening || articleEnd < bodyStart + articleOpening[0].length) {
+    throw new Error('Missing export document body')
+  }
+  let article = fullDoc.slice(bodyStart + articleOpening[0].length, articleEnd)
 
   // The engine already resolved local images to file:// URLs while sanitizing.
   // Do the same for relative local links so they still resolve after the
   // document is moved out of the source folder (#1688).
   article = rewriteAnchorHrefs(article, localDirectory)
 
+  if (editorTheme && article) {
+    const template = document.createElement('template')
+    template.innerHTML = article
+    applyPdfEditorClasses(template.content)
+    article = template.innerHTML
+  }
   article = injectHtmlToc(article, toc)
 
-  let bodyHtml: string
-  if (!appendHeaderFooter) {
-    bodyHtml = `<article class="markdown-body">${article}</article>`
-  } else {
+  let bodyHtml = editorTheme
+    ? `<div class="editor-wrapper${editorTheme.useThemeFont ? ' use-theme-font' : ''}"><div class="mu-editor"><article class="markdown-body mu-container">${article}</article></div></div>`
+    : `<article class="markdown-body">${article}</article>`
+  if (appendHeaderFooter) {
     let output = HF_TABLE_START
     if (header) output += createTableHeader(header, headerFooterStyled)
     if (footer) {
       output += HF_TABLE_FOOTER
       output = createRealFooter(footer, headerFooterStyled) + output
     }
-    output += createTableBody(`<article class="markdown-body">${article}</article>`)
+    output += createTableBody(bodyHtml)
     output += HF_TABLE_END
     bodyHtml = output
   }
 
-  return fullDoc.replace(/<body>[\s\S]*<\/body>/, () => `<body>\n  ${bodyHtml}\n</body>`)
+  const bodyClass = editorTheme ? ` class="pdf-editor-theme${editorTheme.dark ? ' dark' : ''}"` : ''
+  return `${fullDoc.slice(0, bodyStart)}\n<body${bodyClass}>\n  ${bodyHtml}\n</body>\n</html>`
 }

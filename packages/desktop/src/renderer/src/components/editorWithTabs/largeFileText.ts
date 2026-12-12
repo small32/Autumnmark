@@ -127,6 +127,7 @@ export interface MarkdownViewportRange {
   paragraph?: { index: number; startOffset: number; endOffset: number; text: string }
   list?: {
     index: number; firstItem: number; endItem: number; startOffset: number; endOffset: number
+    itemOffsets: number[]
     nested?: { children: number[]; prefix: string }
   }
 }
@@ -229,7 +230,7 @@ export function limitListViewportItems(
     itemOffsets.push(end)
     const after = itemOffsets.findIndex(offset => offset > target)
     const wanted = after < 0 ? active.children.length - 1 : Math.max(0, after - 1)
-    const firstItem = Math.min(Math.max(0, wanted - Math.floor(maxItems / 4)), active.children.length - maxItems)
+    const firstItem = Math.min(Math.max(0, wanted - Math.floor(maxItems / 3)), active.children.length - maxItems)
     const endItem = firstItem + maxItems
     const startOffset = firstItem || outer ? itemOffsets[firstItem] : start
     const endOffset = itemOffsets[endItem]
@@ -240,7 +241,7 @@ export function limitListViewportItems(
       startOffset: firstItem ? startOffset : range.startOffset,
       endOffset: endItem < active.children.length ? endOffset : range.endOffset,
       list: {
-        index, firstItem, endItem, startOffset, endOffset,
+        index, firstItem, endItem, startOffset, endOffset, itemOffsets: itemOffsets.slice(firstItem, endItem + 1),
         nested: nested.children.length ? { children: nested.children, prefix } : undefined
       }
     }
@@ -248,10 +249,12 @@ export function limitListViewportItems(
   return range
 }
 
+export type ParagraphSpans = Map<number, Array<{ start: number; end: number }>>
+
 export function limitParagraphViewport(
   range: MarkdownViewportRange, state: readonly TState[], offsets: readonly (number | null)[],
   markdown: string, target: number, maxRows: number, columns: number,
-  inlineContext: () => Parameters<typeof parseInline>[1]
+  inlineContext: () => Parameters<typeof parseInline>[1], spans: ParagraphSpans, measuredChars: number
 ): MarkdownViewportRange {
   if (range.code || range.table) return range
   for (let index = range.first; index < range.end; index++) {
@@ -259,22 +262,30 @@ export function limitParagraphViewport(
     const origin = offsets[index]
     if (node.name !== 'paragraph' || origin == null || !node.text ||
       target < origin || target > (offsets[index + 1] ?? markdown.length)) continue
-    const budget = maxRows * (/[\u2e80-\uffff]/.test(node.text) ? Math.max(16, Math.floor(columns * 0.6)) : columns)
+    const estimate = maxRows * (/[\u2e80-\uffff]/.test(node.text) ? Math.max(16, Math.floor(columns * 0.6)) : columns)
+    const budget = Math.max(estimate, Math.min(estimate * 5, measuredChars))
     if (node.text.length <= budget || !markdown.startsWith(node.text, origin)) continue
+    if (/data:image\//i.test(node.text) &&
+        findEmbeddedImages(node.text).some(image => image.preview && image.end - image.start > budget)) continue
     const styled = /[\\`*_[\]<>~$^@#!|:{}]|www\./i.test(node.text)
-    const tokens = styled ? parseInline(node.text, inlineContext()) : []
+    let formats = spans.get(index)
+    if (!formats) {
+      formats = styled ? parseInline(node.text, inlineContext()).filter(token => token.type !== 'text').map(token => token.range) : []
+      spans.set(index, formats)
+    }
     const latest = node.text.length - budget
     let start = Math.max(0, Math.min(latest, target - origin - Math.floor(budget / 4)))
+    // Snapping the final slice to a word boundary must keep the paragraph end mounted.
+    const reachesEnd = start === latest
     const previousSpace = node.text.lastIndexOf(' ', start)
     if (previousSpace >= 0 && start - previousSpace < 48) start = previousSpace + 1
     if (node.text.charCodeAt(start) >= 0xdc00 && node.text.charCodeAt(start) <= 0xdfff) start--
-    let end = target >= origin + node.text.length ? node.text.length : Math.min(node.text.length, start + budget)
+    let end = reachesEnd ? node.text.length : Math.min(node.text.length, start + budget)
     const nextSpace = node.text.indexOf(' ', end)
     if (nextSpace >= 0 && nextSpace - end < 48) end = nextSpace
     // A visible fragment must carry both delimiters of any inline format it intersects.
-    for (const token of tokens) {
-      if (token.type === 'text') continue
-      const span = token.range
+    for (const span of formats) {
+      if (span.start >= end) break
       if (start > span.start && start < span.end) start = span.start
       if (end > span.start && end < span.end) end = span.end
     }
@@ -432,7 +443,7 @@ export function limitTableViewportRows(
     const bodyEnd = offsetsByRow.at(-1) ?? bodyStart
     const nextRow = offsetsByRow.findIndex(offset => offset > target)
     const wanted = nextRow < 0 ? offsetsByRow.length - 2 : Math.max(0, nextRow - 1)
-    const preceding = target >= bodyEnd ? maxRows - 1 : Math.floor(maxRows / 4)
+    const preceding = target >= bodyEnd ? maxRows - 1 : Math.floor(maxRows / 3)
     const firstRow = Math.max(0, wanted - preceding)
     const endRow = Math.min(firstRow + maxRows, table.children.length - 1)
     const startOffset = offsetsByRow[firstRow]
@@ -451,11 +462,11 @@ export function limitTableViewportRows(
   return range
 }
 
-/** Select complete root blocks, keeping half a screen ahead of and behind the requested view. */
+/** Keep the reading anchor and extend past the old edge even when a tall block fills the screen. */
 export function selectMarkdownViewport(
   state: readonly TState[], offsets: readonly (number | null)[], length: number,
   target: number, viewportHeight: number, lineHeight: number, columns: number,
-  { mode = 'rendered', scrollEdge }: { mode?: 'rendered' | 'source'; scrollEdge?: { offset: number; direction: number } } = {}
+  { mode = 'rendered', scrollEdge }: { mode?: 'rendered' | 'source'; scrollEdge?: { offset: number; direction: number; distance?: number } } = {}
 ): MarkdownViewportRange {
   const blockAt = (offset: number): number => {
     let index = 0
@@ -506,22 +517,25 @@ export function selectMarkdownViewport(
     }
     return lines * lineHeight + imageHeight
   }
-  // The reading anchor can stay in a tall block even as the other end of the viewport runs out of content.
+  // Small wheel steps need fewer new blocks per paint. Keep room on the opposite side for reversals.
+  const stride = scrollEdge?.distance === undefined ? 1.75 : Math.min(2, Math.max(0.6, 1.5 * scrollEdge.distance / viewportHeight))
+  const backward = scrollEdge && scrollEdge.direction < 0
+  const budgetBefore = viewportHeight * (backward ? stride : scrollEdge ? 1.5 : 0.5)
+  const budgetAfter = viewportHeight * (backward ? 3 : stride)
   let first = scrollEdge && scrollEdge.direction < 0 ? Math.min(center, edge) : center
   let before = 0
-  while (first > 0 && before < viewportHeight * 0.5) {
+  while (first > 0 && before < budgetBefore) {
     first--
     before += height(state[first])
   }
   let end = scrollEdge && scrollEdge.direction > 0 ? Math.max(center, edge) : center
   let after = 0
-  const budgetAfter = viewportHeight * 1.5
   while (end < state.length && after < budgetAfter) {
     after += height(state[end])
     end++
   }
   if (end === state.length) {
-    while (first > 0 && before + after < viewportHeight * 1.5) {
+    while (first > 0 && before + after < budgetAfter) {
       first--
       before += height(state[first])
     }

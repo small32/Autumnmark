@@ -109,7 +109,9 @@
       "closeWindow": "창 닫기",
       "quit": "종료",
       "preferences": "환경설정",
-      "addFolder": "Add Folder…"
+      "addFolder": "Add Folder…",
+      "recoverDrafts": "초안 복구",
+      "noDraftsToRecover": "복구할 닫힌 초안이 없습니다"
     },
     "edit": {
       "edit": "편집",
@@ -503,7 +505,8 @@
       "themes": {
         "academic": "학술",
         "default": "GitHub (기본값)",
-        "liber": "Liber"
+        "liber": "Liber",
+        "editor": "현재 편집기 테마"
       }
     }
   },
@@ -661,7 +664,9 @@
         "title": "코드 블록",
         "fontSize": "코드 블록 글꼴 크기",
         "showLineNumbers": "줄 번호 보기",
-        "removeEmptyLines": "빈 줄 제거"
+        "removeEmptyLines": "빈 줄 제거",
+        "theme": "코드 블록 테마",
+        "followAppTheme": "앱 테마 따르기"
       },
       "writingBehavior": {
         "title": "작성 환경설정",
@@ -1309,7 +1314,24 @@
     "available": "GitHub Release에 새 버전 {version}이 있습니다.",
     "openRelease": "릴리스 보기",
     "download": "다운로드 및 설치",
-    "cancel": "다운로드 취소"
+    "cancel": "다운로드 취소",
+    "automatic": "자동 업데이트",
+    "automaticOn": "백그라운드에서 업데이트를 확인하고 다운로드합니다. 설치 전에 확인을 요청합니다.",
+    "automaticOff": "여기 또는 도움말 메뉴에서 수동으로 업데이트를 확인할 수 있습니다.",
+    "unsupported": "이 빌드는 앱 내 업데이트를 지원하지 않습니다. 처음 설치한 경로를 통해 업데이트하세요.",
+    "currentVersion": "현재 버전 {version}",
+    "settings": "업데이트 설정",
+    "turnOff": "자동 업데이트를 끄시겠습니까?",
+    "turnOffAction": "자동 업데이트 끄기",
+    "turnOffDetail": "AutumnMark가 백그라운드에서 업데이트 확인과 다운로드를 중단하고 업데이트 알림을 표시하지 않습니다. 업데이트를 수동으로 확인할 수 있습니다.",
+    "turnOffChecking": "백그라운드 확인을 중단합니다.",
+    "turnOffDownloading": "백그라운드 다운로드를 중단합니다.",
+    "turnOffReady": "다운로드한 설치 프로그램은 보관됩니다. 수동으로 업데이트를 확인한 후 설치할 수 있습니다.",
+    "saveFailed": "업데이트 설정을 저장할 수 없습니다. 다시 시도하세요.",
+    "ignoreVersion": "이 버전 건너뛰기",
+    "ignoredReady": "이 버전의 백그라운드 업데이트를 건너뛰었습니다. 여기에서 수동으로 설치할 수 있습니다.",
+    "ignoredNotice": "{version} 버전을 건너뛰었습니다.",
+    "ignoredNoticeWithReminder": "{version} 버전을 건너뛰었습니다. 새 버전이 있으면 알려 드립니다."
   },
   "notifications": {
     "defaultMessage": "기본 메시지",
@@ -1427,6 +1449,7 @@
     "replacementApply": "바꾸기 적용 중…",
     "editLimit": "텍스트를 더 추가하기 전에 변경 사항을 저장하세요.",
     "reopen": "디스크의 파일이 변경되었습니다. 현재 버전을 불러오려면 파일을 다시 여세요.",
-    "exportLimit": "문서가 너무 커서 선택한 형식으로 내보내거나 인쇄할 수 없습니다."
+    "exportLimit": "문서가 너무 커서 선택한 형식으로 내보내거나 인쇄할 수 없습니다.",
+    "singleEditLimit": "이 변경 사항은 복구 초안에 저장하기에는 너무 큽니다. 변경 범위를 줄여 다시 시도하세요."
   }
 }

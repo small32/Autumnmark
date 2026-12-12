@@ -1,7 +1,7 @@
 import type Content from './block/base/content';
 import type Parent from './block/base/parent';
 import type { IHeadingFoldState } from './block/folding';
-import type { IRenderedScrollAnchor } from './block/scrollPage';
+import type { IRenderedScrollAnchor, IViewportOverlap } from './block/scrollPage';
 import type { IActivateDocumentOptions, IActivateDocumentResult, IIdleDocumentPrewarm, IPrewarmDocumentOptions } from './editor/documentSession';
 import type { Listener, TEventListener } from './event/types';
 import type { ISerializedHistory } from './history';
@@ -174,14 +174,23 @@ export class Muya {
 
     private _uiPlugins: Record<string, unknown> = {};
     private _documentUpdateDepth = 0;
+    private _editingLocked = false;
     private _cancelReadingLink: () => void;
 
     get isReadOnly(): boolean {
         return this.options.readOnly;
     }
 
+    get isEditingLocked(): boolean {
+        return this._editingLocked;
+    }
+
+    get isEditable(): boolean {
+        return !this.isReadOnly && !this.isEditingLocked;
+    }
+
     get canMutate() {
-        return !this.isReadOnly || this._documentUpdateDepth > 0;
+        return this.isEditable || this._documentUpdateDepth > 0;
     }
 
     isBlockInDocument(block: Nullable<Content | Parent>): boolean {
@@ -197,6 +206,15 @@ export class Muya {
         finally {
             this._documentUpdateDepth--;
         }
+    }
+
+    /** Pause input during host writes without switching the document to reading mode. */
+    setEditingLocked(locked: boolean): void {
+        if (locked === this._editingLocked)
+            return;
+        this.flush();
+        this._editingLocked = locked;
+        this._syncEditableContents(false, true);
     }
 
     setReadOnly(readOnly: boolean) {
@@ -234,14 +252,21 @@ export class Muya {
 
     private _refreshReadingPresentation(modeChanged = false, refreshBlocks = true): void {
         const { domNode, isReadOnly } = this;
-        const contentEditable = String(!isReadOnly);
-        // Reassigning editability on a connected tree makes Chromium revisit every descendant (#5860).
-        if (domNode.contentEditable !== contentEditable)
-            domNode.contentEditable = contentEditable;
         domNode.classList.toggle('mu-read-only', isReadOnly);
         domNode.setAttribute('tabindex', '0');
         domNode.setAttribute('role', isReadOnly ? 'document' : 'textbox');
         domNode.setAttribute('aria-label', this.i18n.t(isReadOnly ? 'Read-only document' : 'Document'));
+        this._syncEditableContents(modeChanged, refreshBlocks);
+        if (isReadOnly && refreshBlocks)
+            prepareReadingLinks(domNode);
+    }
+
+    private _syncEditableContents(modeChanged: boolean, refreshBlocks: boolean): void {
+        const { domNode, isReadOnly } = this;
+        const contentEditable = String(this.isEditable);
+        // Reassigning editability on a connected tree makes Chromium revisit every descendant (#5860).
+        if (domNode.contentEditable !== contentEditable)
+            domNode.contentEditable = contentEditable;
         if (!refreshBlocks)
             return;
         this.editor.scrollPage?.breadthFirstTraverse((node) => {
@@ -256,8 +281,6 @@ export class Muya {
                     node.update({});
             }
         });
-        if (isReadOnly)
-            prepareReadingLinks(domNode);
     }
 
     private _bindFocusBlurEvents() {
@@ -464,7 +487,7 @@ export class Muya {
     /** The matching source anchors let a host retain the live blocks shared by two viewports. */
     updateViewportContent(
         state: TState[],
-        overlap?: { previous: number; next: number },
+        overlap?: IViewportOverlap,
         outside?: { before: readonly TState[]; after: readonly TState[] },
     ): void {
         const { inlineEngine } = this.editor;
@@ -910,11 +933,6 @@ export class Muya {
         this.editor.inlineEngine.invalidateImageCache();
     }
 
-    /** Revalidate one preview key in place without clearing unrelated cached images. */
-    /**
-     * Update a single embedded drawing block in place without rebuilding the document.
-     * Returns false without modifying document state when target verification fails.
-     */
     copyAsMarkdown() {
         this.editor.clipboard.copyAsMarkdown();
     }

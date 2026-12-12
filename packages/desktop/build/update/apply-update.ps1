@@ -85,7 +85,7 @@ if (-not (Test-Path -LiteralPath $Source)) {
 # after every application process has exited. Robocopy copies file by file:
 # an open directory handle no longer blocks the update.
 function Copy-Tree([string]$From, [string]$To) {
-  $arguments = @($From, $To, '/E', '/R:2', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS')
+  $arguments = @($From, $To, '/E', '/R:2', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/XD', (Join-Path $From 'autumnmark-user-data'))
   & robocopy.exe @arguments | Out-Null
   $copyCode = $LASTEXITCODE
   # robocopy exit codes 0-7 mean success (files copied / extra files present);

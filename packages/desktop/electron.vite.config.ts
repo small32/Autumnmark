@@ -99,8 +99,8 @@ export default defineConfig({
     optimizeDeps: {
       // Opening the separate studio or its preview must not invalidate the running editor's optimized modules.
       include: [
-        'pako', 'pathe', 'codemirror', 'codemirror/mode/css/css', 'codemirror/mode/markdown/markdown',
-        'codemirror/addon/display/placeholder', 'postcss', 'postcss-selector-parser'
+        'pako', 'pathe', '@codemirror/view', '@codemirror/state', '@codemirror/lang-css',
+        '@codemirror/lang-markdown', 'postcss', 'postcss-selector-parser'
       ]
     },
     plugins: [vue(), svgLoader(), katexWoff2] as PluginOption[],

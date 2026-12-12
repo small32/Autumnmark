@@ -109,7 +109,9 @@
       "closeWindow": "Fechar Janela",
       "quit": "Sair",
       "preferences": "Preferências",
-      "addFolder": "Add Folder…"
+      "addFolder": "Add Folder…",
+      "recoverDrafts": "Recuperar rascunhos",
+      "noDraftsToRecover": "Não há rascunhos fechados para recuperar"
     },
     "edit": {
       "edit": "Editar",
@@ -503,7 +505,8 @@
       "themes": {
         "academic": "Acadêmico",
         "default": "GitHub (Padrão)",
-        "liber": "Liber"
+        "liber": "Liber",
+        "editor": "Tema atual do editor"
       }
     }
   },
@@ -661,7 +664,9 @@
         "title": "Bloco de Código",
         "fontSize": "Tamanho da fonte dos blocos de código",
         "showLineNumbers": "Mostrar números de linha",
-        "removeEmptyLines": "Remover linhas vazias"
+        "removeEmptyLines": "Remover linhas vazias",
+        "theme": "Tema dos blocos de código",
+        "followAppTheme": "Seguir o tema do aplicativo"
       },
       "writingBehavior": {
         "title": "Preferências de escrita",
@@ -1309,7 +1314,24 @@
     "available": "A versão {version} está disponível no GitHub Release.",
     "openRelease": "Ver lançamento",
     "download": "Baixar e instalar",
-    "cancel": "Cancelar download"
+    "cancel": "Cancelar download",
+    "automatic": "Atualizações automáticas",
+    "automaticOn": "Verifica e transfere atualizações em segundo plano. A instalação requer confirmação.",
+    "automaticOff": "Pode verificar atualizações manualmente aqui ou no menu Ajuda.",
+    "unsupported": "Esta compilação não suporta atualizações na aplicação. Use o canal de instalação original.",
+    "currentVersion": "Versão atual {version}",
+    "settings": "Definições de atualização",
+    "turnOff": "Desativar as atualizações automáticas?",
+    "turnOffAction": "Desativar atualizações automáticas",
+    "turnOffDetail": "O AutumnMark deixará de verificar e transferir atualizações em segundo plano e de mostrar avisos. Pode verificar atualizações manualmente.",
+    "turnOffChecking": "A verificação em segundo plano será interrompida.",
+    "turnOffDownloading": "A transferência em segundo plano será interrompida.",
+    "turnOffReady": "O instalador transferido será mantido. Pode instalá-lo após uma verificação manual.",
+    "saveFailed": "Não foi possível guardar as definições de atualização. Tente novamente.",
+    "ignoreVersion": "Ignorar esta versão",
+    "ignoredReady": "A atualização em segundo plano desta versão foi ignorada. Pode instalá-la manualmente aqui.",
+    "ignoredNotice": "A versão {version} foi ignorada.",
+    "ignoredNoticeWithReminder": "A versão {version} foi ignorada. Receberá um aviso quando houver uma versão mais recente."
   },
   "notifications": {
     "defaultMessage": "Mensagem padrão",
@@ -1427,6 +1449,7 @@
     "replacementApply": "A aplicar substituições…",
     "editLimit": "Salve as alterações pendentes antes de adicionar mais texto.",
     "reopen": "O arquivo foi alterado no disco. Abra-o novamente para carregar a versão atual.",
-    "exportLimit": "O documento é grande demais para o formato de exportação ou impressão selecionado."
+    "exportLimit": "O documento é grande demais para o formato de exportação ou impressão selecionado.",
+    "singleEditLimit": "Essa alteração é grande demais para ser salva em um rascunho de recuperação. Faça uma alteração menor e tente novamente."
   }
 }

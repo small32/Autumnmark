@@ -109,7 +109,9 @@
       "closeWindow": "Close Window",
       "quit": "Quit",
       "preferences": "Preferences",
-      "addFolder": "Add Folder…"
+      "addFolder": "Add Folder…",
+      "recoverDrafts": "Recover Drafts",
+      "noDraftsToRecover": "No closed drafts to recover"
     },
     "edit": {
       "edit": "Edit",
@@ -503,7 +505,8 @@
       "themes": {
         "academic": "Academic",
         "default": "GitHub (Default)",
-        "liber": "Liber"
+        "liber": "Liber",
+        "editor": "Current editor theme"
       }
     }
   },
@@ -661,7 +664,9 @@
         "title": "Code Block",
         "fontSize": "Code block font size",
         "showLineNumbers": "Show line numbers",
-        "removeEmptyLines": "Remove empty lines"
+        "removeEmptyLines": "Remove empty lines",
+        "theme": "Code block theme",
+        "followAppTheme": "Follow app theme"
       },
       "writingBehavior": {
         "title": "Writing preferences",
@@ -1309,7 +1314,24 @@
     "available": "Version {version} is available on GitHub Release.",
     "openRelease": "View release",
     "download": "Download and install",
-    "cancel": "Cancel download"
+    "cancel": "Cancel download",
+    "automatic": "Automatic updates",
+    "automaticOn": "Check for and download updates in the background. You’ll be asked before installation.",
+    "automaticOff": "Check for updates here or from the Help menu.",
+    "unsupported": "This build doesn’t support in-app updates. Use the original installation channel to update.",
+    "currentVersion": "Current version {version}",
+    "settings": "Update Settings",
+    "turnOff": "Turn off automatic updates?",
+    "turnOffAction": "Turn Off Automatic Updates",
+    "turnOffDetail": "AutumnMark will stop checking for and downloading updates in the background and stop showing update reminders. You can check for updates manually.",
+    "turnOffChecking": "The background check will stop.",
+    "turnOffDownloading": "The background download will stop.",
+    "turnOffReady": "The downloaded installer will be kept. You can install it when you check manually.",
+    "saveFailed": "Could not save update settings. Please try again.",
+    "ignoreVersion": "Ignore This Version",
+    "ignoredReady": "Background updates for this version are ignored. You can install it here manually.",
+    "ignoredNotice": "Version {version} ignored.",
+    "ignoredNoticeWithReminder": "Version {version} ignored. You’ll be notified when a newer version is available."
   },
   "notifications": {
     "defaultMessage": "Default message",
@@ -1427,6 +1449,7 @@
     "replacementApply": "Applying replacements…",
     "editLimit": "Save pending edits before adding more text.",
     "reopen": "The file changed on disk. Reopen it to load the current version.",
-    "exportLimit": "This document is too large for the requested export or print format."
+    "exportLimit": "This document is too large for the requested export or print format.",
+    "singleEditLimit": "This change is too large to store in a recovery draft. Make a smaller change and try again."
   }
 }

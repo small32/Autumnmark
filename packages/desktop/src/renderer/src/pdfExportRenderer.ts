@@ -9,6 +9,7 @@ import { completedMarkdownBlocks } from '@shared/markdownBlockCut'
 import getFrontMatterInfo from '@muyajs/core/utils/marked/frontMatter'
 import { diskVideoReferences } from '@shared/diskVideo'
 import { diskVideoUrl } from '@/util/videoAttachments'
+import { applyPdfEditorClasses } from '@/util/pdfEditorTheme'
 
 const chunks: string[] = []
 const expandDiskVideoLinks = (text: string): string => text.replace(diskVideoReferences(), source => diskVideoUrl(source) ?? source)
@@ -24,6 +25,7 @@ async function startStream(request: BufferedPdfRequest, definitions: string[]): 
   window.DIRNAME = options.documentPath ? window.path.dirname(options.documentPath) : ''
   const shell = new DOMParser().parseFromString(await exportStyledHTML(engineFor(engineOptions), '', options), 'text/html')
   for (const item of shell.head.querySelectorAll('style, link, title')) document.head.append(document.adoptNode(item))
+  document.body.className = shell.body.className
   document.body.replaceChildren(...[...shell.body.childNodes].map(node => document.adoptNode(node)))
   const direction = shell.documentElement.getAttribute('dir')
   if (direction) document.documentElement.setAttribute('dir', direction)
@@ -57,10 +59,11 @@ async function appendStream(text: string, final = false): Promise<void> {
       fragment = fragment.slice(0, start) + current.definitions + '\n\n' + fragment.slice(start)
     }
     const rendered = await renderStyledArticleFragment(
-      engineFor(request.engineOptions), expandDiskVideoLinks(fragment), request.options.documentPath, !current.started
+      engineFor(request.engineOptions), expandDiskVideoLinks(fragment), request.options, !current.started
     )
     const template = document.createElement('template')
     template.innerHTML = rendered
+    if (request.options.editorTheme) applyPdfEditorClasses(template.content)
     current.article.append(template.content)
     current.markdown = current.markdown.slice(length)
     current.started = true

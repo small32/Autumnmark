@@ -58,6 +58,50 @@ async function captureHoveredBlock(app: ElectronApplication, page: Page, block: 
   writeFileSync(test.info().outputPath(`code-edge-${state}.png`), png)
 }
 
+test('opening a fold respects the code height from the first frame', async() => {
+  const markdown = [
+    '<!-- fold -->', '', '### 折叠块', '', '```typescript max-lines=2 max-lines=2',
+    'console.log(123)', '', 'fs', 'fd', 'sf', 'dsf', 'dsf', 'sdfd', 'sfd', 'sfd', 'sf', 'f', 'dsfs', 'fs', '', 'dfs', 'f', '',
+    '```', '', '<!-- /fold -->', ''
+  ].join('\n')
+  const { app, page } = await launchWithMarkdown(markdown, { preferences: { compactMode: false } })
+  try {
+    const fold = page.locator('.editor-component .mu-fold-block-toggle')
+    const code = page.locator('.editor-component .mu-code-block .mu-code')
+    for (let cycle = 0; cycle < 2; cycle++) {
+      await expect(fold).toHaveAttribute('aria-expanded', 'false')
+      await expect(code).toBeHidden()
+      const frames = await fold.evaluate(async button => {
+        const toggle = button as HTMLButtonElement
+        const header = toggle.closest('.mu-fold-block-header')!
+        const container = header.parentElement!
+        const footer = container.querySelector('.mu-fold-block-footer')!
+        const viewport = container.querySelector<HTMLElement>('.mu-code-block .mu-code')!
+        const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+        // Let the hidden body report its zero size before reopening.
+        await nextFrame()
+        await nextFrame()
+        toggle.click()
+        const samples = []
+        for (let i = 0; i < 3; i++) {
+          await nextFrame()
+          const height = footer.getBoundingClientRect().bottom - header.getBoundingClientRect().top
+          const surface = parseFloat(getComputedStyle(header, '::before').height)
+          samples.push({
+            rows: Math.round(viewport.clientHeight / parseFloat(getComputedStyle(viewport).lineHeight)),
+            fits: Math.abs(surface - height) < 1
+          })
+        }
+        return samples
+      })
+      expect(frames).toEqual(Array(3).fill({ rows: 2, fits: true }))
+      await fold.click()
+    }
+  } finally {
+    await app.close()
+  }
+})
+
 test('editing code scrolls inside the preview and expands from its bottom edge', async() => {
   const source = [
     'function complete(id: number) {',
@@ -229,16 +273,18 @@ test('reading code previews wrap, expand and copy the complete source', async() 
 
 for (const type of ['fenced', 'indented'] as const) {
   test(`resizing ${type} code preserves document scroll with the caret offscreen`, async() => {
-    const rows = Array.from({ length: 24 }, (_, i) => `row ${i + 1}`)
+    const rows = Array.from({ length: 12 }, (_, i) => `row ${i + 1}`)
     const code = type === 'fenced' ? `~~~js\n${rows.join('\n')}\n~~~` : rows.map(row => `    ${row}`).join('\n')
-    const markdown = `> Before the code.\n\n${code}\n\n> After the code.\n\nLast paragraph.\n`
+    const markdown = `Introduction.\n\n${code}\n\nLast paragraph.\n`
     const { app, page, filePath } = await launchWithMarkdown(markdown, {
       preferences: { language: 'en', compactMode: true, compactCodeMaxLines: 6 }
     })
     try {
       const editor = page.locator('.editor-component')
-      await page.addStyleTag({ content: '.editor-component .mu-block-quote { min-height: 880px }' })
+      // Keep both targets in the same rendered document window while separating them by more than a screen.
+      await page.addStyleTag({ content: '.editor-component .mu-code-block { margin-block: 110vh !important }' })
       const last = editor.getByText('Last paragraph.', { exact: true })
+      await expect(last).toBeAttached()
       await last.click()
       const caretText = () => page.evaluate(() => window.getSelection()?.focusNode?.textContent)
       await expect.poll(caretText).toBe('Last paragraph.')

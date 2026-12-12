@@ -109,7 +109,9 @@
       "closeWindow": "关闭窗口",
       "quit": "退出",
       "preferences": "偏好设置",
-      "addFolder": "添加文件夹…"
+      "addFolder": "添加文件夹…",
+      "recoverDrafts": "恢复草稿",
+      "noDraftsToRecover": "没有可恢复的已关闭草稿"
     },
     "edit": {
       "edit": "编辑",
@@ -503,7 +505,8 @@
       "themes": {
         "academic": "学术",
         "default": "GitHub (默认)",
-        "liber": "Liber"
+        "liber": "Liber",
+        "editor": "当前编辑器主题"
       }
     }
   },
@@ -661,7 +664,9 @@
         "title": "代码块",
         "fontSize": "代码块字体大小",
         "showLineNumbers": "显示行号",
-        "removeEmptyLines": "删除空行"
+        "removeEmptyLines": "删除空行",
+        "theme": "代码块主题",
+        "followAppTheme": "跟随应用主题"
       },
       "writingBehavior": {
         "title": "写作偏好",
@@ -1309,7 +1314,24 @@
     "available": "GitHub Release 已发布新版本 {version}。",
     "openRelease": "查看发布页",
     "download": "下载并安装",
-    "cancel": "取消下载"
+    "cancel": "取消下载",
+    "automatic": "自动更新",
+    "automaticOn": "在后台检查并下载新版本，安装前会提示你确认。",
+    "automaticOff": "需要更新时，可在这里或通过「帮助 → 检查更新」手动更新。",
+    "unsupported": "当前安装包不支持应用内更新，请通过原安装渠道更新。",
+    "currentVersion": "当前版本 {version}",
+    "settings": "更新设置",
+    "turnOff": "关闭自动更新？",
+    "turnOffAction": "关闭自动更新",
+    "turnOffDetail": "关闭后，AutumnMark 将停止后台检查、下载和更新提醒。你可以手动检查更新。",
+    "turnOffChecking": "本次后台检查将停止。",
+    "turnOffDownloading": "本次后台下载将停止。",
+    "turnOffReady": "已下载的安装包将保留。手动检查时可以安装。",
+    "saveFailed": "无法保存更新设置，请重试。",
+    "ignoreVersion": "忽略此版本",
+    "ignoredReady": "已忽略此版本的后台更新。你可以在这里手动安装。",
+    "ignoredNotice": "已忽略 {version} 版本。",
+    "ignoredNoticeWithReminder": "已忽略 {version} 版本。发现更高版本时会再次提醒。"
   },
   "notifications": {
     "defaultMessage": "默认消息",
@@ -1427,6 +1449,7 @@
     "replacementApply": "正在应用替换…",
     "editLimit": "请先保存已有改动，再继续添加文本。",
     "reopen": "磁盘上的文件已更改。请重新打开以载入当前版本。",
-    "exportLimit": "文档过大，无法按所选格式导出或打印。"
+    "exportLimit": "文档过大，无法按所选格式导出或打印。",
+    "singleEditLimit": "本次改动过大，无法写入恢复草稿。请缩小本次编辑的范围后重试。"
   }
 }

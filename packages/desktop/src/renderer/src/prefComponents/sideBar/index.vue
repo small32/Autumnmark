@@ -77,10 +77,12 @@ const handleSelect = (item: SearchEntry | undefined): void => {
 const handleCategoryItemClick = (item: { path: string }): void => {
   void router.push({ path: item.path })
 }
-const onIpcCategoryChange = (_event: unknown, category: unknown): void => {
+const onIpcCategoryChange = (_event: unknown, category: unknown, setting?: string): void => {
   if (typeof category !== 'string') return
   const target = getCategory().find(item => item.label === category)
-  if (target) void router.push({ path: target.path })
+  if (!target) return
+  if (setting) void openSetting(router, target.label, setting)
+  else void router.push({ path: target.path })
 }
 onMounted(() => {
   window.electron.ipcRenderer.on('settings::change-tab', onIpcCategoryChange)

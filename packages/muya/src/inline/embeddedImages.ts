@@ -65,6 +65,8 @@ export function openEmbeddedMedia(block: Content, image: IEmbeddedImage, raw: st
 
 function imagePreview(block: Content, node: HTMLElement, image: IEmbeddedImage, raw: string) {
     const img = document.createElement('img');
+    img.loading = 'lazy';
+    img.decoding = 'async';
     img.src = image.src;
     const token = parseInline(replaceEmbeddedImage(raw, image, 'image.png'))[0];
     node.classList.add('mu-embedded-picture');

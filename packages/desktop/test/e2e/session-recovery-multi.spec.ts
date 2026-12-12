@@ -6,11 +6,13 @@ import { tmpdir } from 'node:os'
 import type { ElectronApplication, Page } from 'playwright'
 import {
   launchElectron,
+  clickMenuById,
   getMarkdownContent,
   expectNoRendererErrors,
   sendIpcToRenderer,
   launchWithMarkdown,
   openProjectFolder,
+  typeIntoEditor,
   delaySessionStateWrites
 } from './helpers'
 
@@ -37,13 +39,9 @@ test('restoreAll restores exactly the live manifest windows with independent dra
       suppressErrorDialog: true
     })
     running = first.app
-    await first.page
-      .getByRole('textbox', { name: 'Document', exact: true })
-      .fill('First independent draft')
+    await typeIntoEditor(first.page, 'First independent draft')
     const second = await createWindow(first.app)
-    await second
-      .getByRole('textbox', { name: 'Document', exact: true })
-      .fill('Second independent draft')
+    await typeIntoEditor(second, 'Second independent draft')
     await expect
       .poll(
         () =>
@@ -81,49 +79,6 @@ test('restoreAll restores exactly the live manifest windows with independent dra
     await expectNoRendererErrors(restored.app)
   } finally {
     if (running) await stop(running)
-    rmSync(directory, { recursive: true, force: true })
-  }
-})
-
-test('a canceled application quit keeps every window and does not discard earlier decisions', async() => {
-  const directory = mkdtempSync(join(tmpdir(), 'mt-session-quit-cancel-'))
-  const first = await launchElectron([], {
-    userDataDir: directory,
-    preferences: { language: 'en' },
-    suppressErrorDialog: true
-  })
-  try {
-    await first.page.getByRole('textbox', { name: 'Document', exact: true }).fill('Keep first')
-    const second = await createWindow(first.app)
-    await second.getByRole('textbox', { name: 'Document', exact: true }).fill('Keep second')
-    await first.app.evaluate(({ dialog, app }) => {
-      const global = globalThis as unknown as { choices: number }
-      global.choices = 0
-      dialog.showMessageBox = async() => ({
-        response: ++global.choices === 1 ? 1 : 2,
-        checkboxChecked: false
-      })
-      app.quit()
-    })
-    await expect
-      .poll(() => first.app.evaluate(() => (globalThis as unknown as { choices: number }).choices))
-      .toBe(2)
-    expect(first.app.windows()).toHaveLength(2)
-    expect(
-      state(directory).session.windows.every(
-        (window: { documents: Array<{ content: { kind: string } }> }) =>
-          window.documents.some((document) => document.content.kind === 'recovery')
-      )
-    ).toBe(true)
-    await expect(first.page.getByRole('textbox', { name: 'Document', exact: true })).toContainText(
-      'Keep first'
-    )
-    await expect(second.getByRole('textbox', { name: 'Document', exact: true })).toContainText(
-      'Keep second'
-    )
-    await expectNoRendererErrors(first.app)
-  } finally {
-    await stop(first.app)
     rmSync(directory, { recursive: true, force: true })
   }
 })
@@ -179,7 +134,7 @@ test('reopening a recent workspace uses fresh identities and never copies its un
   }
 })
 
-test('a successful application quit saves all windows and restores their membership', async() => {
+test('a successful application quit preserves all window drafts and restores their membership', async() => {
   const directory = mkdtempSync(join(tmpdir(), 'mt-session-quit-all-'))
   let running: ElectronApplication | null = null
   try {
@@ -189,21 +144,12 @@ test('a successful application quit saves all windows and restores their members
       suppressErrorDialog: true
     })
     running = first.app
-    await first.page
-      .getByRole('textbox', { name: 'Document', exact: true })
-      .fill('First saved on quit')
+    await typeIntoEditor(first.page, 'First draft on quit')
     const second = await createWindow(first.app)
-    await second
-      .getByRole('textbox', { name: 'Document', exact: true })
-      .fill('Second saved on quit')
-    await first.app.evaluate(({ dialog }, directory) => {
-      let saves = 0
-      dialog.showMessageBox = async() => ({ response: 0, checkboxChecked: false })
-      dialog.showSaveDialog = async() => ({
-        canceled: false,
-        filePath: `${directory}/saved-${++saves}.md`
-      })
-    }, directory)
+    await typeIntoEditor(second, 'Second draft on quit')
+    await first.app.evaluate(({ dialog }) => {
+      dialog.showMessageBox = async() => ({ response: 2, checkboxChecked: false })
+    })
     const closed = first.app.waitForEvent('close')
     await first.app.evaluate(({ app }) => app.quit())
     await closed
@@ -211,11 +157,18 @@ test('a successful application quit saves all windows and restores their members
     const before = state(directory)
     expect(before.session.lifecycle).toBe('closed')
     expect(before.session.windows).toHaveLength(2)
-    expect(readFileSync(join(directory, 'saved-1.md'), 'utf8').trim()).toBe('First saved on quit')
-    expect(readFileSync(join(directory, 'saved-2.md'), 'utf8').trim()).toBe('Second saved on quit')
+    for (const window of before.session.windows) {
+      expect(window.documents[0].content.kind).toBe('recovery')
+    }
     const restored = await launchElectron([], { userDataDir: directory, suppressErrorDialog: true })
     running = restored.app
     await expect.poll(() => restored.app.windows().length).toBe(2)
+    await expect.poll(async() => {
+      const texts = await Promise.all(restored.app.windows().map(page =>
+        page.getByRole('textbox', { name: 'Document', exact: true }).innerText()
+      ))
+      return texts.map(text => text.trim()).sort()
+    }).toEqual(['First draft on quit', 'Second draft on quit'])
     expect(
       state(directory)
         .session.windows.map((window: { id: string }) => window.id)
@@ -228,7 +181,7 @@ test('a successful application quit saves all windows and restores their members
   }
 })
 
-test('closing one window removes it from restoreAll without reviving discarded content', async() => {
+test('closing one window keeps its draft available from the File menu', async() => {
   const directory = mkdtempSync(join(tmpdir(), 'mt-session-close-one-'))
   let running: ElectronApplication | null = null
   try {
@@ -238,11 +191,14 @@ test('closing one window removes it from restoreAll without reviving discarded c
       suppressErrorDialog: true
     })
     running = first.app
-    await first.page.getByRole('textbox', { name: 'Document', exact: true }).fill('Discard first')
+    await typeIntoEditor(first.page, 'Recover first')
     const second = await createWindow(first.app)
-    await second.getByRole('textbox', { name: 'Document', exact: true }).fill('Retain second')
+    await typeIntoEditor(second, 'Retain second')
+    await expect.poll(() => state(directory).session.windows.map(
+      (window: { documents: Array<{ content: { kind: string } }> }) => window.documents[0]?.content.kind
+    )).toEqual(['recovery', 'recovery'])
     await first.app.evaluate(({ dialog }) => {
-      dialog.showMessageBox = async() => ({ response: 1, checkboxChecked: false })
+      dialog.showMessageBox = async() => ({ response: 2, checkboxChecked: false })
     })
     const closed = first.page.waitForEvent('close')
     const native = await first.app.browserWindow(first.page)
@@ -260,6 +216,10 @@ test('closing one window removes it from restoreAll without reviving discarded c
       restored.page.getByRole('textbox', { name: 'Document', exact: true })
     ).toContainText('Retain second')
     expect(restored.app.windows()).toHaveLength(1)
+    const recovered = restored.app.waitForEvent('window')
+    await clickMenuById(restored.app, 'recoverDraftsMenuItem')
+    await expect((await recovered).getByRole('textbox', { name: 'Document', exact: true })).toContainText('Recover first')
+    expect(restored.app.windows()).toHaveLength(2)
     await expectNoRendererErrors(restored.app)
   } finally {
     if (running) await stop(running)
@@ -344,11 +304,9 @@ for (const policy of ['restoreLastWindow', 'blank'] as const) {
         suppressErrorDialog: true
       })
       running = first.app
-      await first.page
-        .getByRole('textbox', { name: 'Document', exact: true })
-        .fill('First retained draft')
+      await typeIntoEditor(first.page, 'First retained draft')
       const second = await createWindow(first.app)
-      await second.getByRole('textbox', { name: 'Document', exact: true }).fill('Most recent draft')
+      await typeIntoEditor(second, 'Most recent draft')
       const native = await first.app.browserWindow(second)
       await native.evaluate((window) => window.focus())
       await expect
@@ -627,6 +585,8 @@ test('ten normal startup, edit, save or discard and quit cycles do not accumulat
         },
         { cycle, directory }
       )
+      await sendIpcToRenderer(launched.app, 'mt::editor-close-tab')
+      await expect.poll(() => state(directory).session.windows[0]?.documents).toEqual([])
       const closed = launched.app.waitForEvent('close')
       await launched.app.evaluate(({ app }) => app.quit())
       await closed

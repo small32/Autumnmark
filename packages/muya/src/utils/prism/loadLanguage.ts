@@ -1,5 +1,6 @@
-import components from 'prismjs/components.js';
+import prismComponents from 'prismjs/components.js';
 import getLoader from 'prismjs/dependencies';
+import flowchart from './flowchart';
 
 const grammarModules = import.meta.glob([
     '../../../node_modules/prismjs/components/prism-*.js',
@@ -17,7 +18,11 @@ export const loadedLanguages = new Set([
     'javascript',
 ]);
 
-const { languages } = components;
+const languages: Record<string, { alias?: string | string[]; title?: string }> = {
+    ...prismComponents.languages,
+    flowchart: { title: 'Flowchart.js' },
+};
+const components = { ...prismComponents, languages };
 
 export function transformAliasToOrigin(langs: string[]) {
     const result = [];
@@ -84,11 +89,16 @@ function initLoadLanguage(Prism: IPrismLike) {
                 statuses.push({ lang, status: 'cached' });
                 return;
             }
-            delete Prism.languages[lang];
-            const load = grammarModules[`../../../node_modules/prismjs/components/prism-${lang}.js`];
-            if (!load)
-                throw new Error(`Missing Prism grammar: ${lang}`);
-            await load();
+            if (lang === 'flowchart') {
+                Prism.languages.flowchart = flowchart;
+            }
+            else {
+                delete Prism.languages[lang];
+                const load = grammarModules[`../../../node_modules/prismjs/components/prism-${lang}.js`];
+                if (!load)
+                    throw new Error(`Missing Prism grammar: ${lang}`);
+                await load();
+            }
             loadedLanguages.add(lang);
             statuses.push({ lang, status: 'loaded' });
         };

@@ -1,0 +1,45 @@
+diff --git a/templates/nsis/include/installUtil.nsh b/templates/nsis/include/installUtil.nsh
+index 47367741632726ba0886ac516461dbe98b7aea58..89df278fa8f0ec4c99b7491733ef79ff48dc9e8f 100644
+--- a/templates/nsis/include/installUtil.nsh
++++ b/templates/nsis/include/installUtil.nsh
+@@ -206,6 +206,10 @@ Function uninstallOldVersion
+     StrCpy $0 "$0 --updated"
+   ${endif}
+ 
++  !ifmacrodef customBeforeUninstallOldVersion
++    !insertmacro customBeforeUninstallOldVersion "$installationDir"
++  !endif
++
+   StrCpy $uninstallerFileNameTemp "$PLUGINSDIR\old-uninstaller.exe"
+   !insertmacro copyFile "$uninstallerFileName" "$uninstallerFileNameTemp"
+ 
+@@ -217,7 +221,7 @@ Function uninstallOldVersion
+ 
+     ${if} $R5 > 5
+       MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDRETRY OneMoreAttempt
+-      Return
++      Goto FinishUninstall
+     ${endIf}
+ 
+   OneMoreAttempt:
+@@ -232,7 +236,7 @@ Function uninstallOldVersion
+ 
+     CheckResult:
+       ${if} $R0 == 0
+-        Return
++        Goto FinishUninstall
+       ${endIf}
+ 
+     Sleep 1000
+@@ -240,6 +244,11 @@ Function uninstallOldVersion
+ 
+   DoesNotExist:
+     SetErrors
++
++  FinishUninstall:
++    !ifmacrodef customAfterUninstallOldVersion
++      !insertmacro customAfterUninstallOldVersion "$installationDir"
++    !endif
+ FunctionEnd
+ 
+ !macro uninstallOldVersion ROOT_KEY

@@ -47,7 +47,7 @@ interface IOptions {
 const inlineStartRule = /\${1,2}(?!\$)/g;
 const inlineRule
     = /^(?!\$(?!\$)(?:[^$\\\n]|\\.)*(?:\s\$|\$\d))(\$\$(?!\$)|\$(?=\S))((?:(?!\1)[^\\\n]|\\.)+)\1(?!\1)/;
-const blockRule = /^(\${1,2})\n((?:\\[\s\S]|[^\\])+?)\n\1[ \t]*(?:\n|$)/;
+const blockRule = /^(\${1,2})\n((?:\\[\s\S]|[^\\])+?)\n\1[ \t]*(?=\n|$)/;
 
 // GitHub's inline math, pandoc's `tex_math_gfm` — mirrors the editor's
 // `inline_math_gfm` rule.

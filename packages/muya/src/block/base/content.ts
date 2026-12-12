@@ -451,7 +451,7 @@ class Content extends TreeNode {
         this.tagName = 'span';
         this.classList = ['mu-content'];
         this.attributes = {
-            contenteditable: !muya.isReadOnly,
+            contenteditable: muya.isEditable,
         };
         this._text = text;
         this.isComposed = false;

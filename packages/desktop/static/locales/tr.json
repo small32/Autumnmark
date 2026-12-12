@@ -109,7 +109,9 @@
       "closeWindow": "Pencereyi Kapat",
       "quit": "Çıkış",
       "preferences": "Tercihler",
-      "addFolder": "Add Folder…"
+      "addFolder": "Add Folder…",
+      "recoverDrafts": "Taslakları kurtar",
+      "noDraftsToRecover": "Kurtarılacak kapalı taslak yok"
     },
     "edit": {
       "edit": "Düzen",
@@ -503,7 +505,8 @@
       "themes": {
         "academic": "Akademik",
         "default": "GitHub (Varsayılan)",
-        "liber": "Liber"
+        "liber": "Liber",
+        "editor": "Geçerli düzenleyici teması"
       }
     }
   },
@@ -661,7 +664,9 @@
         "title": "Kod Bloğu",
         "fontSize": "Kod bloğu yazı tipi boyutu",
         "showLineNumbers": "Satır numaralarını göster",
-        "removeEmptyLines": "Boş satırları kaldır"
+        "removeEmptyLines": "Boş satırları kaldır",
+        "theme": "Kod bloğu teması",
+        "followAppTheme": "Uygulama temasını izle"
       },
       "writingBehavior": {
         "title": "Yazım tercihleri",
@@ -1309,7 +1314,24 @@
     "available": "GitHub Release sürüm {version} kullanıma sunuldu.",
     "openRelease": "Sürümü görüntüle",
     "download": "İndir ve yükle",
-    "cancel": "İndirmeyi iptal et"
+    "cancel": "İndirmeyi iptal et",
+    "automatic": "Otomatik güncellemeler",
+    "automaticOn": "Güncellemeleri arka planda denetler ve indirir. Kurulumdan önce onay istenir.",
+    "automaticOff": "Güncellemeleri burada veya Yardım menüsünden elle denetleyebilirsiniz.",
+    "unsupported": "Bu derleme uygulama içi güncellemeleri desteklemiyor. İlk kurulumda kullandığınız kanaldan güncelleyin.",
+    "currentVersion": "Geçerli sürüm {version}",
+    "settings": "Güncelleme ayarları",
+    "turnOff": "Otomatik güncellemeler kapatılsın mı?",
+    "turnOffAction": "Otomatik güncellemeleri kapat",
+    "turnOffDetail": "AutumnMark arka planda güncellemeleri denetlemeyi, indirmeyi ve güncelleme bildirimleri göstermeyi durdurur. Güncellemeleri elle denetleyebilirsiniz.",
+    "turnOffChecking": "Arka plandaki denetim durdurulacak.",
+    "turnOffDownloading": "Arka plandaki indirme durdurulacak.",
+    "turnOffReady": "İndirilen yükleyici saklanacak. Elle denetledikten sonra yükleyebilirsiniz.",
+    "saveFailed": "Güncelleme ayarları kaydedilemedi. Tekrar deneyin.",
+    "ignoreVersion": "Bu sürümü atla",
+    "ignoredReady": "Bu sürümün arka plan güncellemesi atlandı. Buradan elle yükleyebilirsiniz.",
+    "ignoredNotice": "{version} sürümü atlandı.",
+    "ignoredNoticeWithReminder": "{version} sürümü atlandı. Daha yeni bir sürüm bulunduğunda bildirim alırsınız."
   },
   "notifications": {
     "defaultMessage": "Varsayılan mesaj",
@@ -1427,6 +1449,7 @@
     "replacementApply": "Değişiklikler uygulanıyor…",
     "editLimit": "Daha fazla metin eklemeden önce bekleyen değişiklikleri kaydedin.",
     "reopen": "Diskteki dosya değişti. Geçerli sürümü yüklemek için dosyayı yeniden açın.",
-    "exportLimit": "Belge, seçilen dışa aktarma veya yazdırma biçimi için çok büyük."
+    "exportLimit": "Belge, seçilen dışa aktarma veya yazdırma biçimi için çok büyük.",
+    "singleEditLimit": "Bu değişiklik kurtarma taslağına kaydedilemeyecek kadar büyük. Daha küçük bir değişiklik yapıp yeniden deneyin."
   }
 }

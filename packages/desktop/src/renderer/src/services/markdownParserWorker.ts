@@ -1,5 +1,6 @@
 import type { IMarkdownToStateOptions, IParsedMarkdown } from '@muyajs/core/state/markdownToState'
 import type { MarkdownParseReply, MarkdownParseRequest } from './markdownParser.worker'
+import { projectMarkdownMedia } from '@muyajs/core/state/mediaProjection'
 import { measureMarkdownWorkerParse } from './tabSwitchPerf'
 
 type ParsedMarkdown = IParsedMarkdown & Pick<MarkdownParseReply, 'offsets' | 'outline'>
@@ -39,6 +40,13 @@ export class MarkdownParserWorker {
   }
 
   parse(markdown: string, options: IMarkdownToStateOptions, projection?: MarkdownParseRequest['projection']): Promise<ParsedMarkdown | null> {
+    const media = projection === 'preview' ? projectMarkdownMedia(markdown.replace(/\r\n?/g, '\n')) : undefined
+    if (!media) return this._parse(markdown, options, projection)
+    return this._parse(media.markdown, options, projection).then(result =>
+      result?.offsets ? { ...result, markdown, ...media.restore(result.state, result.offsets) } : null)
+  }
+
+  private _parse(markdown: string, options: IMarkdownToStateOptions, projection?: MarkdownParseRequest['projection']): Promise<ParsedMarkdown | null> {
     const ready = this.start()
     if (!ready) return Promise.resolve(null)
     const optionsKey = JSON.stringify(options)

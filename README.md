@@ -111,3 +111,8 @@ Only active, public GitHub sponsors are listed here. Thank you to our private sp
 <!-- current-sponsors:end -->
 
 </details>
+
+
+## Community & Links
+
+- [LINUX DO](https://linux.do/) — Where possible begins.

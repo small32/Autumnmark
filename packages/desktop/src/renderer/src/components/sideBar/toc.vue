@@ -197,25 +197,26 @@ const hasHeadings = computed(() => outlineCount.value > 0)
 const scanning = computed(() => partial.value && !buffered.value?.failed &&
   (!buffered.value || buffered.value.scannedPages < buffered.value.pageCount))
 const useVirtual = computed(() => partial.value || outlineCount.value >= VIRTUAL_OUTLINE_MIN_ITEMS)
-let rows = new OutlineRows()
-let previousItems: readonly OutlineItem[] | undefined
-let previousProjection: { fileId: string; id: number } | undefined
+type OutlineModel = { rows: OutlineRows; items?: readonly OutlineItem[]; projection?: number }
+const ordinaryModel: OutlineModel = { rows: new OutlineRows() }
+const bufferedModels = new Map<string, OutlineModel>()
 const virtualModel = computed(() => {
   void outlineCount.value
   const status = partial.value ? buffered.value : undefined
   const change = status?.change
   const nextItems = items.value
-  if (previousItems !== nextItems) {
-    if (nextItems && change && previousProjection?.fileId === status?.fileId &&
-      previousProjection?.id === change.previousProjection &&
-      (change.labelsUnchanged || rows.canReplaceItems(change.start, change.previousEnd, change.count, nextItems))) {
-      if (!change.labelsUnchanged) rows.replaceItems(change.start, change.previousEnd, nextItems)
-    } else if (!nextItems || !rows.matches(nextItems)) rows = new OutlineRows()
-    previousItems = nextItems
+  const model = status ? bufferedModels.get(status.fileId) ?? { rows: new OutlineRows() } : ordinaryModel
+  if (model.items !== nextItems) {
+    if (nextItems && change && model.projection === change.previousProjection &&
+      (change.labelsUnchanged || model.rows.canReplaceItems(change.start, change.previousEnd, change.count, nextItems))) {
+      if (!change.labelsUnchanged) model.rows.replaceItems(change.start, change.previousEnd, nextItems)
+    } else if (!nextItems || !model.rows.matches(nextItems)) model.rows = new OutlineRows()
+    model.items = nextItems
   }
-  previousProjection = status && status.projection !== undefined ? { fileId: status.fileId, id: status.projection } : undefined
-  if (nextItems && useVirtual.value) rows.append(nextItems)
-  return rows
+  model.projection = status?.projection
+  if (nextItems && useVirtual.value) model.rows.append(nextItems)
+  if (status) bufferedModels.set(status.fileId, model)
+  return model.rows
 })
 const scrollPositions = new Map<string, OutlineScrollPosition>()
 function rememberPosition(position: OutlineScrollPosition): void {
@@ -224,6 +225,9 @@ function rememberPosition(position: OutlineScrollPosition): void {
 watch(() => editorStore.tabs.map(tab => tab.id), ids => {
   for (const id of scrollPositions.keys()) {
     if (!ids.includes(id)) scrollPositions.delete(id)
+  }
+  for (const id of bufferedModels.keys()) {
+    if (!ids.includes(id)) bufferedModels.delete(id)
   }
 })
 

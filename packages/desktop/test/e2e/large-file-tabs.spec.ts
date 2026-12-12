@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import type CodeMirror from 'codemirror'
+import type * as CodeMirror from '@/codeMirror'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -264,7 +264,7 @@ test('split tabs prewarm the preview and activate both panes together', async() 
       if (!block.__MUYA_BLOCK__) throw new Error('Expected the preview engine')
       block.__MUYA_BLOCK__.muya.evictDocument(tabId)
     }, id)
-    const sourceInput = page.locator('.source-code textarea')
+    const sourceInput = page.locator('.source-code .cm-content')
     await sourceInput.focus()
     await sendIpcToRenderer(app, 'mt::switch-tab-by-index', 2)
     await expect(page.locator('.split-preview-pane')).toHaveAttribute('aria-busy', 'false')

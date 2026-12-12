@@ -10,6 +10,7 @@ import { operateClassName } from '../../../utils/dom';
 import logger from '../../../utils/logger';
 import { languageTitle, loadedLanguages, loadLanguage, transformAliasToOrigin } from '../../../utils/prism';
 import Parent from '../../base/parent';
+import { createCodeBlockSettingsButton } from '../../codeBlockSettings';
 import { ScrollPage } from '../../scrollPage';
 import { createCodeResizeHandle } from './resizeHandle';
 
@@ -57,6 +58,9 @@ class CodeBlock extends Parent {
         const copyButton = (code as { copyButton?: HTMLButtonElement | null }).copyButton;
         if (copyButton)
             codeBlock.domNode!.appendChild(copyButton);
+        const settingsButton = createCodeBlockSettingsButton(codeBlock.domNode!.ownerDocument, muya.options.codeBlockSettings);
+        if (settingsButton)
+            codeBlock.domNode!.append(settingsButton);
 
         // Keep the gutter outside the code element’s clipping overflow.
         const lnWrapper = (code as { lineNumbersWrapper?: HTMLElement | null }).lineNumbersWrapper;

@@ -62,13 +62,13 @@ export const getHeaderFooterStyles = (): PrefSelectOption<number>[] => [
   }
 ]
 
-export const getExportThemeList = (): PrefSelectOption<string>[] => [
+export const getExportThemeList = (type?: string): PrefSelectOption<string>[] => [
   {
     label: t('exportSettings.options.themes.academic'),
     value: 'academic'
   },
   {
-    label: t('exportSettings.options.themes.default'),
+    label: t(type === 'pdf' ? 'exportSettings.options.themes.editor' : 'exportSettings.options.themes.default'),
     value: 'default'
   },
   {

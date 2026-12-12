@@ -5,6 +5,7 @@ import * as fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import {
+  clickMenuById,
   launchWithMarkdown,
   waitForMenuReady,
   sendIpcToRenderer
@@ -325,4 +326,74 @@ test.describe('PDF export to a real file (item 231)', () => {
       fs.rmSync(directory, { recursive: true, force: true })
     }
   })
+})
+
+test('the default PDF uses the current editor theme after switching themes', async() => {
+  const markdown = [
+    '# Themed document', '## Section', 'Body text with **emphasis** and `inline code`.', '> A quotation.',
+    '| Header |\n| --- |\n| Value |', '```js\nconst value = 1\n```'
+  ].join('\n\n')
+  const localTheme = {
+    version: 1, id: 'local:violet-diary:12345678-1234-4567-8234-123456789012', name: 'PDF local theme',
+    base: 'violet-diary', values: { background: '#252030' }, css: '.mu-container .mu-paragraph { color: #eddcef; }'
+  }
+  const { app, page } = await launchWithMarkdown(markdown, {
+    preferences: { language: 'en', theme: 'pine-ink', followSystemTheme: false, localThemes: [localTheme] }
+  })
+  const directory = fs.mkdtempSync(path.join(tmpdir(), 'autumnmark-pdf-theme-'))
+  try {
+    await waitForMenuReady(app)
+    await app.evaluate(({ app }) => {
+      app.on('browser-window-created', (_event, window) => {
+        const contents = window.webContents
+        const print = contents.printToPDF.bind(contents)
+        contents.printToPDF = async options => {
+          const styles = await contents.executeJavaScript(`(() => {
+            const get = selector => getComputedStyle(document.querySelector(selector))
+            return {
+              background: get('body').backgroundColor,
+              heading: get('h2').backgroundImage,
+              paragraph: get('article > p').color,
+              code: get('pre').backgroundColor,
+              quote: get('blockquote').borderRadius,
+              headerCell: get('th').backgroundColor,
+              bodyCell: get('td').backgroundColor
+            }
+          })()`)
+          Reflect.set(globalThis, 'pdfThemeStyles', styles)
+          return print(options)
+        }
+      })
+    })
+    const variants = [
+      {
+        theme: 'pine-ink', background: 'rgb(250, 247, 239)', paragraph: 'rgb(41, 55, 47)',
+        code: 'rgb(27, 53, 47)', quote: '7px', headerCell: 'rgb(220, 232, 217)'
+      },
+      {
+        theme: 'violet-diary', background: 'rgb(34, 30, 46)', paragraph: 'rgb(229, 219, 234)',
+        code: 'rgb(42, 35, 55)', quote: '12px', headerCell: 'rgb(50, 39, 57)'
+      },
+      {
+        theme: localTheme.id, background: 'rgb(37, 32, 48)', paragraph: 'rgb(237, 220, 239)',
+        code: 'rgb(42, 35, 55)', quote: '12px', headerCell: 'rgb(50, 39, 57)'
+      }
+    ]
+    for (const { theme, ...styles } of variants) {
+      await clickMenuById(app, theme)
+      await expect(page.locator('.editor-component .mu-paragraph').first()).toHaveCSS('color', styles.paragraph)
+      const name = theme === localTheme.id ? 'local-theme' : theme
+      const out = path.join(directory, `${name}.pdf`)
+      await stubSaveDialog(app, out)
+      await triggerPdfExportViaDialog(app, page)
+      expect((await pollForPdfFile(out)).subarray(0, 5).toString()).toBe('%PDF-')
+      expect(await app.evaluate(() => Reflect.get(globalThis, 'pdfThemeStyles'))).toMatchObject({
+        ...styles, bodyCell: 'rgba(0, 0, 0, 0)', heading: expect.stringContaining('radial-gradient')
+      })
+      await test.info().attach(`${name}.pdf`, { path: out, contentType: 'application/pdf' })
+    }
+  } finally {
+    await app.close()
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
 })

@@ -55,6 +55,12 @@
       {{ t('updates.waiting') }}
     </p>
     <template #footer>
+      <el-button
+        v-if="state.phase === 'available' || state.phase === 'ready'"
+        @click="ignoreVersion"
+      >
+        {{ t('updates.ignoreVersion') }}
+      </el-button>
       <el-button @click="updates.hide">
         {{ busy ? t('updates.background') : state.phase === 'ready' ? t('updates.later') : t('titleBar.close') }}
       </el-button>
@@ -99,6 +105,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
+import { ElMessage } from 'element-plus'
 import { Download } from '@element-plus/icons-vue'
 import { useAutoUpdatesStore } from '@/store/autoUpdates'
 
@@ -107,6 +114,21 @@ const stopListening = updates.listen()
 onBeforeUnmount(stopListening)
 const { t, locale } = useI18n()
 const { state, progress, percent, status, releaseVersion, onlineEnabled } = storeToRefs(updates)
+const ignoreVersion = async() => {
+  const version = releaseVersion.value
+  if (!version) return
+  try {
+    const result = await window.electron.ipcRenderer.invoke('mt::preferences::update', { ignoredUpdateVersion: version })
+    if (result.status === 'persisted') {
+      if (releaseVersion.value === version) updates.hide()
+      return
+    }
+  } catch {
+    ElMessage.error(t('updates.saveFailed'))
+    return
+  }
+  ElMessage.error(t('updates.saveFailed'))
+}
 const busy = computed(() => ['checking', 'downloading'].includes(state.value.phase))
 const size = computed(() => new Intl.NumberFormat(locale.value, {
   style: 'unit', unit: 'megabyte', maximumFractionDigits: 1

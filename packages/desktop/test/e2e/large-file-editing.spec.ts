@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { ElectronApplication } from 'playwright'
 import type { Muya } from '@muyajs/core'
-import type CodeMirror from 'codemirror'
+import type * as CodeMirror from '@/codeMirror'
 import {
   LARGE_FILE_CLIPBOARD_MAX_UNITS, LARGE_FILE_PAGE_BYTES, LARGE_FILE_RECOVERY_CHARS, LARGE_FILE_SCAN_PAGES, type LargeFileDraft
 } from '../../src/shared/largeFile'
@@ -268,7 +268,7 @@ test('the full-file scrollbar keeps its position and the same large file switche
       const source = page.locator('.source-code .CodeMirror')
       const preview = page.getByRole('region', { name: 'Markdown preview' })
       await expect(preview.locator('h1').filter({ hasText: 'Tail marker' })).toBeInViewport()
-      await source.locator('textarea').focus()
+      await source.locator('.cm-content').focus()
       const shortcut = process.platform === 'darwin' ? 'Meta' : 'Control'
       await page.keyboard.press(`${shortcut}+Home`)
       await expect(preview.locator('h1').filter({ hasText: 'Beginning' })).toBeInViewport()
@@ -1517,7 +1517,70 @@ test('dragging and wheeling advance through a clipped table in a short Markdown 
   }
 })
 
-test('turning the wheel during an edge load preserves the latest reading position', async() => {
+test('the wheel crosses a gap with no rendered scroll height in a buffered document', async() => {
+  const markdown = '# Before the gap\n\n<!--\n' + ' '.repeat(5 * LARGE_FILE_PAGE_BYTES) + '\n-->\n\n' +
+    '# After the gap\n\n' + 'A visible paragraph after the gap.\n\n'.repeat(12000)
+  const { app, page } = await launchWithMarkdown(markdown, {
+    preferences: { language: 'en', editorLayout: 'wysiwyg', isHtmlEnabled: true, autoSave: false }
+  })
+  try {
+    const editor = page.locator('.editor-component[data-virtual-document]')
+    const before = editor.getByRole('heading', { name: 'Before the gap' })
+    const after = editor.getByRole('heading', { name: 'After the gap' })
+    await expect(before).toBeInViewport()
+    await expect.poll(() => editor.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1)
+
+    await editor.hover()
+    await expect.poll(async() => {
+      if (await after.count()) return true
+      await page.mouse.wheel(0, 680)
+      return false
+    }, { intervals: [120], timeout: 5000 }).toBe(true)
+    await expect(after).toBeInViewport()
+  } finally {
+    await app.close()
+  }
+})
+
+test('the wheel continues past the last words of a clipped paragraph', async() => {
+  const paragraph = Array.from({ length: 36 }, (_, index) =>
+    `Reading line ${index + 1}. This paragraph belongs to the visible text in the 512 MiB Markdown test.`
+  ).join('  \n')
+  const markdown = Array.from({ length: 12 }, (_, index) => {
+    const heading = index === 0 ? '# Scroll sample\n\n' : ''
+    const section = `${heading}## Reading section ${index + 1}\n\n${paragraph}\n\n<!--\n`
+    const end = '\n-->\n\n'
+    return section + ' '.repeat(LARGE_FILE_PAGE_BYTES - section.length - end.length) + end
+  }).join('')
+  const { app, page } = await launchWithMarkdown(markdown, {
+    preferences: { language: 'en', editorLayout: 'wysiwyg', theme: 'pine-ink', followSystemTheme: false, autoSave: false }
+  })
+  try {
+    const editor = page.locator('.editor-component[data-virtual-document]')
+    await expect(editor.getByRole('heading', { name: 'Reading section 1' })).toBeVisible()
+    await editor.evaluate(element => {
+      element.style.width = '802px'
+      element.style.height = '574px'
+    })
+    await editor.hover()
+    await expect.poll(async() => {
+      const reached = await editor.evaluate(element => {
+        const view = element.getBoundingClientRect()
+        return Array.from(element.querySelectorAll('h2')).some(heading => {
+          const bounds = heading.getBoundingClientRect()
+          return heading.textContent?.includes('Reading section 3') && bounds.bottom > view.top && bounds.top < view.bottom
+        })
+      })
+      if (reached) return true
+      await page.mouse.wheel(0, 300)
+      return false
+    }, { intervals: [120], timeout: 8000 }).toBe(true)
+  } finally {
+    await app.close()
+  }
+})
+
+for (const scenario of ['reading-position', 'blocked-wheel', 'reversed-wheel'] as const) test(`edge load handles ${scenario} scrolling`, async() => {
   const directory = await mkdtemp(path.join(tmpdir(), 'autumnmark-edge-scroll-'))
   const pathname = path.join(directory, 'edge-scroll.md')
   const paragraphs = Array.from({ length: 14000 }, (_, index) => `Paragraph ${index} has a visible scroll anchor.\n\n`)
@@ -1548,6 +1611,7 @@ test('turning the wheel during an edge load preserves the latest reading positio
       const paragraphs = Array.from(el.querySelectorAll('p'))
       const visible = paragraphs.find(p => p.getBoundingClientRect().bottom > viewport.top + 30)
       return {
+        top: el.scrollTop,
         edge: (paragraphs.at(-1)?.getBoundingClientRect().bottom ?? 0) - viewport.bottom,
         max: el.scrollHeight - el.clientHeight,
         height: el.clientHeight,
@@ -1560,16 +1624,33 @@ test('turning the wheel during an edge load preserves the latest reading positio
     await page.mouse.wheel(0, Math.min(initial.max, Math.max(1, initial.edge - Math.floor(initial.height * 0.18))))
     await expect.poll(() => app.evaluate(() => !!Reflect.get(globalThis, 'releaseEdgeContext'))).toBe(true)
     const before = await read()
-    await page.mouse.wheel(0, before.height * 0.6)
-    await expect.poll(async() => (await read()).anchor).toBeGreaterThan(before.anchor)
+    if (scenario === 'reading-position') {
+      await page.mouse.wheel(0, (before.max - before.top) * 0.6)
+      await expect.poll(async() => (await read()).anchor).toBeGreaterThan(before.anchor)
+    } else {
+      await editor.evaluate(element => { element.scrollTop = element.scrollHeight })
+      const limit = await read()
+      expect(Math.abs(limit.top - limit.max)).toBeLessThanOrEqual(1)
+      await page.mouse.wheel(0, before.height * 0.4)
+      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+      expect((await read()).top).toBe(limit.top)
+      if (scenario === 'reversed-wheel') {
+        await page.mouse.wheel(0, -before.height * 0.15)
+        await expect.poll(async() => (await read()).top).toBeLessThan(limit.top)
+      }
+    }
     const latest = await read()
     expect(latest.edge).toBeGreaterThanOrEqual(-48)
     await app.evaluate(() => Reflect.get(globalThis, 'releaseEdgeContext')())
     await expect.poll(() => app.evaluate(() => Reflect.get(globalThis, 'edgeContextComplete'))).toBe(true)
     await expect.poll(async() => (await read()).last).toBeGreaterThan(initial.last)
-    await expect.poll(async() => Math.abs((await read()).anchor - latest.anchor)).toBeLessThanOrEqual(1)
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
-    expect((await read()).anchor).toBeGreaterThan(before.anchor)
+    if (scenario === 'blocked-wheel') {
+      await expect.poll(async() => (await read()).anchor).toBeGreaterThan(latest.anchor + 1)
+    } else {
+      await expect.poll(async() => Math.abs((await read()).anchor - latest.anchor)).toBeLessThanOrEqual(1)
+      if (scenario === 'reading-position') expect((await read()).anchor).toBeGreaterThan(before.anchor)
+    }
   } finally {
     await app.close()
     await rm(directory, { recursive: true, force: true })
@@ -1690,6 +1771,8 @@ test('the first scrollbar drag keeps showing its newest loading target while the
       await page.mouse.move(x, track.y + track.height * 0.42)
       await expect(indicator).toBeVisible()
       await expect(indicator.getByText('Locating in document…', { exact: true })).toBeVisible()
+      await expect(indicator.getByRole('button', { name: 'Cancel' })).toBeVisible()
+      await expect(indicator).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
       expect(await indicator.boundingBox()).toEqual(await page.locator('.document-body').boundingBox())
       await expect(heading).toContainText('Before any jump')
       await page.mouse.move(x, track.y + track.height - 1)
@@ -1758,6 +1841,8 @@ test('a first drag straight to the end during split startup covers the content a
     await app.evaluate(() => (globalThis as unknown as { earlyDragGate: { releaseOpening(): void } }).earlyDragGate.releaseOpening())
     const indicator = content.locator('.document-seeking')
     await expect(indicator.getByText('Locating in document…', { exact: true })).toBeVisible()
+    await expect(indicator.getByRole('button', { name: 'Cancel' })).toBeVisible()
+    await expect(indicator).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     expect(await indicator.boundingBox()).toEqual(await content.boundingBox())
     await expect.poll(() => app.evaluate(() => (globalThis as unknown as { earlyDragGate: { seeking: boolean } }).earlyDragGate.seeking)).toBe(true)
     const preview = page.getByRole('region', { name: 'Markdown preview' })

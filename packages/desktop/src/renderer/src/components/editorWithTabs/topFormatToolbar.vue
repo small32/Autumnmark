@@ -9,7 +9,6 @@
       ref="foldButton"
       class="top-format-fold"
       type="button"
-      :style="{ left: `${arrowPosition}%` }"
       :aria-label="label('expand')"
       :title="label('expand')"
       :aria-controls="toolbarId"
@@ -178,7 +177,6 @@ import ToolbarFontControls from './toolbarFontControls.vue'
 
 const props = defineProps<{
   expanded: boolean
-  arrowPosition: number
   htmlEnabled: boolean
   savingVisibility: boolean
   state: ToolbarState | null
@@ -252,7 +250,7 @@ function closePaletteWithKeyboard(event: KeyboardEvent) {
 function rememberEditorSelection(event: FocusEvent) {
   if (!props.expanded || !props.htmlEnabled || !props.state?.styles || !(event.target instanceof HTMLElement) ||
       !(event.relatedTarget instanceof Node) || !root.value?.contains(event.relatedTarget)) return
-  const editor = event.target.closest<HTMLElement>('.editor-component[contenteditable="true"], .source-code .CodeMirror textarea')
+  const editor = event.target.closest<HTMLElement>('.editor-component[contenteditable="true"], .source-code .CodeMirror .cm-content')
   if (!editor) return
   // Blink still exposes the editor range on focusout. The font search input owns the native selection after that.
   const selection = document.getSelection()
@@ -333,6 +331,7 @@ onBeforeUnmount(() => {
 .top-format-fold {
   position: absolute;
   top: 100%;
+  left: 50%;
   display: grid;
   place-items: center;
   width: 30px;

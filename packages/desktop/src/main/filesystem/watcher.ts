@@ -218,7 +218,7 @@ class Watcher {
 
   constructor(
     preferences: Preference,
-    private readonly _onFileChange?: (win: BrowserWindow, change: FileWatchChange) => void
+    private readonly _onFileChange?: (win: BrowserWindow, change: FileWatchChange, isCurrent?: () => boolean) => void
   ) {
     this._preferences = preferences
     this.watchers = {}
@@ -344,7 +344,13 @@ class Watcher {
     let enospcReached = false
 
     const handleFileEvent = async(pathname: string, event: 'add' | 'change'): Promise<void> => {
-      if (disposed) return
+      if (disposed || win.isDestroyed?.()) return
+      if (type === 'file' && this._onFileChange) {
+        const sequence = nextRead(win, pathname, type)
+        const isCurrent = () => !disposed && !win.isDestroyed?.() && isLatestRead(win, pathname, type, sequence)
+        this._onFileChange(win, { type: event, change: { pathname } }, isCurrent)
+        return
+      }
       const { autoGuessEncoding = true, trimTrailingNewline = 2, autoNormalizeLineEndings = false } = this._preferences.getAll()
       await (event === 'add' ? add : change)(win, pathname, type,
         this._preferences.getPreferredEol() as LineEnding,

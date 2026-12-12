@@ -63,27 +63,9 @@ const parseUrlArgs = (): UrlArgs => {
   }
 }
 
-/** Ignore known CodeMirror measurement races during transient document/display updates. */
-const isCodeMirrorRaceCondition = (error: Error | null | undefined): boolean => {
-  if (!error || !error.stack) return false
-
-  // CodeMirror internal error when line measurement data is unavailable during mouse click
-  // This happens when the document state is out of sync with the display during rapid changes
-  const isMapOnUndefined = error.message === "Cannot read properties of undefined (reading 'map')"
-  const isInPrepareMeasure = error.stack.includes('prepareMeasureForLine')
-  const isInCoordsChar = error.stack.includes('coordsChar') || error.stack.includes('posFromMouse')
-
-  return isMapOnUndefined && isInPrepareMeasure && isInCoordsChar
-}
-
 const handleRendererError = (event: ErrorEvent | PromiseRejectionEvent | Event): void => {
   const errorEvent = event as ErrorEvent
   if (errorEvent.error) {
-    if (isCodeMirrorRaceCondition(errorEvent.error)) {
-      console.warn('Suppressed non-fatal CodeMirror race condition:', errorEvent.error.message)
-      return
-    }
-
     const { message, name, stack } = errorEvent.error
     const copy = {
       message,

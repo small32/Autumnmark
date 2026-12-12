@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import CodeMirror from 'codemirror'
+import CodeMirror, { type Editor } from '@/codeMirror'
 import { getSourceExtraKeys } from '@/codeMirror/keybindings'
 
 const createRange = document.createRange.bind(document)
+let editor: Editor | undefined
 
 beforeEach(() => {
   vi.spyOn(document, 'createRange').mockImplementation(() => Object.assign(createRange(), {
@@ -12,14 +13,15 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  editor?.destroy()
+  editor = undefined
   document.body.replaceChildren()
   vi.restoreAllMocks()
 })
 
 const createEditor = (isWindows: boolean) => {
-  const editor = CodeMirror(document.body, {
+  editor = CodeMirror(document.body, {
     value: 'before',
-    keyMap: 'pcDefault',
     extraKeys: getSourceExtraKeys(isWindows)
   })
   editor.setValue('after')
@@ -27,11 +29,12 @@ const createEditor = (isWindows: boolean) => {
   return editor
 }
 
-const press = (editor: CodeMirror.Editor, keyCode: number, shiftKey = false) => {
+const press = (editor: Editor, key: string, shiftKey = false) => {
   editor.getInputField().dispatchEvent(new KeyboardEvent('keydown', {
     bubbles: true,
     cancelable: true,
-    keyCode,
+    key,
+    keyCode: key.toUpperCase().charCodeAt(0),
     ctrlKey: true,
     shiftKey
   }))
@@ -40,14 +43,20 @@ const press = (editor: CodeMirror.Editor, keyCode: number, shiftKey = false) => 
 describe('source mode redo shortcuts (#2183)', () => {
   it('leaves Windows redo to the application command instead of native key bindings', () => {
     const editor = createEditor(true)
-    press(editor, 90, true)
+    press(editor, 'Z', true)
     expect(editor.getValue()).toBe('before')
     expect(editor.historySize().redo).toBe(1)
-    press(editor, 89)
+    press(editor, 'y')
     expect(editor.getValue()).toBe('before')
     expect(editor.historySize().redo).toBe(1)
     editor.execCommand('redo')
     expect(editor.getValue()).toBe('after')
     expect(editor.historySize().redo).toBe(0)
+  })
+
+  it('preserves the Linux Ctrl+Shift+Z binding', () => {
+    const editor = createEditor(false)
+    press(editor, 'Z', true)
+    expect(editor.getValue()).toBe('after')
   })
 })

@@ -35,6 +35,13 @@ function contentBlocks(muya: Muya): Content[] {
     return blocks;
 }
 
+function firstBlockState(muya: Muya) {
+    const block = muya.editor.scrollPage?.firstChild;
+    if (!block?.isParent())
+        throw new Error('Expected a root block');
+    return block.getState();
+}
+
 describe('scrollPage.updateState rebuild', () => {
     it('retains matching nodes when an editable viewport moves over them', () => {
         const muya = boot('alpha\n\nbeta\n\ngamma\n');
@@ -57,6 +64,37 @@ describe('scrollPage.updateState rebuild', () => {
         const link = muya.domNode.querySelector('a[href="https://example.com"]');
         expect(link).not.toBeNull();
         expect(muya.getMarkdown()).not.toContain('[ref]:');
+    });
+
+    it('retains the table header and shared body rows when scrolling in both directions', () => {
+        const header = '| Name | Value |\n| --- | --- |\n';
+        const rows = ['alpha', 'beta', 'gamma', 'delta'].map(name => `| ${name} | 1 |\n`);
+        const muya = boot(header + rows.slice(0, 3).join(''));
+        const previous = muya.getState();
+        const next = muya.editor.jsonState.markdownToState(header + rows.slice(1).join(''));
+        const table = muya.domNode.querySelector('table')!;
+        const heading = table.rows[0];
+        const beta = table.rows[2];
+
+        muya.updateViewportContent(next, { unit: 'row', previous: 1, next: 0 });
+        expect(table.rows[0]).toBe(heading);
+        expect(table.rows[1]).toBe(beta);
+        expect(firstBlockState(muya)).toEqual(next[0]);
+
+        muya.updateViewportContent(previous, { unit: 'row', previous: 0, next: 1 });
+        expect(table.rows[2]).toBe(beta);
+        expect(firstBlockState(muya)).toEqual(previous[0]);
+    });
+
+    it('updates ordered list numbering without replacing the items that are still visible', () => {
+        const muya = boot('1. alpha\n2. beta\n3. gamma\n');
+        const next = muya.editor.jsonState.markdownToState('2. beta\n3. gamma\n4. delta\n');
+        const beta = muya.domNode.querySelectorAll('li')[1];
+
+        muya.updateViewportContent(next, { unit: 'item', previous: 1, next: 0 });
+        expect(muya.domNode.querySelector('li')).toBe(beta);
+        expect(muya.domNode.querySelector('ol')?.start).toBe(2);
+        expect(firstBlockState(muya)).toEqual(next[0]);
     });
 
     it('only releases the old preview scope after a candidate tree is committed', () => {

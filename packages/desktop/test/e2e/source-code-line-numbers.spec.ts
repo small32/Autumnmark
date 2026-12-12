@@ -31,12 +31,10 @@ const readGutter = (page: Page): Promise<{ lineCount: number; numbers: string[] 
     const cm = document.querySelector('.source-code .CodeMirror') as
       | (Element & { CodeMirror?: { lineCount(): number } })
       | null
-    // `.CodeMirror-measure` holds a hidden line-number probe; only count the
-    // ones rendered next to lines.
+    // Exclude the hidden gutter element that reserves the line number width.
     const numbers = Array.from(
-      document.querySelectorAll('.source-code .CodeMirror-code .CodeMirror-linenumber'),
-      (el) => el.textContent ?? ''
-    )
+      document.querySelectorAll<HTMLElement>('.source-code .cm-lineNumbers .cm-gutterElement')
+    ).filter(element => element.style.visibility !== 'hidden').map(element => element.textContent ?? '')
     return { lineCount: cm?.CodeMirror?.lineCount() ?? 0, numbers }
   })
 

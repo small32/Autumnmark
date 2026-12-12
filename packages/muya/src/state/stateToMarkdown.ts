@@ -134,6 +134,17 @@ export default class ExportMarkdown {
         // otherwise leak the previous document's list metadata (and could be
         // empty at the root of the next one).
         this._listType = [];
+        let prefix = '';
+        let firstContent = 0;
+        for (const state of states) {
+            if (state.name !== 'paragraph' || state.text !== '')
+                break;
+            prefix += this._compactBlockNewlines || state.meta?.singleBlankLine ? '\n' : '\n\n';
+            firstContent++;
+        }
+        // A wholly empty document starts with the editor's placeholder paragraph.
+        if (firstContent > 0 && firstContent < states.length)
+            return prefix + this._convertStatesToMarkdown(states.slice(firstContent));
         return this._convertStatesToMarkdown(states);
     }
 
@@ -191,9 +202,11 @@ export default class ExportMarkdown {
     }
 
     private _prepareBlockBoundary(state: TState, previous: TState | undefined, tightListItem: boolean) {
-        let separation: TBlockSeparation = previous
-            ? this._blockBoundary.resolve(previous, state, { tightListItem })
-            : 'adjacent';
+        const singleBlankLine = state.name === 'paragraph' && !state.text && state.meta?.singleBlankLine;
+        let separation: TBlockSeparation = 'adjacent';
+        if (previous && !singleBlankLine)
+            separation = this._blockBoundary.resolve(previous, state, { tightListItem });
+
 
         // Normalized markers can shorten a list's continuation indent enough to absorb the next paragraph.
         if (previous && isAnyListState(previous) && state.name === 'paragraph' && /^ {2,3}\S/.test(state.text))

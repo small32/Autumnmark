@@ -80,6 +80,17 @@ export class RecoveryStore implements DocumentRecoveryStorage {
     return file
   }
 
+  async listWindowIds(): Promise<string[]> {
+    try {
+      const entries = await readdir(path.join(this._userDataPath, 'recovery'), { withFileTypes: true })
+      return entries.filter(entry => entry.isDirectory() && validIdentity(entry.name))
+        .map(entry => entry.name)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+      throw error
+    }
+  }
+
   async readWindow(windowId: string, stageLargeUnsaved = false): Promise<RecoveryRecord[]> {
     if (!validIdentity(windowId)) throw new Error('Invalid recovery identity')
     let names: string[]

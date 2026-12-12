@@ -561,6 +561,14 @@ class App {
       }
     })
 
+    onInternalChannel('app-recover-drafts', (sender?: BrowserWindow) => {
+      const host = this._accessor.sessionHost
+      void host.recoverDrafts(
+        prepared => this._createEditorWindow(null, [], [], {}, {}, prepared),
+        sender
+      ).catch(error => host.report(error))
+    })
+
     onInternalChannel('app-create-settings-window', (category?: string) => {
       this._openSettingsWindow(category)
     })

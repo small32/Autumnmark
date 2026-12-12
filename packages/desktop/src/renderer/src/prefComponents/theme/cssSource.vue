@@ -9,17 +9,14 @@
 
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import CodeMirror from 'codemirror'
+import CodeMirror from '@/codeMirror'
+import type * as CodeMirrorTypes from '@/codeMirror'
 import type { SelectorChoice } from './selectorRules'
-import 'codemirror/lib/codemirror.css'
-import 'codemirror/mode/css/css'
-import 'codemirror/addon/display/placeholder'
-import 'codemirror/theme/railscasts.css'
 
 const props = defineProps<{ modelValue: string; readonly: boolean; label: string; dark: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [css: string] }>()
 const host = ref<HTMLTextAreaElement>()
-let editor: CodeMirror.EditorFromTextArea | undefined
+let editor: CodeMirrorTypes.EditorFromTextArea | undefined
 let resize: ResizeObserver | undefined
 onMounted(() => {
   if (!host.value) return
@@ -48,7 +45,7 @@ function useSelector(choice: SelectorChoice): void {
   if (!editor || props.readonly) return
   const cm = editor
   cm.operation(() => {
-    let cursor: CodeMirror.Position
+    let cursor: CodeMirrorTypes.Position
     if (choice.offset === null) {
       const css = cm.getValue()
       const separator = css.length && !css.endsWith('\n\n') ? (css.endsWith('\n') ? '\n' : '\n\n') : ''
@@ -73,6 +70,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .css-source { min-height: 0; flex: 1; overflow: hidden; }
+.css-source :deep(.code-editor-host) { height: 100%; }
 .css-source :deep(.CodeMirror) { height: 100%; font-family: 'Cascadia Code', Consolas, monospace; font-size: 13px; line-height: 1.65; }
 .css-source :deep(.CodeMirror-placeholder) { opacity: .5; }
 .css-source :deep(.CodeMirror-lines) { padding-block: 12px; }

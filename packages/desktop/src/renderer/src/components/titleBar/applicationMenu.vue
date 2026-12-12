@@ -109,7 +109,7 @@ const leaveMenu = (): void => {
   }
 
   const editors = document.querySelectorAll<HTMLElement>(
-    '.document-body :is(.CodeMirror textarea, .editor-wrapper:not(.source) .editor-component)'
+    '.document-body :is(.CodeMirror .cm-content, .editor-wrapper:not(.source) .editor-component)'
   )
   const editor = Array.from(editors).find(element => element.getClientRects().length && !element.closest('[inert]'))
   editor?.focus({ preventScroll: true })

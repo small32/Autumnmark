@@ -429,22 +429,17 @@ export class CheckpointService {
   private _prepareDocumentEnds(
     candidate: ApplicationState,
     prepared: Pick<WindowSnapshot, 'id' | 'documents'>[],
-    discard: boolean,
-    keepSavedTabs = false
+    discard: boolean
   ): DocumentCloseRecord[] {
     const ended = prepared.flatMap((window) =>
       window.documents.map((document) =>
-        this._documents.prepareClose(document.id, discard, this._now(), keepSavedTabs)
+        this._documents.prepareClose(document.id, discard, this._now())
       )
     )
-    const records = new Map(ended.map(record => [record.documentId, record]))
+    const endedIds = new Set(ended.map(record => record.documentId))
     for (const window of candidate.session.windows) {
       if (!prepared.some((entry) => entry.id === window.id)) continue
-      window.documents = window.documents.flatMap(document => {
-        const record = records.get(document.id)
-        if (!record) return [document]
-        return record.status === RecoveryStatus.SAVED ? [record.document] : []
-      })
+      window.documents = window.documents.filter(document => !endedIds.has(document.id))
       if (!window.documents.some((document) => document.id === window.activeDocumentId))
         window.activeDocumentId = window.documents[0]?.id ?? null
     }
@@ -548,7 +543,7 @@ export class CheckpointService {
     return this._enqueue(() => this._commitState(structuredClone(transform(this.getState()))))
   }
 
-  /** Returns false on stale preparation or pending saves. Dirty snapshots require prior discard consent. */
+  /** Returns false on stale preparation or pending saves. Closed drafts remain in recovery storage. */
   closeWindows(snapshots: WindowSnapshot[], windowId?: string): Promise<boolean> {
     const prepared = structuredClone(snapshots)
     return this._enqueue(async() => {
@@ -567,23 +562,15 @@ export class CheckpointService {
         !isCurrent()
       )
         return false
-      const ended = this._prepareDocumentEnds(
-        candidate,
-        current.map((window) => ({
-          id: window.id,
-          documents: window.documents.filter((document) => document.content.kind === 'recovery')
-        })),
-        true,
-        true
-      )
       candidate.session = windowId
         ? closeSessionWindow(candidate.session, windowId)
         : finishSession(candidate.session)
       try {
-        await this._commitDocumentEnds(candidate, ended, isCurrent)
+        await this._commitState(candidate, [], isCurrent, new Set(current.map(window => window.id)))
       } catch (error) {
-        if (error instanceof StaleCloseError) return false
-        throw error
+        if (!(error instanceof StaleCloseError)) throw error
+        await this._persist(this._state)
+        return false
       }
       return true
     })
@@ -592,7 +579,8 @@ export class CheckpointService {
   private async _commitState(
     candidate: ApplicationState,
     ended: DocumentCloseRecord[] = [],
-    isCurrent?: () => boolean
+    isCurrent?: () => boolean,
+    closingWindows?: ReadonlySet<string>
   ): Promise<void> {
     const endedIds = new Set(ended.map((record) => record.documentId))
     const previous = this._state
@@ -610,19 +598,18 @@ export class CheckpointService {
         )
       )
         throw new Error('Document removal requires an explicit end operation')
-      if (
-        !liveIds.has(window.id) &&
-        (window.documents.some(
-          (document) => document.content.kind === 'recovery' && !endedIds.has(document.id)
-        ) ||
-          window.documents.some((document) => this._saveQueues.has(document.id)))
-      )
-        throw new Error('Cannot remove a window with unsaved documents or pending saves')
+      if (candidate.session.lifecycle === SessionLifecycle.CLOSED || !liveIds.has(window.id)) {
+        const hasUnreleasedDrafts = !closingWindows?.has(window.id) && window.documents.some(
+          document => document.content.kind === 'recovery' && !endedIds.has(document.id)
+        )
+        if (hasUnreleasedDrafts || window.documents.some(document => this._saveQueues.has(document.id)))
+          throw new Error('Cannot remove a window with unsaved documents or pending saves')
+      }
     }
     await this._persist(candidate, ended, isCurrent)
     for (const id of this._contexts.keys()) {
       if (candidate.session.lifecycle === SessionLifecycle.CLOSED || !liveIds.has(id)) {
-        this._documents.releaseWindow(id)
+        this._documents.releaseWindow(id, closingWindows?.has(id))
         this._contexts.delete(id)
       } else if (
         candidate.session.id !== previous.session.id ||

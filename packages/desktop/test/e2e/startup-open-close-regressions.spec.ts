@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
 import type { ApplicationState } from '../../src/shared/types/applicationState'
-import { enterSourceMode, launchElectron, openProjectFolder, sendIpcToRenderer } from './helpers'
+import { clickMenuById, enterSourceMode, launchElectron, openProjectFolder, sendIpcToRenderer } from './helpers'
 
 let directory: string
 let profile: string
@@ -39,9 +39,9 @@ test('closing the last window and launching the app restores its open folder and
   await openProjectFolder(first.app, first.page, folder, pathname)
   await sendIpcToRenderer(first.app, 'mt::set-view-layout', { showTabBar: true })
   await expect(first.page.locator('.editor-tabs')).toBeVisible()
-  await first.page.getByRole('textbox', { name: 'Document', exact: true }).fill('Discard these edits')
+  await first.page.getByRole('textbox', { name: 'Document', exact: true }).fill('Keep these edits as a draft')
   await first.app.evaluate(({ dialog }) => {
-    dialog.showMessageBox = async() => ({ response: 1, checkboxChecked: false })
+    dialog.showMessageBox = async() => ({ response: 2, checkboxChecked: false })
   })
   const closed = first.page.waitForEvent('close')
   const quit = process.platform === 'darwin' ? null : first.app.waitForEvent('close')
@@ -59,8 +59,24 @@ test('closing the last window and launching the app restores its open folder and
   }
   await expect(page.locator('.project-root')).toContainText('workspace')
   await expect(page.locator('.tabs-container > li.active')).toHaveAttribute('title', pathname)
-  await expect(page.getByRole('textbox', { name: 'Document', exact: true })).toContainText('Meeting notes')
+  await expect(page.getByRole('textbox', { name: 'Document', exact: true })).toContainText('Keep these edits as a draft')
   expect(readFileSync(pathname, 'utf8')).toBe('# Meeting notes\n')
+})
+
+test('the File menu recovers drafts after a blank startup', async() => {
+  const first = await launch([], { startUpAction: 'blank' })
+  await first.page.getByRole('textbox', { name: 'Document', exact: true }).fill('Recover from a blank startup')
+  const closed = first.app.waitForEvent('close', { timeout: 5000 })
+  await first.app.evaluate(({ app }) => { app.quit() })
+  await closed
+  running.delete(first.app)
+
+  const next = await launch([], { startUpAction: 'blank' })
+  await expect(next.page.getByRole('textbox', { name: 'Document', exact: true })).toBeEmpty()
+  const reopened = next.app.waitForEvent('window')
+  await clickMenuById(next.app, 'recoverDraftsMenuItem')
+  await expect((await reopened).getByRole('textbox', { name: 'Document', exact: true }))
+    .toContainText('Recover from a blank startup')
 })
 
 test('opening a file after a hard kill recovers the workspace and continuous edits', async() => {
@@ -279,7 +295,7 @@ test('cold explicit new-window keeps multiple files grouped despite the preferen
 })
 
 for (const initialDirty of [false, true]) {
-  test(`persisted edits after a final checkpoint cancel quit (discard=${initialDirty})`, async() => {
+  test(`persisted edits after a final checkpoint cancel quit (initially dirty=${initialDirty})`, async() => {
     const firstPath = join(directory, 'one.md')
     const secondPath = join(directory, 'two.md')
     writeFileSync(firstPath, 'First clean file')
@@ -298,41 +314,33 @@ for (const initialDirty of [false, true]) {
     if (initialDirty) {
       await page
         .getByRole('textbox', { name: 'Document', exact: true })
-        .fill('Earlier consented draft')
+        .fill('Earlier draft')
       await expect.poll(() => state().session.windows[0].documents[0].content.kind).toBe('recovery')
     }
     const secondNativeId = await (await app.browserWindow(second)).evaluate((window) => window.id)
     await app.evaluate(
-      ({ app, BrowserWindow, dialog }, { secondNativeId, initialDirty }) => {
+      ({ app, BrowserWindow, ipcMain }, secondNativeId) => {
         const audit = globalThis as unknown as {
           held: boolean
           release: () => void
-          prompts: number
+          canceled: boolean
         }
-        audit.held = false
-        audit.prompts = 0
-        dialog.showMessageBox = async() => {
-          audit.prompts++
-          return { response: initialDirty && audit.prompts === 1 ? 1 : 2, checkboxChecked: false }
-        }
+        ipcMain.once('app-quit-canceled', () => { audit.canceled = true })
         const native = BrowserWindow.fromId(secondNativeId)
         if (!native) throw new Error('Missing second editor window')
         const send = native.webContents.send.bind(native.webContents)
         let checkpoints = 0
         native.webContents.send = (channel, ...args) => {
-          if (channel === 'mt::state::prepare-close') {
-            checkpoints++
-            if (checkpoints === 2) {
-              audit.held = true
-              audit.release = () => send(channel, ...args)
-              return
-            }
+          if (channel === 'mt::state::prepare-close' && ++checkpoints === 2) {
+            audit.held = true
+            audit.release = () => send(channel, ...args)
+            return
           }
           send(channel, ...args)
         }
         app.quit()
       },
-      { secondNativeId, initialDirty }
+      secondNativeId
     )
     await expect
       .poll(() => app.evaluate(() => (globalThis as unknown as { held: boolean }).held))
@@ -353,17 +361,8 @@ for (const initialDirty of [false, true]) {
       .toBe(true)
     await app.evaluate(() => (globalThis as unknown as { release: () => void }).release())
     await expect
-      .poll(async() =>
-        app.evaluate(
-          ({ app }, expected) => {
-            const audit = globalThis as unknown as { prompts: number }
-            if (audit.prompts < expected) app.quit()
-            return audit.prompts
-          },
-          initialDirty ? 2 : 1
-        )
-      )
-      .toBe(initialDirty ? 2 : 1)
+      .poll(() => app.evaluate(() => (globalThis as unknown as { canceled?: boolean }).canceled))
+      .toBe(true)
     expect(app.windows()).toHaveLength(2)
     expect(state().session.lifecycle).toBe('running')
     expect(

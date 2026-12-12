@@ -75,7 +75,7 @@ test.describe('Native title bar keeps the word counter', () => {
   test('returns focus to CodeMirror after toggling the menu with Alt', async() => {
     await enterSourceMode(page, app)
     try {
-      const input = page.locator('.CodeMirror textarea')
+      const input = page.locator('.CodeMirror .cm-content')
       await input.focus()
       await page.keyboard.press('Alt')
       await expect(page.getByRole('menubar').getByRole('menuitem').first()).toBeFocused()

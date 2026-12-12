@@ -74,9 +74,15 @@ jobs:
       - name: Smoke-test Worker runtime
         run: pnpm --filter marktext-website run cf:smoke
 
+      - name: Note missing Cloudflare configuration
+        if: env.CLOUDFLARE_API_TOKEN == '' || env.CLOUDFLARE_ACCOUNT_ID == ''
+        run: echo '::notice::Cloudflare deployment skipped because the repository has no configured token or account ID.'
+
       # ---- Production deploy: develop push ----
       - name: Deploy (production)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/develop' &&
+          env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         run: pnpm --filter marktext-website exec wrangler deploy
 
       # ---- Preview deploy: pull_request ----
@@ -90,7 +96,9 @@ jobs:
       # notice on the PR rather than failing the build.
       - name: Deploy preview
         id: preview
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        if: >-
+          github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+          env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         working-directory: packages/website
         run: |
           set +e

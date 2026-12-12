@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import type CodeMirror from 'codemirror'
+import type * as CodeMirror from '@/codeMirror'
 import type { Page } from 'playwright'
 import type { EditorState } from '../../src/renderer/src/store/editor'
 import { enterSourceMode, launchElectron, sendIpcToRenderer, showOutline } from './helpers'

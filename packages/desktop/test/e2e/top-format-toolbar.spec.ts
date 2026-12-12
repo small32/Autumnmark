@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Muya } from '@muyajs/core'
-import type CodeMirror from 'codemirror'
+import type * as CodeMirror from '@/codeMirror'
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -372,22 +372,23 @@ test('turns only the selected text into a heading and preserves surrounding bold
   }
 })
 
-test('writes split-view commands to the source and follows the source pane when it moves', async() => {
+test('centers the split-view toolbar arrow and applies commands to the source', async() => {
   const initial = '# Intro\n\n\nFormat me\n\nTail\n'
   const { app, page } = await launchDraft(initial, { editorLayout: 'split', splitSourcePosition: 'left' })
   try {
     const fold = foldButton(page)
+    const editor = page.locator('.editor-with-tabs')
     const source = page.locator('.source-code')
     const preview = page.getByRole('region', { name: 'Markdown preview' })
     const divider = page.getByRole('separator', { name: 'Resize split panes' })
-    const arrowDistanceFromSourceCenter = async() => {
+    const arrowDistanceFromEditorCenter = async() => {
       const arrowBounds = await fold.boundingBox()
-      const sourceBounds = await source.boundingBox()
-      if (!arrowBounds || !sourceBounds) throw new Error('Split editor not visible')
-      return Math.abs(arrowBounds.x + arrowBounds.width / 2 - sourceBounds.x - sourceBounds.width / 2)
+      const editorBounds = await editor.boundingBox()
+      if (!arrowBounds || !editorBounds) throw new Error('Split editor or toolbar arrow not visible')
+      return Math.abs(arrowBounds.x + arrowBounds.width / 2 - editorBounds.x - editorBounds.width / 2)
     }
     await expect(preview.getByText('Format me', { exact: true })).toBeVisible()
-    await expect.poll(arrowDistanceFromSourceCenter).toBeLessThan(2)
+    await expect.poll(arrowDistanceFromEditorCenter).toBeLessThan(2)
     await selectSourceText(page, 'Format me')
     await fold.click()
     await toolbar(page).getByRole('button', { name: 'Bold' }).click()
@@ -397,8 +398,10 @@ test('writes split-view commands to the source and follows the source pane when 
     await collapseButton(page).click()
     await sendIpcToRenderer(app, 'mt::user-preference', { splitSourcePosition: 'right' })
     await expect(page.locator('.document-body')).toHaveClass(/source-right/)
+    const previousRatio = await divider.getAttribute('aria-valuenow')
     await divider.press('ArrowLeft')
-    await expect.poll(arrowDistanceFromSourceCenter).toBeLessThan(2)
+    await expect(divider).not.toHaveAttribute('aria-valuenow', previousRatio ?? '')
+    await expect.poll(arrowDistanceFromEditorCenter).toBeLessThan(2)
     await fold.click()
 
     const size = toolbar(page).getByRole('textbox', { name: 'Font size' })
@@ -415,7 +418,7 @@ test('writes split-view commands to the source and follows the source pane when 
     await expect(fontList(page)).toBeVisible()
     await expect(source.locator('.CodeMirror-selected')).toBeVisible()
     await family.press('Escape')
-    await expect(source.locator('.CodeMirror textarea')).toBeFocused()
+    await expect(source.locator('.CodeMirror .cm-content')).toBeFocused()
     await expect(source.locator('.CodeMirror-selected')).toBeVisible()
     const blockType = toolbar(page).getByRole('combobox', { name: 'Block type' })
     await blockType.selectOption('heading 2')

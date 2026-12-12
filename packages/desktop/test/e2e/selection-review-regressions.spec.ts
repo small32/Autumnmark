@@ -122,6 +122,40 @@ test.describe('selection review regressions in MarkText Electron', () => {
     await expectNoRendererErrors(app)
   })
 
+  test('dragging at the line start selects consecutive HTML previews in either direction', async() => {
+    const html = ['prompt', 'history', 'response1']
+      .map(name => `<${name}>\n{{${name}}}\n</${name}>`)
+      .join('\n\n')
+    const { app, page } = await launch(`Before.\n\n${html}\n\nAfter.\n`)
+    const previews = page.locator('.editor-component .mu-html-preview')
+    await expect(previews).toHaveCount(3)
+
+    for (const direction of ['forward', 'backward'] as const) {
+      const order = direction === 'forward' ? [0, 1, 2] : [2, 1, 0]
+      const [start, ...targets] = await Promise.all(order.map(async index => {
+        const box = await previews.nth(index).boundingBox()
+        if (!box) throw new Error('HTML preview is not visible')
+        return { x: box.x - 2, y: box.y + box.height / 2 }
+      }))
+      await page.mouse.move(start.x, start.y)
+      await page.mouse.down()
+      for (const target of targets)
+        await page.mouse.move(target.x, target.y, { steps: 8 })
+      await page.mouse.up()
+
+      await expect.poll(() => previews.first().evaluate(preview => {
+        const content = preview.closest('figure')!.querySelector('.mu-content') as ContentElement
+        const muya = content.__MUYA_BLOCK__.muya
+        return {
+          direction: muya.editor.selection.getTextSelection()?.direction,
+          markdown: muya.getSelectedText()
+        }
+      })).toEqual({ direction, markdown: html })
+    }
+
+    await expectNoRendererErrors(app)
+  })
+
   for (const dismissal of ['hideAllFloatTools', 'scroll'] as const) {
     test(`reselecting the same image reopens tools after ${dismissal}`, async() => {
       const imagePath = join(fixtureDirectory, 'image.svg')

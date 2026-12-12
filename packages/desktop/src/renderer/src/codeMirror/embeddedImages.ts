@@ -1,4 +1,5 @@
-import type CodeMirror from 'codemirror'
+import { cmpPos } from './editor'
+import type * as CodeMirror from './editor'
 import { bindEmbeddedImageEvents, embeddedPictureSize, findEmbeddedMedia, replaceEmbeddedImage, type IEmbeddedImageEdit } from '@muyajs/core'
 
 export function installEmbeddedImages(cm: CodeMirror.Editor, edit: (image: IEmbeddedImageEdit, event?: MouseEvent) => void, compact: (text: string) => string) {
@@ -70,8 +71,9 @@ export function installEmbeddedImages(cm: CodeMirror.Editor, edit: (image: IEmbe
       if (!widgets.has(marker)) continue
       const range = marker.find()
       if (!range || !('from' in range)) continue
-      if (range.from.line === from.line && range.from.ch < from.ch) from = range.from
-      if (range.to.line === to.line && range.to.ch > to.ch) to = range.to
+      if (cmpPos(range.from, to) >= 0 || cmpPos(range.to, from) <= 0) continue
+      if (cmpPos(range.from, from) < 0) from = range.from
+      if (cmpPos(range.to, to) > 0) to = range.to
     }
     const text = change.text.join('\n')
     const packed = compact(text)

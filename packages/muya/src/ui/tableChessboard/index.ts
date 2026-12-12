@@ -59,7 +59,7 @@ class TablePicker extends BaseFloat {
         const { eventCenter, domNode } = this.muya;
         super.listen();
         // Capture before the slash menu handles Enter, so opening the picker cannot also confirm it.
-        const keydown = this._keydownHandler.bind(this);
+        const keydown = this.handleKeydown.bind(this);
         eventCenter.attachDOMEvent(domNode, 'keydown', keydown, true);
         eventCenter.attachDOMEvent(this.container!, 'keydown', keydown);
         eventCenter.attachDOMEvent(this.container!, 'mousedown', (event) => {
@@ -166,7 +166,7 @@ class TablePicker extends BaseFloat {
         this._oldVNode = vnode;
     }
 
-    private _keydownHandler(event: Event) {
+    handleKeydown(event: Event) {
         if (!this.status || !isKeyboardEvent(event) || event.isComposing
             || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
             return;

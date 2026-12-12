@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { ElectronApplication, Page } from 'playwright'
-import type CodeMirror from 'codemirror'
+import type * as CodeMirror from '@/codeMirror'
 import { clickMenuById, enterSourceMode, launchWithMarkdown, sendIpcToRenderer, showOutline } from './helpers'
 
 const MARKDOWN = Array.from({ length: 12 }, (_, index) =>

@@ -91,6 +91,19 @@ describe('release-only update checks', () => {
     })
   })
 
+  it('keeps an ignored version available for manual checks without opening a startup dialog', async() => {
+    netFetch.mockImplementation(async() => release('v0.2.0'))
+    updates.startAutomaticUpdateChecks(() => win, () => ({
+      getItem: key => key === 'ignoredUpdateVersion' ? '0.2.0' : true
+    }))
+    const releaseState = { phase: 'available', version: '0.2.0' }
+    await vi.waitFor(() => expect(send).toHaveBeenLastCalledWith('mt::update-state', releaseState))
+    expect(send).not.toHaveBeenCalledWith('mt::update-state', releaseState, true)
+    updates.checkUpdates(win)
+    await vi.waitFor(() => expect(send).toHaveBeenCalledWith('mt::update-state', { phase: 'checking' }, true))
+    await vi.waitFor(() => expect(send).toHaveBeenLastCalledWith('mt::update-state', releaseState))
+  })
+
   it('reports the current version when the latest release is not newer', async() => {
     updates.checkUpdates(win)
     await vi.waitFor(() => {

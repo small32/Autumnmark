@@ -30,6 +30,7 @@ export type UserPreferencesPatch = Partial<UserPreferences>
 
 /** Validated complete preferences, including defaults for omitted persisted keys. */
 export interface UserPreferences extends RecoveryPreferences {
+  ignoredUpdateVersion: string
   autoSave: boolean
   autoSaveDelay: number
   titleBarStyle: 'custom' | 'native'
@@ -64,6 +65,7 @@ export interface UserPreferences extends RecoveryPreferences {
   editorLineWidth: string
   codeFontSize: number
   codeFontFamily: string
+  codeBlockTheme: string
   codeBlockLineNumbers: boolean
   sourceCodeLineNumbers: boolean
   trimUnnecessaryCodeBlockEmptyLines: boolean

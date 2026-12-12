@@ -2,6 +2,7 @@ import type { JSONOp, JSONOpComponent, JSONOpList } from 'ot-json1';
 import type { Subscription } from 'rxjs';
 import type Content from '../block/base/content';
 import type Format from '../block/base/format';
+import type { IViewportOverlap } from '../block/scrollPage';
 import type { Muya } from '../muya';
 import type { TSelectionState } from '../selection/types';
 import type { TState } from '../state/types';
@@ -400,18 +401,18 @@ export class Editor {
             if (!this._isContentEvent(event))
                 return;
             // Browser rich-text commands must not mutate DOM outside the document model.
-            if (event instanceof InputEvent && event.inputType.startsWith('format')) {
+            if (!this._muya.isEditable || (event instanceof InputEvent && event.inputType.startsWith('format'))) {
                 event.preventDefault();
                 return;
             }
-            if (this._muya.isReadOnly || this._isComposing)
+            if (this._isComposing)
                 return;
             this.transactions.flush();
             this._inputSelection = this.selection.getSelectionState();
         }, true);
 
         const eventHandler = (event: Event) => {
-            if (this._muya.isReadOnly)
+            if (!this._muya.isEditable)
                 return;
             if (!this._isContentEvent(event))
                 return;
@@ -790,7 +791,7 @@ export class Editor {
         return this.transactions.apply(operation, { ...options, selection, source, view: 'rebuild' });
     }
 
-    setContent(content: TState[] | string, autoFocus = false, reusePreviewBlocks = false, overlap?: { previous: number; next: number }) {
+    setContent(content: TState[] | string, autoFocus = false, reusePreviewBlocks = false, overlap?: IViewportOverlap) {
         this.textDrag?.cancel(false);
         this.transactions.assertStandalone();
         this.transactions.cancel();

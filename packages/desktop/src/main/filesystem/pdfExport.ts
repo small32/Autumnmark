@@ -1,3 +1,4 @@
+import { constants as bufferConstants } from 'node:buffer'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -92,11 +93,16 @@ export async function renderBufferedPDF(
     const namespace = 'globalThis.autumnmarkPdfExport.'
     if (streaming)
       await contents.executeJavaScript(namespace + 'startStream(' + JSON.stringify(request) + ',' + JSON.stringify(definitions) + ')')
+    let length = 0
     let batch = ''
     const append = async(text: string): Promise<void> => {
       await contents.executeJavaScript(namespace + (streaming ? 'appendStream(' : 'append(') + JSON.stringify(text) + ')')
     }
     for await (const chunk of boundedPdfText(source())) {
+      length += chunk.length
+      if (!streaming && length > bufferConstants.MAX_STRING_LENGTH) {
+        throw new RangeError('The document exceeds the PDF renderer’s text capacity')
+      }
       batch += chunk
       if (batch.length >= 512 * 1024) {
         await append(batch)

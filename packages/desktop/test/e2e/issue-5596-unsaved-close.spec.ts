@@ -3,7 +3,7 @@ import { _electron, type ElectronApplication, type Page } from 'playwright'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { enterSourceMode, getElectronPath, launchElectron, setSourceMarkdown, typeIntoEditor, waitForEditor } from './helpers'
+import { sendIpcToRenderer, enterSourceMode, getElectronPath, launchElectron, setSourceMarkdown, typeIntoEditor, waitForEditor } from './helpers'
 
 interface TabSnapshot {
   pathname: string
@@ -113,51 +113,152 @@ test.afterEach(async() => {
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true })
 })
 
+for (const closeTarget of ['tab', 'window'] as const) {
+  test(`closing a ${closeTarget} with untouched new documents skips the save prompt`, async() => {
+    const { app, page } = await launchElectron([], {
+      windowLayout: { showTabBar: true },
+      preferences: { language: 'en', autoSave: false, startUpAction: 'restoreAll', restoreEditors: true }
+    })
+    apps.push(app)
+    await mockDialogs(app, 2, '')
+    const tabs = page.locator('.tabs-container > li')
+    const activeTab = page.locator('.tabs-container > li.active')
+
+    await sendIpcToRenderer(app, 'mt::new-untitled-tab')
+    await expect(tabs).toHaveCount(2)
+    if (closeTarget === 'tab') {
+      await activeTab.locator('.close-icon').click()
+      await expect(tabs).toHaveCount(1)
+    } else {
+      const profile = await app.evaluate(({ app }) => app.getPath('userData'))
+      const closed = page.waitForEvent('close', { timeout: 5000 })
+      await closeWindow(app)
+      await closed
+      await app.close()
+
+      const { page: restored } = await restart(profile)
+      await expect(restored.locator('.tabs-container > li.unsaved')).toHaveCount(0)
+    }
+  })
+
+  test(`closing a ${closeTarget} after clearing an untitled draft skips the save prompt`, async() => {
+    const { app, page, savePath } = await setup(true)
+    await mockDialogs(app, 2, savePath)
+    await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.press('Backspace')
+    await expect(page.locator('.editor-component .mu-paragraph-content')).toHaveText('')
+
+    if (closeTarget === 'tab') {
+      await page.locator('.tabs-container > li.active .close-icon').click()
+      await expect(page.locator('.tabs-container > li')).toHaveCount(0)
+    } else {
+      const closed = page.waitForEvent('close', { timeout: 5000 })
+      await closeWindow(app)
+      await closed
+    }
+  })
+}
+
+for (const precedingText of ['', 'Before the code']) {
+  test(`closing an untitled tab after clearing ${precedingText ? 'text and code' : 'a code block'} skips the save prompt`, async() => {
+    const { app, page } = await launchElectron([], {
+      windowLayout: { showTabBar: true },
+      preferences: { language: 'en', autoSave: false, selectAllBehavior: 'document' }
+    })
+    apps.push(app)
+    await waitForEditor(page)
+    await mockDialogs(app, 2, '')
+
+    if (precedingText) {
+      await typeIntoEditor(page, precedingText)
+      await page.keyboard.press('Enter')
+      await page.keyboard.type('```')
+    } else {
+      await typeIntoEditor(page, '```')
+    }
+    await page.keyboard.press('Enter')
+    const code = page.locator('.editor-component .mu-codeblock-content')
+    await expect(code).toBeVisible()
+    await page.keyboard.type('code to delete')
+    await expect(code).toHaveText('code to delete')
+
+    await sendIpcToRenderer(app, 'mt::editor-edit-action', 'selectAll')
+    await expect.poll(() => page.evaluate(() => document.getSelection()?.toString())).toContain('code to delete')
+    await page.keyboard.press('Backspace')
+    await expect(code).toHaveCount(0)
+    await expect.poll(async() => (await readTabs(page))[0]?.markdown).toBe('')
+
+    await page.locator('.tabs-container > li.active .close-icon').click()
+    await expect(page.locator('.tabs-container > li')).toHaveCount(0)
+    expect(await app.evaluate(() =>
+      (globalThis as unknown as { closeDialogs: CloseDialogs }).closeDialogs.buttons
+    )).toEqual([])
+  })
+}
+
+test('a newline entered in source mode still prompts after switching to the visual editor', async() => {
+  const { app, page, savePath } = await setup(true)
+  await setSourceMarkdown(page, app, '\n')
+  await mockDialogs(app, 2, savePath)
+
+  await page.locator('.tabs-container > li.active .close-icon').click()
+  await expect.poll(() => app.evaluate(() =>
+    (globalThis as unknown as { closeDialogs: CloseDialogs }).closeDialogs.buttons.length
+  )).toBe(1)
+  expect((await readTabs(page))[0]).toMatchObject({ markdown: '\n', isSaved: false })
+})
+
 for (const draft of [false, true]) {
   for (const response of [0, 1, 2]) {
     const choice = ['save', 'discard', 'cancel'][response]
-    test(`restoreAll: ${choice} when closing an ${draft ? 'untitled draft' : 'existing file'}`, async() => {
+    test(`closing a tab can ${choice} edits to ${draft ? 'an untitled draft' : 'an existing file'}`, async() => {
       const { app, page, filePath, savePath, profile, expectedMarkdown } = await setup(draft)
       await mockDialogs(app, response, savePath)
 
+      await page.locator('.tabs-container > li.active .close-icon').click()
+      await expect.poll(() => app.evaluate(() =>
+        (globalThis as unknown as { closeDialogs: CloseDialogs }).closeDialogs.buttons
+      )).toEqual([['Save', "Don't Save", 'Cancel']])
+
       if (response === 2) {
-        await closeWindow(app)
-        await expect.poll(() => app.evaluate(() =>
-          (globalThis as unknown as { closeDialogs: CloseDialogs }).closeDialogs.buttons
-        )).toEqual([['Save', "Don't Save", 'Cancel']])
-        expect(page.isClosed()).toBe(false)
         expect((await readTabs(page))[0]).toMatchObject({ markdown: expectedMarkdown, isSaved: false })
         expect(readFileSync(filePath, 'utf8')).toBe(original)
-        expect(snapshots(profile).some(tab => tab.markdown === expectedMarkdown)).toBe(true)
-        return
-      }
-
-      const closed = page.waitForEvent('close')
-      await closeWindow(app)
-      await closed
-      await app.evaluate(({ app }) => app.exit(0)).catch(() => {})
-
-      if (response === 0) {
-        expect(readFileSync(savePath, 'utf8')).toBe(expectedMarkdown)
-        const restored = await restart(profile)
-        await expect.poll(() => readTabs(restored.page)).toContainEqual(
-          expect.objectContaining({ pathname: savePath, markdown: expectedMarkdown, isSaved: true })
-        )
       } else {
-        expect(readFileSync(filePath, 'utf8')).toBe(original)
-        if (draft) expect(existsSync(savePath)).toBe(false)
-        expect(snapshots(profile).some(tab => tab.markdown === expectedMarkdown)).toBe(false)
-        const restored = await restart(profile)
-        expect((await readTabs(restored.page)).some(tab => tab.markdown === expectedMarkdown)).toBe(false)
+        await expect.poll(() => readTabs(page)).toEqual([])
+        expect(snapshots(profile)).toEqual([])
+        if (response === 0) expect(readFileSync(savePath, 'utf8')).toBe(expectedMarkdown)
+        else {
+          expect(readFileSync(filePath, 'utf8')).toBe(original)
+          if (draft) expect(existsSync(savePath)).toBe(false)
+        }
       }
     })
   }
+
+  test(`closing a window preserves ${draft ? 'an untitled draft' : 'unsaved edits to a file'} without prompting`, async() => {
+    const { app, page, filePath, savePath, profile, expectedMarkdown } = await setup(draft)
+    await mockDialogs(app, 2, savePath)
+
+    const closed = page.waitForEvent('close', { timeout: 5000 })
+    const quit = process.platform === 'darwin' ? undefined : app.waitForEvent('close')
+    await closeWindow(app)
+    await closed
+    if (quit) await quit
+    else await app.close()
+
+    expect(readFileSync(filePath, 'utf8')).toBe(original)
+    if (draft) expect(existsSync(savePath)).toBe(false)
+    const restored = await restart(profile)
+    await expect.poll(() => readTabs(restored.page)).toContainEqual(
+      expect.objectContaining({ pathname: draft ? '' : filePath, markdown: expectedMarkdown, isSaved: false })
+    )
+  })
 }
 
 test('canceling Save As keeps an untitled draft open', async() => {
   const { app, page, savePath, expectedMarkdown } = await setup(true)
   await mockDialogs(app, 0, savePath, true)
-  await closeWindow(app)
+  await page.locator('.tabs-container > li.active .close-icon').click()
 
   await expect.poll(() => app.evaluate(() =>
     (globalThis as unknown as { closeDialogs: CloseDialogs }).closeDialogs.saveCalls
@@ -168,41 +269,29 @@ test('canceling Save As keeps an untitled draft open', async() => {
 })
 
 test('a failed save leaves the modified document and window open', async() => {
-  const { app, page, filePath, savePath } = await setup(false)
-  await setSourceMarkdown(page, app, 'Unrepresentable emoji \u{1f600}\n')
-  await page.evaluate(() => {
-    const root = document.querySelector('#app') as Element & {
-      __vue_app__: { config: { globalProperties: {
-        $pinia: { _s: Map<string, { currentFile: { encoding: { encoding: string; isBom: boolean } } }> }
-      } } }
-    }
-    const editor = root.__vue_app__.config.globalProperties.$pinia._s.get('editor')
-    if (!editor) throw new Error('Editor store is unavailable')
-    editor.currentFile.encoding = {
-      encoding: 'ascii', isBom: false
-    }
-  })
-  await mockDialogs(app, 0, savePath)
-  await closeWindow(app)
+  const { app, page, filePath, expectedMarkdown } = await setup(true)
+  const impossiblePath = join(filePath, 'draft.md')
+  await mockDialogs(app, 0, impossiblePath)
+  await page.locator('.tabs-container > li.active .close-icon').click()
 
-  await expect(page.locator('.editor-notifications')).toContainText(/encod|represent/i)
+  await expect(page.locator('.editor-notifications')).toContainText(/sav/i)
   expect(page.isClosed()).toBe(false)
   expect(readFileSync(filePath, 'utf8')).toBe(original)
-  expect((await readTabs(page))[0]).toMatchObject({ isSaved: false })
-  expect((await readTabs(page))[0].markdown).toContain('\u{1f600}')
+  expect((await readTabs(page))[0]).toMatchObject({ markdown: expectedMarkdown, isSaved: false })
 })
 
-test('quitting from source mode requests confirmation and Cancel preserves the edits', async() => {
-  const { app, page, filePath, savePath } = await setup(false)
+test('quitting from source mode preserves the edits without prompting', async() => {
+  const { app, page, filePath, savePath, profile } = await setup(false)
   await setSourceMarkdown(page, app, 'Source edit before quitting\n')
   await enterSourceMode(page, app)
   await mockDialogs(app, 2, savePath)
+  const closed = app.waitForEvent('close', { timeout: 5000 })
   await app.evaluate(({ app }) => { app.quit() })
+  await closed
 
-  await expect.poll(() => app.evaluate(() =>
-    (globalThis as unknown as { closeDialogs: CloseDialogs }).closeDialogs.buttons.length
-  )).toBe(1)
-  expect(page.isClosed()).toBe(false)
-  expect((await readTabs(page))[0].markdown).toContain('Source edit before quitting')
   expect(readFileSync(filePath, 'utf8')).toBe(original)
+  const restored = await restart(profile)
+  await expect.poll(() => readTabs(restored.page)).toContainEqual(
+    expect.objectContaining({ pathname: filePath, markdown: 'Source edit before quitting\n', isSaved: false })
+  )
 })

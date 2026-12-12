@@ -109,7 +109,9 @@
       "closeWindow": "Chiudi finestra",
       "quit": "Esci",
       "preferences": "Preferenze",
-      "addFolder": "Aggiungi cartella…"
+      "addFolder": "Aggiungi cartella…",
+      "recoverDrafts": "Recupera bozze",
+      "noDraftsToRecover": "Nessuna bozza chiusa da recuperare"
     },
     "edit": {
       "edit": "Modifica",
@@ -503,7 +505,8 @@
       "themes": {
         "academic": "Academic",
         "default": "GitHub (predefinito)",
-        "liber": "Liber"
+        "liber": "Liber",
+        "editor": "Tema attuale dell’editor"
       }
     }
   },
@@ -661,7 +664,9 @@
         "title": "Blocco di codice",
         "fontSize": "Dimensione caratteri dei blocchi di codice",
         "showLineNumbers": "Mostra il numero di linea",
-        "removeEmptyLines": "Rimozione delle linee vuote"
+        "removeEmptyLines": "Rimozione delle linee vuote",
+        "theme": "Tema dei blocchi di codice",
+        "followAppTheme": "Segui il tema dell'applicazione"
       },
       "writingBehavior": {
         "title": "Preferenze di scrittura",
@@ -1309,7 +1314,24 @@
     "available": "La versione {version} è disponibile su GitHub Release.",
     "openRelease": "Visualizza release",
     "download": "Scarica e installa",
-    "cancel": "Annulla download"
+    "cancel": "Annulla download",
+    "automatic": "Aggiornamenti automatici",
+    "automaticOn": "Cerca e scarica gli aggiornamenti in background. Prima dell’installazione verrà chiesta una conferma.",
+    "automaticOff": "Puoi cercare aggiornamenti qui o dal menu Aiuto.",
+    "unsupported": "Questa versione non supporta gli aggiornamenti dall’app. Usa il canale di installazione originale.",
+    "currentVersion": "Versione attuale {version}",
+    "settings": "Impostazioni aggiornamenti",
+    "turnOff": "Disattivare gli aggiornamenti automatici?",
+    "turnOffAction": "Disattiva aggiornamenti automatici",
+    "turnOffDetail": "AutumnMark smetterà di cercare e scaricare aggiornamenti in background e di mostrare i relativi avvisi. Puoi cercare gli aggiornamenti manualmente.",
+    "turnOffChecking": "La ricerca in background verrà interrotta.",
+    "turnOffDownloading": "Il download in background verrà interrotto.",
+    "turnOffReady": "Il programma di installazione scaricato verrà conservato. Puoi installarlo dopo una ricerca manuale.",
+    "saveFailed": "Impossibile salvare le impostazioni di aggiornamento. Riprova.",
+    "ignoreVersion": "Ignora questa versione",
+    "ignoredReady": "L’aggiornamento in background per questa versione è stato ignorato. Puoi installarla manualmente qui.",
+    "ignoredNotice": "Versione {version} ignorata.",
+    "ignoredNoticeWithReminder": "Versione {version} ignorata. Riceverai un avviso quando sarà disponibile una versione più recente."
   },
   "notifications": {
     "defaultMessage": "Messaggio predefinito",
@@ -1427,6 +1449,7 @@
     "replacementApply": "Applicazione delle sostituzioni…",
     "editLimit": "Salva le modifiche in sospeso prima di aggiungere altro testo.",
     "reopen": "Il file è cambiato sul disco. Riaprilo per caricare la versione corrente.",
-    "exportLimit": "Il documento è troppo grande per il formato di esportazione o stampa selezionato."
+    "exportLimit": "Il documento è troppo grande per il formato di esportazione o stampa selezionato.",
+    "singleEditLimit": "Questa modifica è troppo grande per essere salvata in una bozza di recupero. Riduci la portata della modifica e riprova."
   }
 }

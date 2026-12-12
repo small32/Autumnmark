@@ -1,4 +1,4 @@
-import type CodeMirror from 'codemirror'
+import type * as CodeMirror from '@/codeMirror'
 import type { Muya, TSelectionState } from '@muyajs/core'
 import type { DocumentViewState, SourcePosition, IFileState } from '@shared/types/files'
 import { STATE_LIMITS } from '@shared/types/applicationState'

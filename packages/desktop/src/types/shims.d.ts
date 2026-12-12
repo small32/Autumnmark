@@ -18,12 +18,6 @@ declare module 'command-exists'
 declare module 'pako'
 declare module 'snabbdom-to-html'
 declare module 'prismjs/themes/*'
-// `codemirror` (the bare module) is typed by `@types/codemirror`; only the
-// submodules below ship no declarations and are shimmed as `any`.
-declare module 'codemirror/keymap/*'
-declare module 'codemirror/lib/*'
-declare module 'codemirror/mode/*'
-declare module 'codemirror/addon/*'
 declare module 'webfontloader'
 
 // Electron augments `process` with `resourcesPath` (and a few other fields)

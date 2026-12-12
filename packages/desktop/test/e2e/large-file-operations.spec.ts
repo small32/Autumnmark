@@ -97,7 +97,7 @@ test('oversized PDF export stops before the file dialog and pagination', async()
         pageOptions: {}, bufferedPdf: { documentId: id, draft: '', options: {}, engineOptions: {} }
       })
     }, { id, pathname })
-    await expect.poll(() => app.evaluate(() => Reflect.get(globalThis, 'pagedPdfWarning'))).toContain('32 MiB')
+    await expect.poll(() => app.evaluate(() => Reflect.get(globalThis, 'pagedPdfWarning'))).toContain('1 GiB')
     expect(await app.evaluate(() => Reflect.get(globalThis, 'pagedPdfSaveDialog'))).toBeUndefined()
     expect(await app.evaluate(() => Reflect.get(globalThis, 'pagedPdfWindow'))).toBeUndefined()
   } finally {

@@ -109,7 +109,9 @@
       "closeWindow": "ウィンドウを閉じる",
       "quit": "終了",
       "preferences": "環境設定",
-      "addFolder": "Add Folder…"
+      "addFolder": "Add Folder…",
+      "recoverDrafts": "下書きを復元",
+      "noDraftsToRecover": "復元できる閉じた下書きはありません"
     },
     "edit": {
       "edit": "編集",
@@ -503,7 +505,8 @@
       "themes": {
         "academic": "アカデミック",
         "default": "GitHub (デフォルト)",
-        "liber": "Liber"
+        "liber": "Liber",
+        "editor": "現在のエディターテーマ"
       }
     }
   },
@@ -661,7 +664,9 @@
         "title": "コードブロック",
         "fontSize": "コードブロックのフォントサイズ",
         "showLineNumbers": "行番号を表示",
-        "removeEmptyLines": "空行を削除"
+        "removeEmptyLines": "空行を削除",
+        "theme": "コードブロックのテーマ",
+        "followAppTheme": "アプリのテーマに合わせる"
       },
       "writingBehavior": {
         "title": "執筆設定",
@@ -1309,7 +1314,24 @@
     "available": "GitHub Release に新しいバージョン {version} があります。",
     "openRelease": "リリースを表示",
     "download": "ダウンロードしてインストール",
-    "cancel": "ダウンロードをキャンセル"
+    "cancel": "ダウンロードをキャンセル",
+    "automatic": "自動更新",
+    "automaticOn": "バックグラウンドで更新を確認してダウンロードします。インストール前に確認が表示されます。",
+    "automaticOff": "ここから、または「ヘルプ」メニューから手動で更新を確認できます。",
+    "unsupported": "このビルドはアプリ内更新に対応していません。インストール時と同じ配布元から更新してください。",
+    "currentVersion": "現在のバージョン {version}",
+    "settings": "更新設定",
+    "turnOff": "自動更新をオフにしますか？",
+    "turnOffAction": "自動更新をオフにする",
+    "turnOffDetail": "AutumnMark はバックグラウンドでの更新確認とダウンロードを中止し、更新通知を表示しなくなります。手動で更新を確認できます。",
+    "turnOffChecking": "バックグラウンドでの確認を中止します。",
+    "turnOffDownloading": "バックグラウンドでのダウンロードを中止します。",
+    "turnOffReady": "ダウンロード済みのインストーラーは保持されます。手動で更新を確認するとインストールできます。",
+    "saveFailed": "更新設定を保存できませんでした。もう一度お試しください。",
+    "ignoreVersion": "このバージョンをスキップ",
+    "ignoredReady": "このバージョンのバックグラウンド更新はスキップされました。ここから手動でインストールできます。",
+    "ignoredNotice": "バージョン {version} をスキップしました。",
+    "ignoredNoticeWithReminder": "バージョン {version} をスキップしました。新しいバージョンが見つかると通知されます。"
   },
   "notifications": {
     "defaultMessage": "デフォルトメッセージ",
@@ -1427,6 +1449,7 @@
     "replacementApply": "置換を適用中…",
     "editLimit": "テキストを追加する前に、未保存の変更を保存してください。",
     "reopen": "ディスク上のファイルが変更されました。開き直して現在のバージョンを読み込んでください。",
-    "exportLimit": "文書が大きすぎるため、選択した形式で書き出しまたは印刷できません。"
+    "exportLimit": "文書が大きすぎるため、選択した形式で書き出しまたは印刷できません。",
+    "singleEditLimit": "この変更は復元用の下書きに保存するには大きすぎます。変更を小分けにして、もう一度お試しください。"
   }
 }
