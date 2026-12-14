@@ -1,3 +1,7 @@
+## AutumnMark+ 0.2.9
+
+- Re-established the stable release line on the 0.2.7 codebase after the 0.2.8 development cycle was rolled back. The shipped code matches 0.2.7; the version number was advanced to supersede the withdrawn 0.2.8 cycle.
+
 ## AutumnMark+ 0.2.7
 
 - Removed all built-in AI features: the AI model settings page, the theme assistant inside the theme studio, and the unused document chat code. The editor no longer calls a model provider.
