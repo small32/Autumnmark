@@ -71,6 +71,9 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: '24.14.1'
+          # Unit tests import ced under Node.js, which needs its addon compiled
+          # for the runner's ABI (the Windows/macOS build jobs don't run them).
+          build-ced: 'true'
 
       - name: Verify desktop code and unit tests
         run: pnpm check && pnpm test:unit
