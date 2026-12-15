@@ -11,13 +11,10 @@
     <top-format-toolbar
       v-if="showFormatToolbar"
       :key="store.currentFile?.id"
-      ref="formatToolbar"
       v-model:expanded="formatToolbarExpanded"
       :html-enabled="preferences.isHtmlEnabled"
-      :saving-visibility="formatToolbarSaving"
       :state="formatToolbarState"
       @action="runFormatToolbarAction"
-      @disable="setFormatToolbarVisibility(false, $event)"
     />
     <div class="container">
       <div
@@ -174,26 +171,6 @@
     <div class="editor-footer">
       <tab-notifications />
       <div
-        ref="formatToolbarFeedback"
-        class="format-toolbar-feedback"
-        :class="{ 'format-toolbar-feedback-visible': formatToolbarUndoVisible }"
-        @mouseenter="pauseFormatToolbarUndo"
-        @mouseleave="scheduleFormatToolbarUndo"
-      >
-        <span role="status">{{ formatToolbarUndoVisible ? t('preferences.editor.layout.formatToolbar.closed') : '' }}</span>
-        <button
-          v-if="formatToolbarUndoVisible"
-          ref="formatToolbarUndoButton"
-          type="button"
-          :aria-disabled="formatToolbarSaving || undefined"
-          @focus="pauseFormatToolbarUndo"
-          @blur="scheduleFormatToolbarUndo"
-          @click="setFormatToolbarVisibility(true, $event.detail === 0)"
-        >
-          {{ t('menu.edit.undo') }}
-        </button>
-      </div>
-      <div
         v-if="store.currentFile && !loadingTab"
         class="document-status"
       >
@@ -237,7 +214,6 @@ import { MIN_EDITOR_WIDTH } from '@/util/editorLayout'
 import Tabs from './tabs.vue'
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, shallowReactive, watch } from 'vue'
 import { embedDocumentImages, imagePasteJobs } from '@/services/pastedImages'
-import notice from '@/services/notification'
 import { t } from '@/i18n'
 import DocumentStatistics from '../titleBar/documentStatistics.vue'
 import DocumentImageStatus from './documentImageStatus.vue'
@@ -460,13 +436,7 @@ const loadingTab = computed(() => {
   return file && (usesMarkdownViewport(file) || file.markdown.length >= LARGE_TAB_MARKDOWN_CHARS) ? file : undefined
 })
 const showSplitPreview = computed(() => !!props.splitSourcePosition && props.sourceCode)
-const formatToolbar = ref<InstanceType<typeof TopFormatToolbar> | null>(null)
 const formatToolbarExpanded = ref(false)
-const formatToolbarSaving = ref(false)
-const formatToolbarUndoVisible = ref(false)
-const formatToolbarFeedback = ref<HTMLElement | null>(null)
-const formatToolbarUndoButton = ref<HTMLButtonElement | null>(null)
-let formatToolbarUndoTimer: ReturnType<typeof setTimeout> | undefined
 const showFormatToolbar = computed(() => preferences.showTopFormatToolbar && !preferences.focus &&
   !!store.currentFile && !store.currentFile.readOnly &&
   (!props.sourceCode || showSplitPreview.value))
@@ -475,9 +445,6 @@ const formatToolbarActive = computed(() => showFormatToolbar.value && formatTool
   !store.currentFile?.modeChanging && !store.currentFile?.largeFileSaving && !store.currentFile?.bufferedHistoryRebasing)
 watch(showFormatToolbar, visible => {
   if (!visible) formatToolbarExpanded.value = false
-}, { flush: 'sync' })
-watch(() => preferences.showTopFormatToolbar, enabled => {
-  if (enabled) hideFormatToolbarUndo()
 }, { flush: 'sync' })
 let focusedSource: HTMLElement | undefined
 // Release inert before file-changed runs. CodeMirror keeps the same input across document swaps.
@@ -532,7 +499,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   stopHoverPrewarm()
   setSplitTabActivation(null)
-  pauseFormatToolbarUndo()
 })
 const activeEditor = computed(() => props.sourceCode ? sourceEditor.value : renderedEditor.value)
 const formatToolbarState = computed(() => {
@@ -544,48 +510,6 @@ const formatToolbarState = computed(() => {
 function runFormatToolbarAction(action: ToolbarAction): void {
   if (formatToolbarActive.value && renderedEditor.value?.canFormatViewportSelection())
     activeEditor.value?.runFormatToolbarAction(action)
-}
-
-function pauseFormatToolbarUndo(): void {
-  clearTimeout(formatToolbarUndoTimer)
-}
-
-function hideFormatToolbarUndo(): void {
-  pauseFormatToolbarUndo()
-  formatToolbarUndoVisible.value = false
-}
-
-function scheduleFormatToolbarUndo(): void {
-  pauseFormatToolbarUndo()
-  if (formatToolbarUndoVisible.value && !formatToolbarFeedback.value?.matches(':hover, :focus-within'))
-    formatToolbarUndoTimer = setTimeout(hideFormatToolbarUndo, 8000)
-}
-
-async function setFormatToolbarVisibility(enabled: boolean, moveFocus: boolean): Promise<void> {
-  if (formatToolbarSaving.value || preferences.showTopFormatToolbar === enabled) return
-  formatToolbarSaving.value = true
-  try {
-    const result = await window.electron.ipcRenderer.invoke('mt::preferences::update', { showTopFormatToolbar: enabled })
-    if (result.status !== 'persisted') throw new Error(result.reason)
-    preferences.SET_USER_PREFERENCE({ showTopFormatToolbar: result.preferences.showTopFormatToolbar })
-    if (!formatToolbarFeedback.value) return
-
-    if (enabled) {
-      formatToolbarExpanded.value = showFormatToolbar.value
-    } else {
-      formatToolbarUndoVisible.value = true
-      scheduleFormatToolbarUndo()
-    }
-    if (moveFocus) {
-      await nextTick()
-      if (enabled) formatToolbar.value?.focusCloseButton()
-      else formatToolbarUndoButton.value?.focus({ preventScroll: true })
-    }
-  } catch {
-    void notice.notify({ type: 'error', message: t('preferences.general.startup.failure') })
-  } finally {
-    formatToolbarSaving.value = false
-  }
 }
 
 const applyMediaEdits: MediaEditor = (id, prepare) => {
@@ -701,49 +625,6 @@ watch([() => props.sourceCode, () => store.currentFile?.id, () => store.currentF
   display: flex;
   flex-direction: column;
   flex: none;
-}
-.format-toolbar-feedback {
-  position: absolute;
-  inset-block-end: calc(100% + 52px);
-  left: 50%;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  max-width: calc(100% - 24px);
-  width: max-content;
-  color: var(--editorColor80);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-  transform: translateX(-50%);
-  pointer-events: none;
-}
-.format-toolbar-feedback-visible {
-  padding: 4px 6px 4px 10px;
-  border: 1px solid var(--floatBorderColor);
-  border-radius: 7px;
-  background: var(--floatBgColor);
-  pointer-events: auto;
-}
-.format-toolbar-feedback button {
-  min-height: 24px;
-  padding: 2px 6px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--themeColor);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-.format-toolbar-feedback button:is(:hover, :focus-visible) {
-  background: var(--floatHoverColor);
-}
-@media (pointer: coarse) {
-  .format-toolbar-feedback button {
-    min-width: 44px;
-    min-height: 44px;
-  }
 }
 .document-status {
   position: absolute;

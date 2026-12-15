@@ -1411,7 +1411,9 @@
     "tabs": {
       "close": "{name} sluiten",
       "preview": "{name}, voorbeeldtabblad",
-      "loadingDocument": "{name} openen…"
+      "loadingDocument": "{name} openen…",
+      "enableCenteredContent": "Inhoud centreren",
+      "disableCenteredContent": "Volledige breedte gebruiken"
     }
   },
   "readingMode": {

@@ -85,7 +85,7 @@ test('the toolbar starts collapsed and its settings switch hides both the contro
   }
 })
 
-test('the right-side close button saves the setting and Undo restores the expanded toolbar', async() => {
+test('the expanded toolbar has no close button and only the setting hides it', async() => {
   const { app, page } = await launchDraft('Weekly plan\n')
   try {
     const directory = await app.evaluate(({ app }) => app.getPath('userData'))
@@ -93,29 +93,21 @@ test('the right-side close button saves the setting and Undo restores the expand
       const saved = JSON.parse(await readFile(join(directory, 'preferences.json'), 'utf8'))
       return saved.showTopFormatToolbar
     }
-    const close = toolbar(page).getByRole('button', { name: 'Close formatting toolbar' })
-    const undo = page.locator('.format-toolbar-feedback').getByRole('button', { name: 'Undo' })
     await foldButton(page).click()
-    await close.press('Enter')
-    await expect(page.locator('.top-format-toolbar')).toHaveCount(0)
-    await expect(page.getByRole('status').filter({ hasText: 'Top formatting toolbar closed' })).toBeVisible()
-    await expect(undo).toBeFocused()
+    await expect(toolbar(page)).toBeVisible()
+    await expect(toolbar(page).getByRole('button', { name: 'Close formatting toolbar' })).toHaveCount(0)
+    await expect(page.locator('.format-toolbar-feedback')).toHaveCount(0)
+
+    const preference = await openToolbarSetting(app, page)
+    await expect(preference.getByRole('switch')).toBeChecked()
+    await preference.locator('.el-switch__core').click()
+    await expect(foldButton(page)).toHaveCount(0)
+    await expect(toolbar(page)).toHaveCount(0)
     await expect.poll(toolbarPreference).toBe(false)
 
-    await undo.press('Space')
-    await expect(toolbar(page)).toBeVisible()
-    await expect(close).toBeFocused()
-    await expect(undo).toHaveCount(0)
-    await expect(foldButton(page)).toHaveCount(0)
-    await expect.poll(toolbarPreference).toBe(true)
-
-    await close.click()
-    const preference = await openToolbarSetting(app, page)
-    await expect(preference.getByRole('switch')).not.toBeChecked()
     await preference.locator('.el-switch__core').click()
-    await expect(foldButton(page)).toBeVisible()
-    await expect(toolbar(page)).toBeHidden()
-    await expect(undo).toHaveCount(0)
+    await expect(foldButton(page)).toHaveAttribute('aria-expanded', 'false')
+    await expect.poll(toolbarPreference).toBe(true)
     await expectNoRendererErrors(app)
   } finally {
     await app.close()

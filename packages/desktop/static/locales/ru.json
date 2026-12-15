@@ -1411,7 +1411,9 @@
     "tabs": {
       "close": "Закрыть {name}",
       "preview": "{name}, вкладка предпросмотра",
-      "loadingDocument": "Открываем {name}…"
+      "loadingDocument": "Открываем {name}…",
+      "enableCenteredContent": "Центрировать содержимое",
+      "disableCenteredContent": "Использовать всю ширину"
     }
   },
   "readingMode": {

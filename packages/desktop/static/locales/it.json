@@ -1411,7 +1411,9 @@
     "tabs": {
       "close": "Chiudi {name}",
       "preview": "Scheda di anteprima di {name}",
-      "loadingDocument": "Apertura di {name}…"
+      "loadingDocument": "Apertura di {name}…",
+      "enableCenteredContent": "Centra il contenuto",
+      "disableCenteredContent": "Usa tutta la larghezza"
     }
   },
   "readingMode": {

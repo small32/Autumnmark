@@ -64,6 +64,7 @@ export interface PreferencesState {
 
   editorLayout: UserPreferences['editorLayout']
   showTopFormatToolbar: boolean
+  centerContent: boolean
   splitSourcePosition: UserPreferences['splitSourcePosition']
   splitPreviewHighlight: boolean
   splitPreviewHighlightStyle: UserPreferences['splitPreviewHighlightStyle']
@@ -212,6 +213,7 @@ export const usePreferencesStore = defineStore('preferences', {
 
     editorLayout: 'wysiwyg',
     showTopFormatToolbar: true,
+    centerContent: false,
     splitSourcePosition: 'left',
     splitPreviewHighlight: true,
     splitPreviewHighlightStyle: 'edge',

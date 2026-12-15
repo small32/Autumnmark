@@ -1411,7 +1411,9 @@
     "tabs": {
       "close": "Fechar {name}",
       "preview": "{name}, aba de visualização",
-      "loadingDocument": "Abrindo {name}…"
+      "loadingDocument": "Abrindo {name}…",
+      "enableCenteredContent": "Centralizar conteúdo",
+      "disableCenteredContent": "Usar largura total"
     }
   },
   "readingMode": {

@@ -45,6 +45,16 @@ export const addThemeStyle = (id: string, library?: LocalTheme[]): void => {
   source?.CodeMirror?.setOption('theme', isCmOneDark ? 'one-dark' : isCmRailscasts ? 'railscasts' : 'default')
 }
 
+// A centered document needs a width narrower than its scroll viewport, otherwise
+// `.mu-container`'s `margin: 0 auto` has no leftover space to center within. Keep
+// any explicit user width (which already centers) and only narrow the full-width
+// default. The 800px column matches muya's standalone `--editor-area-width` default.
+export const CENTERED_CONTENT_WIDTH = '800px'
+export const resolveEditorWidth = (lineWidth: string, centered: boolean): string => {
+  if (!centered) return lineWidth
+  return lineWidth === '' || lineWidth === '100%' ? CENTERED_CONTENT_WIDTH : lineWidth
+}
+
 export const setEditorWidth = (value: string): void => {
   const EDITOR_WIDTH_STYLE_ID = 'editor-width'
   let result = ''

@@ -165,6 +165,11 @@
     "type": "boolean",
     "default": true
   },
+  "centerContent": {
+    "description": "Editor--Center the document content with margins on both sides.",
+    "type": "boolean",
+    "default": false
+  },
   "splitSourcePosition": {
     "description": "Editor--Side of the Markdown source pane in split view.",
     "enum": ["left", "right"],

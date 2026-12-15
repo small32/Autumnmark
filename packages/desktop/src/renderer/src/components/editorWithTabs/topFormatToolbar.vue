@@ -100,6 +100,17 @@
             @close-family="restoreFontSelection"
             @change="(property, value) => emit('action', { kind: 'style', property, value })"
           />
+          <button
+            type="button"
+            class="top-format-center"
+            :aria-label="centerContent ? t('editor.tabs.disableCenteredContent') : t('editor.tabs.enableCenteredContent')"
+            :title="centerContent ? t('editor.tabs.disableCenteredContent') : t('editor.tabs.enableCenteredContent')"
+            :aria-pressed="centerContent"
+            @mousedown.prevent
+            @click="toggleCenterContent"
+          >
+            <Rank aria-hidden="true" />
+          </button>
         </div>
       </div>
       <div class="top-format-actions">
@@ -114,20 +125,6 @@
           @click="toggleExpanded"
         >
           <ArrowUp aria-hidden="true" />
-        </button>
-        <button
-          ref="closeButton"
-          type="button"
-          :aria-label="label('close')"
-          :title="label('close')"
-          :aria-disabled="savingVisibility || undefined"
-          @mousedown.prevent
-          @click="emit('disable', $event.detail === 0)"
-        >
-          <span
-            class="top-format-close-icon"
-            aria-hidden="true"
-          />
         </button>
       </div>
     </div>
@@ -168,23 +165,22 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
-import { ArrowDown, ArrowUp, Link } from '@element-plus/icons-vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { ArrowDown, ArrowUp, Link, Rank } from '@element-plus/icons-vue'
 import { COLOR_SECTIONS, type InlineStyleProperty } from '@muyajs/core'
 import { t } from '@/i18n'
+import { usePreferencesStore } from '@/store/preferences'
 import { toolbarBlockTypes, type ToolbarAction, type ToolbarState } from './formatToolbarCommands'
 import ToolbarFontControls from './toolbarFontControls.vue'
 
 const props = defineProps<{
   expanded: boolean
   htmlEnabled: boolean
-  savingVisibility: boolean
   state: ToolbarState | null
 }>()
 const emit = defineEmits<{
   'update:expanded': [expanded: boolean]
   action: [action: ToolbarAction]
-  disable: [moveFocus: boolean]
 }>()
 
 const toolbarId = useId()
@@ -192,11 +188,15 @@ const paletteId = useId()
 const root = ref<HTMLElement | null>(null)
 const foldButton = ref<HTMLButtonElement | null>(null)
 const collapseButton = ref<HTMLButtonElement | null>(null)
-const closeButton = ref<HTMLButtonElement | null>(null)
 const paletteButton = ref<HTMLButtonElement | null>(null)
 const paletteOpen = ref(false)
 const selectionHighlight = 'format-toolbar-selection'
 let editorSelection: { editor: HTMLElement; range?: Range; backward: boolean } | undefined
+const preferencesStore = usePreferencesStore()
+const centerContent = computed(() => preferencesStore.centerContent)
+function toggleCenterContent(): void {
+  preferencesStore.SET_SINGLE_PREFERENCE({ type: 'centerContent', value: !preferencesStore.centerContent })
+}
 const label = (key: string) => t('preferences.editor.layout.formatToolbar.' + key)
 const marks = [
   { type: 'strong', symbol: 'B', label: 'menu.format.bold' },
@@ -216,10 +216,6 @@ async function toggleExpanded(event: MouseEvent): Promise<void> {
     button?.focus({ preventScroll: true })
   }
 }
-
-defineExpose({
-  focusCloseButton: () => closeButton.value?.focus({ preventScroll: true })
-})
 
 function setBlock(event: Event) {
   const choice = toolbarBlockTypes.find(([value]) => value === readValue(event))
@@ -331,7 +327,7 @@ onBeforeUnmount(() => {
 .top-format-fold {
   position: absolute;
   top: 100%;
-  left: 50%;
+  right: 8px;
   display: grid;
   place-items: center;
   width: 30px;
@@ -341,7 +337,6 @@ onBeforeUnmount(() => {
   border-radius: 3px;
   background: transparent;
   color: color-mix(in srgb, var(--editorColor) 63%, var(--editorBgColor));
-  transform: translateX(-50%);
   cursor: pointer;
 }
 .top-format-fold svg {
@@ -356,7 +351,7 @@ onBeforeUnmount(() => {
 }
 .top-format-controls {
   --action-size: 26px;
-  --action-group-width: calc(2 * var(--action-size) + 9px);
+  --action-group-width: calc(var(--action-size) + 6px);
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(var(--action-group-width), 1fr);
   align-items: center;
@@ -435,22 +430,15 @@ onBeforeUnmount(() => {
 .top-format-actions button:is(:hover, :focus-visible) {
   color: var(--editorColor);
 }
+.top-format-center[aria-pressed="true"] {
+  color: var(--themeColor);
+  background-color: var(--floatHoverColor);
+}
+.top-format-center svg {
+  stroke-width: 1.6;
+}
 .top-format-actions svg {
   transform: scaleY(0.8);
-}
-.top-format-close-icon {
-  position: relative;
-  box-sizing: border-box;
-  width: 14px;
-  height: 12px;
-  border: 1px solid currentColor;
-  border-radius: 2px;
-}
-.top-format-close-icon::before {
-  position: absolute;
-  inset: 3px 0 auto;
-  border-top: 1px dashed currentColor;
-  content: '';
 }
 .top-format-type {
   max-width: 148px;

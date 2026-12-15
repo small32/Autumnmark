@@ -1411,7 +1411,9 @@
     "tabs": {
       "close": "關閉 {name}",
       "preview": "{name}，預覽分頁",
-      "loadingDocument": "正在開啟 {name}…"
+      "loadingDocument": "正在開啟 {name}…",
+      "enableCenteredContent": "內容置中，兩側留白",
+      "disableCenteredContent": "還原全寬"
     }
   },
   "readingMode": {

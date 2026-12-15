@@ -1411,7 +1411,9 @@
     "tabs": {
       "close": "Fermer {name}",
       "preview": "{name}, onglet d’aperçu",
-      "loadingDocument": "Ouverture de {name}…"
+      "loadingDocument": "Ouverture de {name}…",
+      "enableCenteredContent": "Centrer le contenu",
+      "disableCenteredContent": "Utiliser la largeur totale"
     }
   },
   "readingMode": {

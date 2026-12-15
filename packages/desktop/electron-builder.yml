@@ -14,6 +14,10 @@ directories:
   buildResources: build
   output: ../../dist
 files:
+  - '**/*'
+  # katex.mjs is the runtime import of dist/contrib/mhchem.mjs; electron-builder's
+  # dependency walk does not follow that ESM edge, so include it explicitly.
+  - 'node_modules/katex/dist/katex.mjs'
   - '!**/.vscode/*'
   - '!src/*'
   - '!scripts/*'
@@ -33,7 +37,6 @@ files:
   - '!node_modules/mermaid/dist/mermaid.min.js'
   - '!node_modules/mermaid/dist/mermaid.esm.min.mjs'
   - '!node_modules/katex/dist/katex.min.js'
-  - '!node_modules/katex/dist/katex.mjs'
   - '!node_modules/ced/build/Release/compact_enc_det.a'
   - '!node_modules/**/{*.vcxproj,*.vcxproj.filters}'
   - '!node_modules/**/build/Release/{*.lib,*.exp,*.ilk,*.pdb,*.iobj,*.ipdb}'

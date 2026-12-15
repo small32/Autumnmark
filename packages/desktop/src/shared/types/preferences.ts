@@ -50,6 +50,7 @@ export interface UserPreferences extends RecoveryPreferences {
   language: string
   editorLayout: 'wysiwyg' | 'split'
   showTopFormatToolbar: boolean
+  centerContent: boolean
   splitSourcePosition: 'left' | 'right'
   splitPreviewHighlight: boolean
   splitPreviewHighlightStyle: 'edge' | 'lift'

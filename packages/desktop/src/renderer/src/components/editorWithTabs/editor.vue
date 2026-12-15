@@ -182,7 +182,7 @@ import { findActiveHeadingSlug, type HeadingPosition } from '@/util/findActiveHe
 import type { BeginOutlineMove } from '@/util/outlineMove'
 import type { HeadingLinkRequest } from '@/util/headingLinks'
 import { applyToolbarAction, readToolbarState, type ToolbarAction } from './formatToolbarCommands'
-import { addCommonStyle, setEditorWidth } from '@/util/theme'
+import { addCommonStyle, resolveEditorWidth, setEditorWidth } from '@/util/theme'
 import { codeBlockSettings } from '@/util/codeBlockTheme'
 import { isDarkThemeId, resolveMermaidTheme } from 'common/theme'
 import { usePreferencesStore } from '@/store/preferences'
@@ -280,6 +280,7 @@ const {
   selectAllBehavior,
   copyParagraphNewlines,
   editorLineWidth,
+  centerContent,
   compactMode,
   compactImageMaxHeight,
   compactVideoMaxHeight,
@@ -1041,11 +1042,10 @@ watch(hideQuickInsertHint, (value, oldValue) => {
   }
 })
 
-watch(editorLineWidth, (value, oldValue) => {
-  if (value !== oldValue) {
-    setEditorWidth(value)
-  }
-})
+const effectiveEditorWidth = computed(() => resolveEditorWidth(editorLineWidth.value, centerContent.value))
+watch(effectiveEditorWidth, (value) => {
+  setEditorWidth(value)
+}, { immediate: true })
 
 watch([compactMode, compactImageMaxHeight, compactVideoMaxHeight, compactCodeMaxLines], ([enabled, imageHeight, videoHeight, lines]) => {
   editor.value?.setOptions({
@@ -2969,9 +2969,6 @@ onMounted(() => {
     }
     pushSelectionMenuState(changes)
   })
-
-
-  setEditorWidth(editorLineWidth.value)
 })
 
 onBeforeUnmount(() => {

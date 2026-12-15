@@ -9,7 +9,7 @@ vi.hoisted(() => {
   w.window.path ??= { sep: '/' }
 })
 
-import { addCommonStyle, setEditorWidth } from '@/util/theme'
+import { addCommonStyle, resolveEditorWidth, setEditorWidth } from '@/util/theme'
 import { COMMON_STYLE_ID, DEFAULT_CODE_FONT_FAMILY } from '@/config'
 
 const styleHtml = (id: string) =>
@@ -121,6 +121,23 @@ describe('theme.ts style injection helpers', () => {
 
       expect(styleCount(WIDTH_STYLE_ID)).toBe(1)
       expect(styleHtml(WIDTH_STYLE_ID)).toBe('')
+    })
+  })
+
+  describe('resolveEditorWidth', () => {
+    it.each(['100%', ''])('narrows the full-width value %s when centering', (value) => {
+      expect(resolveEditorWidth(value, true)).toBe('800px')
+    })
+
+    it('preserves an explicit user width when centering', () => {
+      expect(resolveEditorWidth('60ch', true)).toBe('60ch')
+      expect(resolveEditorWidth('900px', true)).toBe('900px')
+    })
+
+    it('leaves the width untouched when centering is off', () => {
+      expect(resolveEditorWidth('100%', false)).toBe('100%')
+      expect(resolveEditorWidth('', false)).toBe('')
+      expect(resolveEditorWidth('800px', false)).toBe('800px')
     })
   })
 })

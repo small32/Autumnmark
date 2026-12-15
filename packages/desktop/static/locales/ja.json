@@ -1411,7 +1411,9 @@
     "tabs": {
       "close": "{name} を閉じる",
       "preview": "{name}、プレビュータブ",
-      "loadingDocument": "{name} を開いています…"
+      "loadingDocument": "{name} を開いています…",
+      "enableCenteredContent": "内容を中央に配置",
+      "disableCenteredContent": "全幅に戻す"
     }
   },
   "readingMode": {

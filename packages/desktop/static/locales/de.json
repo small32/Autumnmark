@@ -1411,7 +1411,9 @@
     "tabs": {
       "close": "{name} schließen",
       "preview": "{name}, Vorschauregister",
-      "loadingDocument": "{name} wird geöffnet …"
+      "loadingDocument": "{name} wird geöffnet …",
+      "enableCenteredContent": "Inhalt zentrieren",
+      "disableCenteredContent": "Volle Breite verwenden"
     }
   },
   "readingMode": {

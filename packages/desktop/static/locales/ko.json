@@ -1411,7 +1411,9 @@
     "tabs": {
       "close": "{name} 닫기",
       "preview": "{name}, 미리보기 탭",
-      "loadingDocument": "{name} 여는 중…"
+      "loadingDocument": "{name} 여는 중…",
+      "enableCenteredContent": "내용 가운데 정렬",
+      "disableCenteredContent": "전체 너비 사용"
     }
   },
   "readingMode": {

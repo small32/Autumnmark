@@ -1411,7 +1411,9 @@
     "tabs": {
       "close": "关闭 {name}",
       "preview": "{name}，预览标签页",
-      "loadingDocument": "正在打开 {name}…"
+      "loadingDocument": "正在打开 {name}…",
+      "enableCenteredContent": "内容居中，两侧留白",
+      "disableCenteredContent": "恢复全宽"
     }
   },
   "readingMode": {
