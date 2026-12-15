@@ -1,0 +1,119 @@
+name: Build macOS ARM64 (scheduled)
+
+# macOS runners are frequently unavailable during US daytime (which is evening
+# in China). This scheduled build runs at 01:00 UTC (09:00 Beijing) when the
+# shared macOS pool is usually free. Artifacts are retained so a release can
+# pick them up once the platform build succeeds.
+
+on:
+  schedule:
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Git ref to build (tag or branch)'
+        required: false
+        default: 'v0.3.0'
+
+concurrency:
+  group: macos-scheduled-build
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos:
+    name: Build (macos-arm64)
+    runs-on: macos-14
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.inputs.ref || 'v0.3.0' }}
+
+      - name: Install Python 3.12
+        uses: actions/setup-python@v7.0.0
+        with:
+          python-version: '3.12'
+
+      - name: Setup pnpm + Node + dependencies
+        uses: ./.github/actions/setup
+        with:
+          node-version: '24.14.1'
+          desktop-only: 'true'
+
+      - name: Cache Electron binary
+        uses: actions/cache@v6.1.0
+        with:
+          path: |
+            ~/.cache/electron
+            ~/Library/Caches/electron
+          key: electron-macos-14-${{ hashFiles('package.json') }}
+          restore-keys: |
+            electron-macos-14-
+
+      - name: Set C++20 for MacOS
+        run: |
+          echo "CXXFLAGS=-std=gnu++20 -stdlib=libc++" >> $GITHUB_ENV
+
+      - name: Run postinstall
+        run: pnpm tsx scripts/postinstall.ts
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          npm_config_user_agent: 'pnpm'
+
+      - name: Cross-compile Apple Silicon native modules and packages
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          npm_config_arch: arm64
+        run: |
+          pnpm -C packages/desktop exec electron-rebuild -f --arch=arm64
+          pnpm -C packages/desktop exec electron-vite build
+          pnpm gen-third-party
+          build_log=$(mktemp "$RUNNER_TEMP/autumnmark-dmg.XXXXXX")
+          if pnpm -C packages/desktop exec electron-builder --mac --arm64 --publish never 2>&1 | tee "$build_log"; then
+            exit 0
+          fi
+          if ! grep -Eq 'hdiutil:.*Resource busy' "$build_log"; then
+            exit 1
+          fi
+          echo "::warning::Retrying macOS packaging after hdiutil reported a busy disk image"
+          pnpm -C packages/desktop exec electron-builder --mac --arm64 --publish never
+
+      - name: Verify Apple Silicon binary architectures
+        run: |
+          node <<'NODE'
+          const { existsSync } = require('node:fs')
+          const { join } = require('node:path')
+          const { execFileSync } = require('node:child_process')
+          const contents = 'dist/mac-arm64/AutumnMark+.app/Contents'
+          const verify = path => {
+            execFileSync('lipo', [path, '-verify_arch', 'arm64'], { stdio: 'inherit' })
+            console.log('Verified ARM64: ' + path)
+          }
+          verify(join(contents, 'MacOS/AutumnMark+'))
+          const modules = join(contents, 'Resources/app.asar.unpacked/node_modules')
+          for (const path of [
+            'ced/build/Release/ced.node',
+            'keytar/build/Release/keytar.node',
+            'native-keymap/build/Release/keymapping.node'
+          ]) verify(join(modules, path))
+          const ripgrep = join(modules, '@vscode/ripgrep-darwin-arm64/bin/rg')
+          if (!existsSync(ripgrep)) throw new Error('The ARM64 search binary is missing')
+          verify(ripgrep)
+          NODE
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: autumnmark-macos-arm64
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+          path: |
+            dist/*.dmg
+            dist/*.zip
+            dist/*.blockmap
+            dist/*.yml
