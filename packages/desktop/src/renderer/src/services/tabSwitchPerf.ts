@@ -11,7 +11,7 @@ export interface TabSwitchSample {
   blocks: number
   historyLength: number
   firstVisit: boolean
-  mode: 'wysiwyg' | 'source' | 'drawing'
+  mode: 'wysiwyg' | 'source'
   hotHit: boolean
   crossedDrawing: boolean
   flushMs: number
@@ -34,9 +34,8 @@ interface ActiveTrace {
   blocks: number
   historyLength: number
   firstVisit: boolean
-  mode: 'wysiwyg' | 'source' | 'drawing'
+  mode: 'wysiwyg' | 'source'
   hotHit: boolean
-  crossedDrawing: boolean
   t0: number
   tFlush: number
   tEditor: number
@@ -79,8 +78,7 @@ export const startTabSwitchTrace = (meta: {
   toId: string
   fromId: string | null
   chars: number
-  mode: 'wysiwyg' | 'source' | 'drawing'
-  crossedDrawing: boolean
+  mode: 'wysiwyg' | 'source'
 }): void => {
   const firstVisit = !visitedTabIds.has(meta.toId)
   visitedTabIds.add(meta.toId)
@@ -98,7 +96,6 @@ export const startTabSwitchTrace = (meta: {
     firstVisit,
     mode: meta.mode,
     hotHit: false,
-    crossedDrawing: meta.crossedDrawing,
     t0: now,
     tFlush: now,
     tEditor: now,
@@ -194,7 +191,7 @@ export const finishTabSwitchSync = (): void => {
         firstVisit: trace.firstVisit,
         mode: trace.mode,
         hotHit: trace.hotHit,
-        crossedDrawing: trace.crossedDrawing,
+        crossedDrawing: false,
         flushMs: Math.max(0, trace.tFlush - trace.t0),
         editorMs: Math.max(0, trace.tEditor - trace.tFlush),
         tocMs: Math.max(0, trace.tToc - trace.tEditor),
@@ -214,5 +211,3 @@ export const finishTabSwitchSync = (): void => {
 export const forgetTabSwitchVisit = (id: string): void => {
   visitedTabIds.delete(id)
 }
-
-export const getTabSwitchPerfSamples = (): readonly TabSwitchSample[] => samples

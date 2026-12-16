@@ -1,3 +1,8 @@
+## AutumnMark+ 0.3.2
+
+- Removed unused icons, obsolete menu and export settings, and duplicate dependency declarations.
+- Updated the third-party notices to reflect the current dependencies.
+
 ## AutumnMark+ 0.3.1
 
 - Fixed the macOS title bar overlapping the Files and Outline buttons.

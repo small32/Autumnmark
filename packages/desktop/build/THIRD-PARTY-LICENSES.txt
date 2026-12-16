@@ -7,76 +7,146 @@ This file contains all third-party packages that are bundled and shipped with Ma
 # Summary
 -------------------------------------------------
 
-1. @csstools/css-tokenizer (MIT)
-2. @electron-toolkit/utils (MIT)
-3. @element-plus/icons-vue (MIT)
-4. @floating-ui/dom (MIT)
-5. @intlify/core-base (MIT)
-6. @jsr/std__path (MIT*)
-7. @vscode/ripgrep (MIT)
-8. arg (MIT)
-9. axios (MIT)
-10. ced ((ISC AND Apache-2.0))
-11. chokidar (MIT)
-12. codemirror (MIT)
-13. command-exists (MIT)
-14. dom-autoscroller (MIT)
-15. dompurify ((MPL-2.0 OR Apache-2.0))
-16. dragula (MIT)
-17. electron-log (MIT)
-18. electron-store (MIT)
-19. element-plus (MIT)
-20. entities (BSD-2-Clause)
-21. fast-diff (Apache-2.0)
-22. flowchart.js (MIT)
-23. font-list (MIT)
-24. fs-extra (MIT)
-25. fuse.js (Apache-2.0)
-26. fuzzaldrin (MIT)
-27. github-markdown-css (MIT)
-28. html-tags (MIT)
-29. iso-639-1 (MIT)
-30. joplin-turndown-plugin-gfm (MIT)
-31. katex (MIT)
-32. keytar (MIT)
-33. lodash (MIT)
-34. marked-highlight (MIT)
-35. marked (MIT)
-36. mermaid (MIT)
-37. micromark (MIT)
-38. minimatch (BlueOak-1.0.0)
-39. mitt (MIT)
-40. ms (MIT)
-41. native-keymap (MIT)
-42. ot-json1 (ISC)
-43. ot-text-unicode (ISC)
-44. pako ((MIT AND Zlib))
-45. parse5 (MIT)
-46. pathe (MIT)
-47. pinia (MIT)
-48. plantuml-encoder (MIT)
-49. postcss-selector-parser (MIT)
-50. postcss (MIT)
-51. prismjs (MIT)
-52. rxjs (Apache-2.0)
-53. snabbdom-to-html (MIT)
-54. snabbdom (MIT)
-55. snapsvg-cjs (MIT)
-56. turndown (MIT)
-57. underscore (MIT)
-58. vega-embed (BSD-3-Clause)
-59. vega-lite (BSD-3-Clause)
-60. vega (BSD-3-Clause)
-61. vue-i18n (MIT)
-62. vue-router (MIT)
-63. webfontloader (Apache-2.0)
-64. write-file-atomic (ISC)
-65. @hfelix/electron-localshortcut (MIT)
+1. @codemirror/commands (MIT)
+2. @codemirror/lang-css (MIT)
+3. @codemirror/lang-javascript (MIT)
+4. @codemirror/lang-json (MIT)
+5. @codemirror/lang-markdown (MIT)
+6. @codemirror/lang-python (MIT)
+7. @codemirror/language (MIT)
+8. @codemirror/legacy-modes (MIT)
+9. @codemirror/state (MIT)
+10. @codemirror/view (MIT)
+11. @csstools/css-tokenizer (MIT)
+12. @electron-toolkit/utils (MIT)
+13. @element-plus/icons-vue (MIT)
+14. @floating-ui/dom (MIT)
+15. @intlify/core-base (MIT)
+16. @jsr/std__path (MIT*)
+17. @lezer/highlight (MIT)
+18. @lezer/markdown (MIT)
+19. @vscode/ripgrep (MIT)
+20. arg (MIT)
+21. axios (MIT)
+22. ced ((ISC AND Apache-2.0))
+23. chokidar (MIT)
+24. command-exists (MIT)
+25. dom-autoscroller (MIT)
+26. dompurify ((MPL-2.0 OR Apache-2.0))
+27. dragula (MIT)
+28. electron-log (MIT)
+29. electron-store (MIT)
+30. element-plus (MIT)
+31. entities (BSD-2-Clause)
+32. fast-diff (Apache-2.0)
+33. flowchart.js (MIT)
+34. font-list (MIT)
+35. fs-extra (MIT)
+36. fuse.js (Apache-2.0)
+37. fuzzaldrin (MIT)
+38. github-markdown-css (MIT)
+39. html-tags (MIT)
+40. iso-639-1 (MIT)
+41. joplin-turndown-plugin-gfm (MIT)
+42. katex (MIT)
+43. keytar (MIT)
+44. lodash (MIT)
+45. marked-highlight (MIT)
+46. marked (MIT)
+47. mermaid (MIT)
+48. micromark (MIT)
+49. minimatch (BlueOak-1.0.0)
+50. mitt (MIT)
+51. ms (MIT)
+52. native-keymap (MIT)
+53. ot-json1 (ISC)
+54. ot-text-unicode (ISC)
+55. parse5 (MIT)
+56. pathe (MIT)
+57. pinia (MIT)
+58. plantuml-encoder (MIT)
+59. postcss-selector-parser (MIT)
+60. postcss (MIT)
+61. prismjs (MIT)
+62. rxjs (Apache-2.0)
+63. snabbdom-to-html (MIT)
+64. snabbdom (MIT)
+65. snapsvg-cjs (MIT)
+66. turndown (MIT)
+67. underscore (MIT)
+68. vega-embed (BSD-3-Clause)
+69. vega-lite (BSD-3-Clause)
+70. vega (BSD-3-Clause)
+71. vue-i18n (MIT)
+72. vue-router (MIT)
+73. webfontloader (Apache-2.0)
+74. write-file-atomic (ISC)
+75. @hfelix/electron-localshortcut (MIT)
 
 
 -------------------------------------------------
 # Licenses
 -------------------------------------------------
+
+# @codemirror/commands (MIT)
+-------------------------------------------------
+undefined
+
+
+
+# @codemirror/lang-css (MIT)
+-------------------------------------------------
+undefined
+
+
+
+# @codemirror/lang-javascript (MIT)
+-------------------------------------------------
+undefined
+
+
+
+# @codemirror/lang-json (MIT)
+-------------------------------------------------
+undefined
+
+
+
+# @codemirror/lang-markdown (MIT)
+-------------------------------------------------
+undefined
+
+
+
+# @codemirror/lang-python (MIT)
+-------------------------------------------------
+undefined
+
+
+
+# @codemirror/language (MIT)
+-------------------------------------------------
+undefined
+
+
+
+# @codemirror/legacy-modes (MIT)
+-------------------------------------------------
+undefined
+
+
+
+# @codemirror/state (MIT)
+-------------------------------------------------
+undefined
+
+
+
+# @codemirror/view (MIT)
+-------------------------------------------------
+undefined
+
+
 
 # @csstools/css-tokenizer (MIT)
 -------------------------------------------------
@@ -114,6 +184,18 @@ undefined
 
 
 
+# @lezer/highlight (MIT)
+-------------------------------------------------
+undefined
+
+
+
+# @lezer/markdown (MIT)
+-------------------------------------------------
+undefined
+
+
+
 # @vscode/ripgrep (MIT)
 -------------------------------------------------
 undefined
@@ -139,12 +221,6 @@ undefined
 
 
 # chokidar (MIT)
--------------------------------------------------
-undefined
-
-
-
-# codemirror (MIT)
 -------------------------------------------------
 undefined
 
@@ -331,12 +407,6 @@ undefined
 
 
 # ot-text-unicode (ISC)
--------------------------------------------------
-undefined
-
-
-
-# pako ((MIT AND Zlib))
 -------------------------------------------------
 undefined
 

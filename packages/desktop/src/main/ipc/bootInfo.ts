@@ -58,8 +58,3 @@ export const registerBootInfo = (): void => {
     event.returnValue = cached
   })
 }
-
-export const getBootInfo = (): BootInfo => {
-  if (!cached) cached = buildBootInfo()
-  return cached
-}

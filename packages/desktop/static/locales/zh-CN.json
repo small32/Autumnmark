@@ -497,11 +497,6 @@
         "singleCell": "单元格",
         "threeCells": "三个单元格"
       },
-      "headerFooterStyles": {
-        "default": "默认",
-        "simple": "简单",
-        "styled": "样式化"
-      },
       "themes": {
         "academic": "学术",
         "default": "GitHub (默认)",

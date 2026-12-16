@@ -1,44 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  DOCUMENT_STATISTICS_METRIC_STORAGE_KEY,
-  loadStatMetric,
-  saveStatMetric
-} from '@/components/titleBar/documentStatisticsPersistence'
+import { describe, expect, it } from 'vitest'
 import {
   formatCount,
   formatCountPair,
   formatTimestamp
 } from '@/components/titleBar/documentStatisticsFormat'
-
-describe('document statistics persistence', () => {
-  beforeEach(() => {
-    localStorage.clear()
-  })
-
-  it('defaults to words when no metric was saved', () => {
-    expect(loadStatMetric()).toBe('word')
-  })
-
-  it('round-trips the selected metric through localStorage', () => {
-    saveStatMetric('character')
-    expect(localStorage.getItem(DOCUMENT_STATISTICS_METRIC_STORAGE_KEY)).toBe('character')
-    expect(loadStatMetric()).toBe('character')
-  })
-
-  it('falls back to words for an unsupported stored value', () => {
-    localStorage.setItem(DOCUMENT_STATISTICS_METRIC_STORAGE_KEY, 'lines')
-    expect(loadStatMetric()).toBe('word')
-  })
-
-  it('does not throw when storage access fails', () => {
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementationOnce(() => {
-      throw new Error('storage unavailable')
-    })
-
-    expect(() => loadStatMetric()).not.toThrow()
-    expect(loadStatMetric()).toBe('word')
-  })
-})
 
 describe('document statistics formatting', () => {
   it('puts the selection before the document count', () => {

@@ -37,8 +37,13 @@
         >
           {{ t('titleBar.documentStatistics.title') }}
         </el-text>
-        <div v-if="statisticsUnavailable">{{ t('largeFile.statisticsUnavailable') }}</div>
-        <div v-else class="document-statistics__metrics">
+        <div v-if="statisticsUnavailable">
+          {{ t('largeFile.statisticsUnavailable') }}
+        </div>
+        <div
+          v-else
+          class="document-statistics__metrics"
+        >
           <div
             v-for="row in metricRows"
             :key="row.key"
@@ -110,7 +115,8 @@ import { useI18n } from 'vue-i18n'
 import { Calendar, Clock, Lock } from '@element-plus/icons-vue'
 import type { FileWordCount } from '@shared/types/files'
 import { formatCountPair, formatTimestamp } from './documentStatisticsFormat'
-import type { StatMetric } from './documentStatisticsPersistence'
+
+type StatMetric = keyof FileWordCount
 
 const props = defineProps<{
   pathname?: string

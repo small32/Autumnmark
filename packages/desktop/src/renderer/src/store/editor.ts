@@ -820,8 +820,7 @@ export const useEditorStore = defineStore('editor', {
           toId: id,
           fromId: oldCurrentFile?.id ?? null,
           chars: typeof markdown === 'string' ? markdown.length : 0,
-          mode: sourceCodeActive ? 'source' : 'wysiwyg',
-          crossedDrawing: false
+          mode: sourceCodeActive ? 'source' : 'wysiwyg'
         })
         // Must run while `currentFile` still points at the outgoing tab, so its
         // flushed edit is attributed to that tab and not lost on switch (#2938).

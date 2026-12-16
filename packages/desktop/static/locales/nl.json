@@ -497,11 +497,6 @@
         "singleCell": "Enkele cel",
         "threeCells": "Drie cellen"
       },
-      "headerFooterStyles": {
-        "default": "Standaard",
-        "simple": "Eenvoudig",
-        "styled": "Opgemaakt"
-      },
       "themes": {
         "academic": "Academisch",
         "default": "GitHub (Standaard)",

@@ -497,11 +497,6 @@
         "singleCell": "단일 셀",
         "threeCells": "세 개 셀"
       },
-      "headerFooterStyles": {
-        "default": "기본값",
-        "simple": "간단",
-        "styled": "스타일"
-      },
       "themes": {
         "academic": "학술",
         "default": "GitHub (기본값)",

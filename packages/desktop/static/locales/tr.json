@@ -497,11 +497,6 @@
         "singleCell": "Tek hücre",
         "threeCells": "Üç hücre"
       },
-      "headerFooterStyles": {
-        "default": "Varsayılan",
-        "simple": "Basit",
-        "styled": "Stilli"
-      },
       "themes": {
         "academic": "Akademik",
         "default": "GitHub (Varsayılan)",

@@ -99,7 +99,7 @@ export default defineConfig({
     optimizeDeps: {
       // Opening the separate studio or its preview must not invalidate the running editor's optimized modules.
       include: [
-        'pako', 'pathe', '@codemirror/view', '@codemirror/state', '@codemirror/lang-css',
+        'pathe', '@codemirror/view', '@codemirror/state', '@codemirror/lang-css',
         '@codemirror/lang-markdown', 'postcss', 'postcss-selector-parser'
       ]
     },

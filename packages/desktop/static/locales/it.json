@@ -497,11 +497,6 @@
         "singleCell": "Area unica",
         "threeCells": "Tre aree"
       },
-      "headerFooterStyles": {
-        "default": "Predefinito",
-        "simple": "Semplice",
-        "styled": "Formattato"
-      },
       "themes": {
         "academic": "Academic",
         "default": "GitHub (predefinito)",

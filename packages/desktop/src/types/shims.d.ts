@@ -1,24 +1,11 @@
 // Shims for third-party libraries without declarations; refine opaque types as needed.
 
 declare module 'dom-autoscroller'
-declare module 'flowchart.js'
-declare module 'snapsvg-cjs'
 declare module 'iso-639-1'
 declare module 'fuzzaldrin'
-declare module 'underscore' {
-  export function debounce<T extends (...args: never[]) => unknown>(
-    fn: T,
-    wait?: number,
-    immediate?: boolean
-  ): T & { cancel: () => void }
-}
 declare module 'ced'
 declare module 'font-list'
 declare module 'command-exists'
-declare module 'pako'
-declare module 'snabbdom-to-html'
-declare module 'prismjs/themes/*'
-declare module 'webfontloader'
 
 // Electron augments `process` with `resourcesPath` (and a few other fields)
 // at runtime. Surface them so common/* code can read them without casts.

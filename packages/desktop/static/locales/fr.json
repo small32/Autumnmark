@@ -497,11 +497,6 @@
         "singleCell": "Cellule unique",
         "threeCells": "Trois cellules"
       },
-      "headerFooterStyles": {
-        "default": "Par défaut",
-        "simple": "Simple",
-        "styled": "Stylé"
-      },
       "themes": {
         "academic": "Académique",
         "default": "GitHub (par défaut)",

@@ -497,11 +497,6 @@
         "singleCell": "Одна ячейка",
         "threeCells": "Три ячейки"
       },
-      "headerFooterStyles": {
-        "default": "По умолчанию",
-        "simple": "Простой",
-        "styled": "Стилизованный"
-      },
       "themes": {
         "academic": "Академическая",
         "default": "GitHub (по умолчанию)",

@@ -22,7 +22,6 @@
   },
   "dependencies": {
     "flowchart.js": "^1.18.1",
-    "github-slugger": "^2.0.0",
     "gray-matter": "^4.0.3",
     "hast-util-to-string": "^3.0.1",
     "mermaid": "^12.2.0",

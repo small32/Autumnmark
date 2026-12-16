@@ -497,11 +497,6 @@
         "singleCell": "單一儲存格",
         "threeCells": "三個儲存格"
       },
-      "headerFooterStyles": {
-        "default": "預設",
-        "simple": "簡單",
-        "styled": "樣式"
-      },
       "themes": {
         "academic": "學術",
         "default": "GitHub（預設）",

@@ -497,11 +497,6 @@
         "singleCell": "単一セル",
         "threeCells": "3つのセル"
       },
-      "headerFooterStyles": {
-        "default": "デフォルト",
-        "simple": "シンプル",
-        "styled": "スタイル付き"
-      },
       "themes": {
         "academic": "アカデミック",
         "default": "GitHub (デフォルト)",
