@@ -23,13 +23,31 @@
         class="title"
         @dblclick.stop="toggleMaxmizeOnMacOS"
       >
-        <span class="title-brand" :class="{ 'with-filename': filename }">
-          <img v-if="filename" :src="AppLogo" alt="" width="16" height="16" draggable="false" />
+        <span
+          class="title-brand"
+          :class="{ 'with-filename': filename }"
+        >
+          <img
+            v-if="filename"
+            :src="AppLogo"
+            alt=""
+            width="16"
+            height="16"
+            draggable="false"
+          >
           <span class="brand-name">{{ APP_NAME }}</span>
         </span>
         <template v-if="filename">
-          <span class="save-dot" :class="{ show: !isSaved }" />
-          <bdi class="filename" :class="{ isOsx }" :title="filename" @click="rename">{{ filename }}</bdi>
+          <span
+            class="save-dot"
+            :class="{ show: !isSaved }"
+          />
+          <bdi
+            class="filename"
+            :class="{ isOsx }"
+            :title="filename"
+            @click="rename"
+          >{{ filename }}</bdi>
         </template>
       </div>
       <div class="title-actions">
@@ -306,6 +324,10 @@ onBeforeUnmount(() => {
 .filename.isOsx { -webkit-app-region: no-drag; }
 .filename.isOsx:hover { color: var(--themeColor); }
 .title-actions { display: flex; justify-content: flex-end; align-items: center; height: 100%; }
+/* On macOS the full-height title leaves no second row for the absolutely positioned toolbar. */
+.title-bar.isOsx .title-actions {
+  display: contents;
+}
 .save-dot {
   flex: none;
   margin-inline: 4px;

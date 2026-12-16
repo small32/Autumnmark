@@ -59,6 +59,27 @@ test.describe('Layout panel toggles', () => {
     expect(side.right).toBe(tabs.left)
   })
 
+  test('clicking Files and Outline switches panels without changing the document', async() => {
+    await sendIpcToRenderer(app, 'mt::set-view-layout', { showSideBar: true, rightColumn: 'files' })
+    const files = page.locator('#sidebar-tab-files')
+    const outline = page.locator('#sidebar-tab-outline')
+    const filesPanel = page.locator('#sidebar-panel-files')
+    const outlinePanel = page.locator('#sidebar-panel-outline')
+    await expect(filesPanel).toBeVisible()
+    for (let i = 0; i < 2; i++) {
+      await outline.click()
+      await expect(outline).toHaveAttribute('aria-selected', 'true')
+      await expect(outlinePanel).toBeVisible()
+      await expect(outlinePanel).toContainText('Section A')
+      await expect(filesPanel).toBeHidden()
+      await files.click()
+      await expect(files).toHaveAttribute('aria-selected', 'true')
+      await expect(filesPanel).toBeVisible()
+      await expect(outlinePanel).toBeHidden()
+    }
+    await expect(page.locator('.mu-editor')).toContainText('Section B')
+  })
+
   test('Sidebar toggle changes .side-bar visibility', async() => {
     const sideBar = page.locator('.side-bar')
     const initial = await sideBar.isVisible()
