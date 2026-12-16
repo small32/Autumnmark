@@ -24,8 +24,9 @@
           :data-id="file.id"
           @pointerenter="handleTabPointerEnter($event, file)"
           @pointerleave="cancelTabHover"
-          @click.stop="selectFile($event, file)"
-          @click.middle.stop.prevent="removeFileInTab(file)"
+          @click.left.stop="selectFile($event, file)"
+          @mousedown.middle.prevent
+          @auxclick.middle.stop.prevent="removeFileInTab(file)"
           @dblclick.stop="handleTabDblClick($event, file)"
           @contextmenu.prevent="handleContextMenu($event, file)"
         >
@@ -266,6 +267,8 @@ onBeforeUnmount(() => {
 
 .editor-tabs {
   --file-tab-height: 26px;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
   position: relative;
   display: flex;
   align-items: center;

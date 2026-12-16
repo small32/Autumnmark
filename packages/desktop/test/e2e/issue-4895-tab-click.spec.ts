@@ -1,6 +1,7 @@
+import { writeFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import type { ElectronApplication, Page } from 'playwright'
-import { launchWithMarkdown, sendIpcToRenderer } from './helpers'
+import { launchElectron, launchWithMarkdown, sendIpcToRenderer } from './helpers'
 
 const tabSelector = '.tabs-container > li'
 
@@ -124,4 +125,38 @@ test.describe('Issue #4895 — clicking an inactive tab activates it', () => {
       .poll(async() => (await readTabIds(page)).slice(0, 2).join(','), { timeout: 3000 })
       .toBe([before[1], before[0]].join(','))
   })
+})
+
+test('file labels switch on left click and close on middle click without activating a background tab', async() => {
+  const files = ['第一份笔记', '示例文档', '示例 — 文件三', '第四份笔记', '开发记录'].map(name => {
+    const path = test.info().outputPath(name + '.md')
+    writeFileSync(path, '# ' + name + '\n')
+    return path
+  })
+  const { app, page } = await launchElectron(files, {
+    windowLayout: { tabBarMode: 'visible' },
+    preferences: { theme: 'ayu-mirage', titleBarStyle: 'custom', showTopFormatToolbar: true }
+  })
+  try {
+    const tabs = page.locator(tabSelector)
+    await expect(tabs).toHaveCount(files.length)
+    await expect(page.locator('.editor-tabs')).toHaveCSS('app-region', 'no-drag')
+    const label = (index: number) => tabs.nth(index).locator('span').first()
+    await label(0).click()
+    await expect(tabs.nth(0)).toHaveClass(/active/)
+    await label(1).click()
+    await expect(tabs.nth(1)).toHaveClass(/active/)
+    await expect(page.locator('.mu-editor')).toContainText('示例文档')
+    await label(2).evaluate(el => {
+      el.addEventListener('pointerdown', event => event.preventDefault(), { once: true })
+    })
+    await label(2).click({ button: 'middle' })
+    await expect(tabs).toHaveCount(files.length - 1)
+    await expect(tabs.nth(1)).toHaveClass(/active/)
+    await expect(tabs.filter({ hasText: '示例 — 文件三' })).toHaveCount(0)
+    await label(1).click({ button: 'middle' })
+    await expect(tabs).toHaveCount(files.length - 2)
+  } finally {
+    await app.close()
+  }
 })
