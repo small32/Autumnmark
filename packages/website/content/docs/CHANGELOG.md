@@ -1,3 +1,9 @@
+## AutumnMark+ 0.3.1
+
+- Fixed the macOS title bar overlapping the Files and Outline buttons.
+- Improved tab switching and middle-click closing, including closing a background tab without selecting it.
+- Users on 0.3.0 can now receive these fixes through the in-app updater.
+
 ## AutumnMark+ 0.2.7
 
 - Removed all built-in AI features: the AI model settings page, the theme assistant inside the theme studio, and the unused document chat code. The editor no longer calls a model provider.
