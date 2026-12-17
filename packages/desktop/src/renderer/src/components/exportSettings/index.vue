@@ -588,15 +588,11 @@ const loadThemesFromDisk = async () => {
 }
 </style>
 <style>
-.print-settings-dialog #pane-header .pref-text-box-item .el-input {
-  width: 90% !important;
-}
-
 .print-settings-dialog .el-dialog__body {
   padding: 0 20px 20px 20px;
 }
-.print-settings-dialog .pref-select-item .el-select {
-  width: 240px;
+.print-settings-dialog :is(.pref-select-item, .pref-text-box-item) {
+  grid-template-columns: minmax(0, 1fr) 50%;
 }
 .print-settings-dialog .el-tabs__content {
   max-height: 350px;
