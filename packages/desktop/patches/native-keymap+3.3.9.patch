@@ -1,8 +1,13 @@
 diff --git a/node_modules/native-keymap/binding.gyp b/node_modules/native-keymap/binding.gyp
-index c8b244b..0000000 100644
+index c8b244b..6dce0a1 100644
 --- a/node_modules/native-keymap/binding.gyp
 +++ b/node_modules/native-keymap/binding.gyp
-@@ -14,6 +14,7 @@
+@@ -10,10 +10,11 @@
+         '-O2', '-fstack-protector-strong'
+       ],
+       'msvs_configuration_attributes': {
+-        'SpectreMitigation': 'Spectre'
++        'SpectreMitigation': 'false'
        },
        'msvs_settings': {
          'VCCLCompilerTool': {
@@ -32,12 +37,12 @@ index c8b244b..0000000 100644
              'libraries' : [
                '-framework Cocoa'
 diff --git a/node_modules/native-keymap/src/keymapping.cc b/node_modules/native-keymap/src/keymapping.cc
-index 0000000..0000000 100644
+index 765b708..c8f972d 100644
 --- a/node_modules/native-keymap/src/keymapping.cc
 +++ b/node_modules/native-keymap/src/keymapping.cc
-@@ -4,7 +4,11 @@
+@@ -4,6 +4,10 @@
   *--------------------------------------------------------------------------------------------*/
-
+ 
  #define NODE_API_EXPERIMENTAL_NOGC_ENV_OPT_OUT
 +#ifdef _MSC_VER
 +#include <intrin.h>
@@ -45,5 +50,4 @@ index 0000000..0000000 100644
 +#endif
  #include <node.h>
  #include <map>
-
- #include "keymapping.h"
+ 
