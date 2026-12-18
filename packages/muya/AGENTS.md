@@ -97,7 +97,7 @@ renders the standalone defaults.
 | `wrapCodeBlocks` (boolean) | — (`.mu-code-wrap` root class) | on (`pre-wrap`) | code-block line wrapping |
 
 Inline code (`code.mu-inline-rule`) shares `--mu-code-font-family` with code
-blocks but keeps its relative `0.8em` sizing. Editor column width
+blocks but keeps its relative `0.9em` sizing. Editor column width
 (`--editor-area-width`) and the colour palette (`--editor-color-*`) are
 separate, pre-existing contracts owned by the host. Appearance options can be updated through `muya.setOptions({...})`; focus mode has
 the dedicated `muya.setFocusMode(boolean)` API.

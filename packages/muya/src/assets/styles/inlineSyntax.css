@@ -119,7 +119,7 @@ code.mu-inline-rule {
     padding: 0.2em 0.4em;
 
     color: var(--editor-color);
-    font-size: 0.8em;
+    font-size: 0.9em;
     font-family: var(--mu-code-font-family, var(--mu-default-code-font-family));
     white-space: pre-wrap;
 
