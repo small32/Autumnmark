@@ -1429,6 +1429,13 @@
     "resumed": "O modo de edição está ativado. O salvamento automático foi retomado."
   },
   "largeFile": {
+    "openFailed": "Não foi possível abrir “{name}”. Tente novamente.",
+    "openMissing": "Não foi possível encontrar “{name}”. Restaure o arquivo no local original e tente novamente.",
+    "openConflict": "“{name}” foi alterado no disco. Não foi possível carregar o rascunho. Verifique a versão no disco.",
+    "checkDisk": "Verificar versão no disco",
+    "confirmReload": "Recarregar “{name}” do disco? As alterações não salvas serão descartadas.",
+    "reloadChanged": "O arquivo foi alterado novamente. Suas alterações foram mantidas. Verifique a versão no disco novamente.",
+    "retry": "Tentar novamente",
     "formattedCopyLimit": "A cópia formatada não está disponível para seleções que ultrapassam a visualização atual. Use Copiar ou selecione um trecho menor.",
     "statisticsUnavailable": "Estatísticas do documento completo indisponíveis",
     "pdfLimit": "O documento excede o limite de {limit} para exportação em PDF.",

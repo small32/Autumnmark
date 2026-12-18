@@ -1429,6 +1429,13 @@
     "resumed": "De bewerkingsmodus is ingeschakeld. Automatisch opslaan is hervat."
   },
   "largeFile": {
+    "openFailed": "Kan ‘{name}’ niet openen. Probeer het opnieuw.",
+    "openMissing": "Kan ‘{name}’ niet vinden. Zet het bestand terug op de oorspronkelijke locatie en probeer het opnieuw.",
+    "openConflict": "‘{name}’ is op schijf gewijzigd. Het concept kon niet worden geladen. Controleer de versie op schijf.",
+    "checkDisk": "Versie op schijf controleren",
+    "confirmReload": "‘{name}’ opnieuw laden van schijf? Niet-opgeslagen wijzigingen gaan verloren.",
+    "reloadChanged": "Het bestand is opnieuw gewijzigd. Je wijzigingen zijn behouden. Controleer de versie op schijf opnieuw.",
+    "retry": "Opnieuw proberen",
     "formattedCopyLimit": "Opgemaakt kopiëren is niet beschikbaar voor selecties buiten de huidige weergave. Gebruik Kopiëren of selecteer een kleiner bereik.",
     "statisticsUnavailable": "Statistieken voor het volledige document niet beschikbaar",
     "pdfLimit": "Het document overschrijdt de invoerlimiet van {limit} voor PDF-export.",

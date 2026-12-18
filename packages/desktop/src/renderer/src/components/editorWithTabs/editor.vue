@@ -586,6 +586,7 @@ watch(() => props.formatToolbarExpanded, expanded => {
 })
 
 defineExpose({
+  retryViewport: () => largeViewport.retryViewport(),
   canActivateImmediately, prepareTabActivation, applyMediaEdits: editMarkdown,
   formatToolbarState, runFormatToolbarAction,
   canFormatViewportSelection: () => largeViewport.canFormatLocalSelection(),

@@ -1429,6 +1429,13 @@
     "resumed": "Der Bearbeitungsmodus ist aktiviert. Das automatische Speichern wurde fortgesetzt."
   },
   "largeFile": {
+    "openFailed": "„{name}“ konnte nicht geöffnet werden. Bitte erneut versuchen.",
+    "openMissing": "„{name}“ wurde nicht gefunden. Stellen Sie die Datei am ursprünglichen Ort wieder her und versuchen Sie es erneut.",
+    "openConflict": "„{name}“ wurde auf dem Datenträger geändert. Der Entwurf konnte nicht geladen werden. Prüfen Sie die gespeicherte Version.",
+    "checkDisk": "Gespeicherte Version prüfen",
+    "confirmReload": "„{name}“ vom Datenträger neu laden? Dabei gehen nicht gespeicherte Änderungen verloren.",
+    "reloadChanged": "Die Datei wurde erneut geändert. Ihre Änderungen bleiben erhalten. Prüfen Sie die gespeicherte Version erneut.",
+    "retry": "Erneut versuchen",
     "formattedCopyLimit": "Formatierte Kopien sind für Auswahlen außerhalb der aktuellen Ansicht nicht verfügbar. Verwenden Sie „Kopieren“ oder wählen Sie einen kleineren Bereich.",
     "statisticsUnavailable": "Statistik für das gesamte Dokument nicht verfügbar",
     "pdfLimit": "Das Dokument überschreitet die Eingabegrenze von {limit} für den PDF-Export.",

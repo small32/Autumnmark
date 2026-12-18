@@ -1429,6 +1429,13 @@
     "resumed": "已切換至編輯模式，自動儲存已恢復。"
   },
   "largeFile": {
+    "openFailed": "無法開啟「{name}」。請重試。",
+    "openMissing": "找不到「{name}」。請將檔案還原至原來的位置後重試。",
+    "openConflict": "磁碟上的「{name}」已變更，無法載入原草稿。請檢查磁碟上的版本。",
+    "checkDisk": "檢查磁碟版本",
+    "confirmReload": "要從磁碟重新載入「{name}」嗎？這會捨棄尚未儲存的編輯內容。",
+    "reloadChanged": "磁碟上的版本再次變更，已保留您的編輯內容。請重新檢查磁碟上的版本。",
+    "retry": "重試",
     "formattedCopyLimit": "跨頁選取範圍暫不支援帶格式複製。請使用一般複製或縮小選取範圍。",
     "statisticsUnavailable": "全文未統計",
     "pdfLimit": "文件超過 {limit} 的 PDF 匯出上限。",

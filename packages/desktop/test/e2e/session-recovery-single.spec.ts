@@ -6,6 +6,8 @@ import {
   existsSync,
   readdirSync,
   renameSync,
+  statSync,
+  utimesSync,
   mkdirSync,
   writeFileSync
 } from 'node:fs'
@@ -24,6 +26,90 @@ const stop = async(app: ElectronApplication): Promise<void> => {
   await app.evaluate(({ app }) => app.exit(0)).catch(() => {})
   await app.close()
 }
+
+for (const scenario of ['missing note', 'timestamp change', 'legacy baseline', 'missing buffer', 'changed buffer', 'replaced buffer']) {
+  test(`recover pending edits after a ${scenario}`, async() => {
+    const directory = mkdtempSync(join(tmpdir(), 'mt-retry-draft-'))
+    const profile = join(directory, 'profile')
+    const target = join(directory, 'note.md')
+    const moved = join(directory, 'moved.md')
+    const original = 'Original file' + (scenario === 'missing note' ? '' : '\n\nParagraph 123.'.repeat(90000))
+    const session = () => JSON.parse(readFileSync(join(profile, 'state', 'application-state.json'), 'utf8')).session.windows[0]
+    const draft = () => session().documents[0]
+    let running: ElectronApplication | undefined
+    try {
+      writeFileSync(target, original)
+      const first = await launchElectron([target], {
+        userDataDir: profile, preferences: { language: 'en', autoSave: false }, suppressErrorDialog: true
+      })
+      running = first.app
+      const editor = first.page.getByRole('textbox', { name: 'Document', exact: true })
+      await expect(editor).toContainText('Original file')
+      await editor.click()
+      await first.page.keyboard.press('ControlOrMeta+Home')
+      await first.page.keyboard.insertText('Local edit')
+      await expect(editor).toContainText('Local edit')
+      await expect.poll(() => draft().content.kind).toBe('recovery')
+      await stop(first.app)
+      running = undefined
+      const id = draft().id
+      if (scenario === 'legacy baseline') {
+        const recordPath = join(profile, 'recovery', session().id, `${id}.json`)
+        const record = JSON.parse(readFileSync(recordPath, 'utf8'))
+        expect(record.baseline.savedContent.sha256).toHaveLength(64)
+        delete record.baseline.savedContent
+        delete record.baseline.diskVersion
+        writeFileSync(recordPath, JSON.stringify(record))
+      } else if (scenario === 'timestamp change') {
+        const before = statSync(target)
+        utimesSync(target, before.atime, new Date(before.mtimeMs + 4000))
+      } else renameSync(target, moved)
+      const { app, page } = await launchElectron([], { userDataDir: profile, suppressErrorDialog: true })
+      running = app
+      if (scenario.endsWith('buffer')) {
+        const retry = page.getByRole('button', { name: 'Retry', exact: true })
+        await expect(retry).toBeVisible({ timeout: 6000 })
+        await retry.click()
+        await expect(retry).toBeEnabled()
+        if (scenario === 'changed buffer' || scenario === 'replaced buffer') {
+          writeFileSync(target, 'Different file')
+          await retry.click()
+          const banner = page.locator('.editor-notifications')
+          await expect(banner).toContainText('discard unsaved edits')
+          if (scenario === 'replaced buffer') {
+            await banner.locator('button').first().click()
+            await expect(page.getByRole('textbox', { name: 'Document', exact: true })).toContainText('Different file')
+            await expect(page.locator('.document-opening,.document-refresh')).toHaveCount(0)
+            await expectNoRendererErrors(app)
+            return
+          }
+          await banner.locator('button').last().click()
+          await expect(banner).toHaveCount(0)
+          expect(readFileSync(target, 'utf8')).toBe('Different file')
+          expect(draft().content.kind).toBe('recovery')
+          renameSync(target, join(directory, 'replacement.md'))
+        }
+        renameSync(moved, target)
+        await page.locator('.document-refresh button').click()
+      }
+      await expect(page.getByRole('textbox', { name: 'Document', exact: true })).toContainText('Local edit', { timeout: 6000 })
+      await expect(page.locator('.document-opening,.document-refresh')).toHaveCount(0)
+      expect(draft().id).toBe(id)
+      expect(draft().content.kind).toBe('recovery')
+      expect(readFileSync(scenario === 'missing note' ? moved : target, 'utf8')).toBe(original)
+      if (scenario === 'timestamp change' || scenario === 'legacy baseline') {
+        await sendIpcToRenderer(app, 'mt::editor-ask-file-save')
+        await expect.poll(() => readFileSync(target, 'utf8').includes('Local edit')).toBe(true)
+        await expect.poll(() => draft().content.kind).toBe('disk')
+      }
+      await expectNoRendererErrors(app)
+    } finally {
+      if (running) await stop(running)
+      rmSync(directory, { recursive: true, force: true })
+    }
+  })
+}
+
 test('new recovery host retains an untitled draft after force exit and reuses its window identity', async() => {
   const directory = mkdtempSync(join(tmpdir(), 'mt-session-e2e-'))
   let running: ElectronApplication | null = null

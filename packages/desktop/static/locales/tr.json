@@ -1429,6 +1429,13 @@
     "resumed": "Düzenleme Modu açık. Otomatik kaydetme devam ediyor."
   },
   "largeFile": {
+    "openFailed": "“{name}” açılamadı. Yeniden deneyin.",
+    "openMissing": "“{name}” bulunamadı. Dosyayı özgün konumuna geri yükleyip yeniden deneyin.",
+    "openConflict": "“{name}” diskte değiştiği için taslak yüklenemedi. Diskteki sürümü kontrol edin.",
+    "checkDisk": "Diskteki sürümü kontrol et",
+    "confirmReload": "“{name}” diskten yeniden yüklensin mi? Kaydedilmemiş değişiklikler silinecek.",
+    "reloadChanged": "Dosya tekrar değişti. Düzenlemeleriniz korundu. Diskteki sürümü yeniden kontrol edin.",
+    "retry": "Yeniden dene",
     "formattedCopyLimit": "Geçerli görünümü aşan seçimlerde biçimli kopyalama kullanılamaz. Kopyala komutunu kullanın veya daha küçük bir aralık seçin.",
     "statisticsUnavailable": "Belgenin tamamı için istatistikler kullanılamıyor",
     "pdfLimit": "Belge, PDF dışa aktarma için {limit} giriş sınırını aşıyor.",

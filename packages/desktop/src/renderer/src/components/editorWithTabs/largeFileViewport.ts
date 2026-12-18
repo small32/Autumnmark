@@ -182,6 +182,7 @@ export interface LargeFileSourceScroll extends LargeFileSourceAnchor {
 }
 
 const ipc = () => window.electron.ipcRenderer
+const missingSource = (file: IFileState) => file.diskMissing && !file.bufferedMemory
 const visiblePage = (disk: LargeFilePage, text: string): Page => ({ disk, text, normalized: normalizePageText(text) })
 
 function atScrollLimit(container: HTMLElement, direction: number): boolean {
@@ -454,10 +455,11 @@ export class LargeFileViewport {
     }
     if (!file || !usesMarkdownViewport(file)) return
     this._file = file
-    this._memory = file.bufferedMemory ? new MemoryMarkdownBuffer(file.markdown, 'memory:' + file.id) : undefined
-    this._source = this.port.sourceMode()
-    this.restoreHistoryAfterSave(file)
+    file.bufferedViewportStatus = undefined
     try {
+      this._memory = file.bufferedMemory ? new MemoryMarkdownBuffer(file.markdown, 'memory:' + file.id) : undefined
+      this._source = this.port.sourceMode()
+      this.restoreHistoryAfterSave(file)
       if (file.largeFileEdits) {
         const draft = JSON.parse(file.largeFileEdits) as LargeFileDraft
         this._snapshot = draft.snapshot
@@ -471,6 +473,7 @@ export class LargeFileViewport {
       const placement = this._atEnd || retained?.atEnd || saved?.atEnd ? 'bottom'
         : sameFile || retained || (saved && !isDocumentScrollStart(saved)) ? 'anchor' : 'top'
       const load = this.goTo(page, placement, false, 0, retained?.anchor ?? saved, false, { preserveSavedView: savedVersion && !this._loading })
+      this._trackOpening(file, load)
       if (savedVersion) {
         // Until the viewport uses the new disk version, it cannot translate keystrokes into page edits.
         file.bufferedHistoryRebasing = true
@@ -483,8 +486,67 @@ export class LargeFileViewport {
       }
       if (search) this.findDocument(search, false)
     } catch (error) {
+      this._failOpening(file)
       this.port.error(error)
     }
+  }
+
+  private _failOpening(file: IFileState): void {
+    file.bufferedViewportStatus = 'failed'
+    this._recentTabs.delete(file.id)
+    if (this._warmTab?.fileId === file.id) this._cancelWarmTab()
+    this._resetOutline()
+  }
+
+  private _trackOpening(file: IFileState, load: Promise<boolean>): void {
+    const epoch = this._epoch
+    const version = file.largeFileVersion
+    const current = () => this._file === file && this._epoch === epoch && file.largeFileVersion === version
+    void load.then(mounted => {
+      if (!current()) return
+      if (mounted) file.bufferedViewportStatus = undefined
+      else this._failOpening(file)
+    }, error => {
+      if (!current()) return
+      this._failOpening(file)
+      this.port.error(error)
+    })
+  }
+
+  async retryViewport(): Promise<void> {
+    const file = this._file
+    if (file?.bufferedViewportStatus !== 'failed' || file.largeFileSaving) return
+    if (!file.bufferedMemory && (!this._snapshot || file.diskMissing || file.diskConflict)) {
+      const epoch = this._epoch
+      const version = file.largeFileVersion
+      const current = () => this._file === file && this._epoch === epoch && file.largeFileVersion === version
+      file.bufferedViewportStatus = 'loading'
+      try {
+        const result = await ipc().invoke('mt::large-file::refresh', file.id, version)
+        if (!current()) return
+        if (typeof result !== 'string' || (version && version !== result)) {
+          if (result && typeof result !== 'string' && result.missing) {
+            file.diskMissing = true
+            file.diskConflict = false
+          }
+          file.bufferedViewportStatus = 'failed'
+          return
+        }
+        file.diskMissing = false
+        file.diskConflict = false
+        file.notifications = file.notifications.filter(item => item.exclusiveType !== 'file_changed')
+        if (!version) {
+          file.largeFileVersion = result
+          return
+        }
+      } catch (error) {
+        if (!current()) return
+        file.bufferedViewportStatus = 'failed'
+        this.port.error(error)
+        return
+      }
+    }
+    this.open(file, true)
   }
 
   restoreHistoryAfterSave(file: IFileState): void {
@@ -638,7 +700,7 @@ export class LargeFileViewport {
   }
 
   private _matchingTab(file: IFileState, index: number, warm: WarmTab | undefined): WarmTab | undefined {
-    if (!file.diskMissing && !file.largeFileSaving && warm?.fileId === file.id &&
+    if (!missingSource(file) && !file.largeFileSaving && warm?.fileId === file.id &&
       warm.key === (file.largeFileVersion ?? file.markdown) && warm.draft === file.largeFileEdits &&
       warm.index === index && warm.settings === this._warmSettings()) {
       if (warm.memory) {
@@ -706,7 +768,7 @@ export class LargeFileViewport {
 
   prewarmTab(file: IFileState): Promise<void> | undefined {
     const editor = this.port.editor()
-    if (!editor || !usesMarkdownViewport(file) || file.diskMissing || file.largeFileSaving || file.id === this._file?.id) return
+    if (!editor || !usesMarkdownViewport(file) || missingSource(file) || file.largeFileSaving || file.id === this._file?.id) return
     const index = this._warmIndex(file)
     const existing = this._matchingTab(file, index, this._warmTab)
     if (existing) return existing.promise
@@ -791,8 +853,9 @@ export class LargeFileViewport {
     this.takeScrollControl()
     const target = restored?.anchor ?? (source ? anchor ?? selection?.focus : selection?.focus ?? anchor)
     const atEnd = restored?.followingEnd ?? this._atEnd
-    void this.goTo(atEnd ? this._center : target?.page ?? this._center,
+    const load = this.goTo(atEnd ? this._center : target?.page ?? this._center,
       atEnd ? 'bottom' : 'anchor', transferFocus, 0, target, false, { selection, preventSelectionScroll: !!restored })
+    this._trackOpening(this._file, load)
     this._renderedBeforeSource = enteringSource && anchor
       ? { anchor, epoch: this._epoch, followingEnd, patches: this._patches, selection: renderedSelection } : undefined
   }
@@ -956,7 +1019,7 @@ export class LargeFileViewport {
       this._cancelSeek()
       return
     }
-    if (!this.port.editor() || file.diskMissing) {
+    if (!this.port.editor() || missingSource(file) || file.bufferedViewportStatus) {
       this._cancelSeek()
       return
     }
@@ -1834,7 +1897,7 @@ export class LargeFileViewport {
   ): Promise<boolean> {
     const file = this._file
     const editor = this.port.editor()
-    if (!file || !editor || file.diskMissing) return false
+    if (!file || !editor || missingSource(file) || file.bufferedViewportStatus) return false
     this._cancelContext()
     this._stopFollowingEnd()
     const epoch = ++this._epoch

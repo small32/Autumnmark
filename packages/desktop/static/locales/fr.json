@@ -1429,6 +1429,13 @@
     "resumed": "Le mode édition est activé. L’enregistrement automatique a repris."
   },
   "largeFile": {
+    "openFailed": "Impossible d’ouvrir « {name} ». Réessayez.",
+    "openMissing": "« {name} » est introuvable. Restaurez le fichier à son emplacement d’origine et réessayez.",
+    "openConflict": "« {name} » a été modifié sur le disque. Impossible de charger le brouillon. Vérifiez la version sur le disque.",
+    "checkDisk": "Vérifier la version sur le disque",
+    "confirmReload": "Recharger « {name} » depuis le disque ? Les modifications non enregistrées seront perdues.",
+    "reloadChanged": "Le fichier a de nouveau été modifié. Vos modifications ont été conservées. Vérifiez à nouveau la version sur le disque.",
+    "retry": "Réessayer",
     "formattedCopyLimit": "La copie mise en forme est indisponible pour une sélection qui dépasse la vue actuelle. Utilisez Copier ou sélectionnez un passage plus court.",
     "statisticsUnavailable": "Statistiques du document entier indisponibles",
     "pdfLimit": "Le document dépasse la limite de {limit} pour l’exportation en PDF.",

@@ -161,7 +161,22 @@
         </div>
       </div>
       <div
-        v-if="loadingTab || bufferedOpening"
+        v-if="!loadingTab && failedOpening"
+        class="document-loading document-refresh"
+        role="alert"
+      >
+        <div>
+          <p>{{ t(failedOpening.diskMissing ? 'largeFile.openMissing' : failedOpening.diskConflict ? 'largeFile.openConflict' : 'largeFile.openFailed', { name: failedOpening.filename }) }}</p>
+          <el-button
+            :disabled="failedOpening.largeFileSaving || failedOpening.bufferedViewportStatus === 'loading'"
+            @click="renderedEditor?.retryViewport()"
+          >
+            {{ t(failedOpening.diskConflict ? 'largeFile.checkDisk' : 'largeFile.retry') }}
+          </el-button>
+        </div>
+      </div>
+      <div
+        v-else-if="loadingTab || bufferedOpening"
         class="document-loading document-opening"
         role="status"
       >
@@ -278,7 +293,8 @@ const largeFileMarkdown = ref('')
 const largeFileScrollbar = ref<HTMLElement | null>(null)
 const seekingFile = shallowRef<IFileState>()
 const mountedBufferedId = ref<string>()
-const bufferedOpening = computed(() => largeFile.value?.id !== mountedBufferedId.value ? largeFile.value : undefined)
+const failedOpening = computed(() => largeFile.value?.bufferedViewportStatus ? largeFile.value : undefined)
+const bufferedOpening = computed(() => largeFile.value?.id !== mountedBufferedId.value ? largeFile.value : failedOpening.value)
 const scrollProgress = ref(0)
 let scrollbarDrag: { pointer: number; offset: number } | undefined
 let appliedScrollbarTop: number | undefined

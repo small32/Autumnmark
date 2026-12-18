@@ -1429,6 +1429,13 @@
     "resumed": "El modo de edición está activado. Se ha reanudado el guardado automático."
   },
   "largeFile": {
+    "openFailed": "No se pudo abrir «{name}». Vuelve a intentarlo.",
+    "openMissing": "No se encontró «{name}». Restaura el archivo en su ubicación original y vuelve a intentarlo.",
+    "openConflict": "«{name}» ha cambiado en el disco. No se pudo cargar el borrador. Comprueba la versión del disco.",
+    "checkDisk": "Comprobar versión del disco",
+    "confirmReload": "¿Volver a cargar «{name}» desde el disco? Se descartarán los cambios sin guardar.",
+    "reloadChanged": "El archivo ha vuelto a cambiar. Se han conservado tus cambios. Comprueba de nuevo la versión del disco.",
+    "retry": "Reintentar",
     "formattedCopyLimit": "La copia con formato no está disponible para selecciones que sobrepasan la vista actual. Usa Copiar o selecciona un fragmento más pequeño.",
     "statisticsUnavailable": "Estadísticas del documento completo no disponibles",
     "pdfLimit": "El documento supera el límite de {limit} para la exportación a PDF.",

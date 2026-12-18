@@ -1429,6 +1429,13 @@
     "resumed": "已切换到编辑模式，自动保存已恢复。"
   },
   "largeFile": {
+    "openFailed": "无法打开“{name}”。请重试。",
+    "openMissing": "找不到“{name}”。请将文件恢复到原位置后重试。",
+    "openConflict": "“{name}”已在磁盘上更改，无法加载原草稿。请检查磁盘版本。",
+    "checkDisk": "检查磁盘版本",
+    "confirmReload": "要重新加载磁盘上的“{name}”吗？这将丢弃未保存的编辑。",
+    "reloadChanged": "磁盘版本再次变化，未重新加载。请重新检查磁盘版本。",
+    "retry": "重试",
     "formattedCopyLimit": "跨页选区暂不支持带格式复制。请使用普通复制或缩小选区。",
     "statisticsUnavailable": "全文未统计",
     "pdfLimit": "文档超过 {limit} 的 PDF 导出上限。",

@@ -138,7 +138,8 @@ export async function probeLargeMarkdown(pathname: string, force = false, autoGu
   if (info.size > Number.MAX_SAFE_INTEGER) throw new Error('The file is too large to address.')
   const file = await open(pathname, 'r')
   try {
-    const baseline = version(await file.stat({ bigint: true }))
+    const opened = await file.stat({ bigint: true })
+    const baseline = version(opened)
     const sample = await read(file, 0, Math.min(baseline.sizeBytes, 16 * 1024))
     const heuristic = (autoGuessEncoding || force) && sample.includes(0) ? detectUtf16WithoutBom(sample) : undefined
     const unicode: UnicodeEncoding = sample.subarray(0, 2).equals(boms.utf16le) ? 'utf16le' :
@@ -171,6 +172,12 @@ export async function probeLargeMarkdown(pathname: string, force = false, autoGu
     const newline = text.indexOf('\n')
     const lineEnding: LineEnding | undefined = newline < 0 ? undefined : text[newline - 1] === '\r' ? 'crlf' : 'lf'
     const bom = !isLegacyEncoding(encoding) && sample.subarray(0, boms[encoding].length).equals(boms[encoding])
+    const physical = version(opened, true)
+    const sha256 = await contentHash(file, physical)
+    if (!sha256) throw new Error('The file changed on disk while it was being read.')
+    // Old drafts identify pages by creation time on Windows; disk checks also need change time.
+    if (physical.fileVersion !== baseline.fileVersion) baseline.diskVersion = physical.fileVersion
+    baseline.savedContent = { identity: createHash('sha256').update(fileIdentity(opened)).digest('hex'), sha256 }
     return { baseline, bom, encoding, lineEnding }
   } finally {
     await file.close()
@@ -355,18 +362,18 @@ async function legacyBoundaryAt(
   return offset
 }
 
-async function checkSavedContent(file: FileHandle, before: LargeFileBaseline, sha256: string): Promise<boolean> {
+async function contentHash(file: FileHandle, before: LargeFileBaseline): Promise<string | undefined> {
   const digest = createHash('sha256')
   const chunk = Buffer.allocUnsafe(Math.min(ioChunkBytes, before.sizeBytes))
   for (let offset = 0; offset < before.sizeBytes;) {
     const length = Math.min(chunk.length, before.sizeBytes - offset)
     const { bytesRead } = await file.read(chunk, 0, length, offset)
-    if (bytesRead === 0) return false
+    if (bytesRead === 0) return undefined
     digest.update(chunk.subarray(0, bytesRead))
     offset += bytesRead
   }
   const after = version(await file.stat({ bigint: true }), true)
-  return after.fileVersion === before.fileVersion && digest.digest('hex') === sha256
+  return after.fileVersion === before.fileVersion ? digest.digest('hex') : undefined
 }
 
 async function matchesOpenFile(file: FileHandle, baseline: LargeFileBaseline): Promise<boolean> {
@@ -381,7 +388,7 @@ async function matchesOpenFile(file: FileHandle, baseline: LargeFileBaseline): P
   const key = fileVersion + ':' + saved.sha256
   const pending = savedContentChecks.get(key)
   if (pending) return pending
-  const check: Promise<boolean> = checkSavedContent(file, current, saved.sha256).catch(error => {
+  const check = contentHash(file, current).then(hash => hash === saved.sha256).catch(error => {
     if (savedContentChecks.get(key) === check) savedContentChecks.delete(key)
     throw error
   })

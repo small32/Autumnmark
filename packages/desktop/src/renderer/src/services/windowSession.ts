@@ -119,24 +119,17 @@ class WindowSession {
       const file = this._editor.tabs.find(tab => tab.id === document.id)
       if (!file) return
       if (file.largeFileEdits) {
-        file.diskConflict = true
+        if (document.content.kind === 'disk' && document.content.baseline.exists) {
+          const baseline = document.content.baseline
+          this._confirmBufferReload(file, baseline.diskVersion ?? baseline.fileVersion)
+        }
         return
       }
       this._applyBufferReload(file, document)
     }))
     this._stops.push(ipc.on('mt::state::buffer-conflict', (_event, id, version) => {
       const file = this._editor.tabs.find(tab => tab.id === id)
-      if (!file) return
-      file.diskConflict = true
-      this._editor.pushTabNotification({
-        tabId: id,
-        msg: t('store.editor.fileChangedOnDisk', { name: file.filename }),
-        showConfirm: true,
-        exclusiveType: 'file_changed',
-        action: (accepted) => {
-          if (accepted) void this._reloadBuffer(file, version).catch(error => this._failure(error))
-        }
-      })
+      if (file) this._confirmBufferReload(file, version)
     }))
     this._stops.push(ipc.on('mt::large-file::saving', (_event, id, saving) => {
       const file = this._editor.tabs.find(tab => tab.id === id)
@@ -617,6 +610,22 @@ class WindowSession {
       window.DIRNAME = file.pathname ? window.path.dirname(file.pathname) : ''
   }
 
+  private _confirmBufferReload(file: IFileState, version?: string): void {
+    file.diskMissing = false
+    file.diskConflict = true
+    if (!version) return
+    this._editor.pushTabNotification({
+      tabId: file.id,
+      msg: t('largeFile.confirmReload', { name: file.filename }),
+      showConfirm: true,
+      exclusiveType: 'file_changed',
+      action: accepted => {
+        if (accepted && file.diskConflict && !file.largeFileSaving)
+          void this._reloadBuffer(file, version).catch(error => this._failure(error))
+      }
+    })
+  }
+
   private _applyBufferReload(file: IFileState, document: DocumentSnapshot): void {
     if (document.content.kind !== 'disk' || !document.content.baseline.exists) return
     const observed = this._observed.get(file.id)
@@ -629,6 +638,7 @@ class WindowSession {
     file.viewState = null
     file.diskMissing = false
     file.diskConflict = false
+    file.notifications = file.notifications.filter(item => item.exclusiveType !== 'file_changed')
     file.isSaved = true
     file.largeFileEdits = ''
     file.bufferedSaveProjection = undefined
@@ -644,7 +654,7 @@ class WindowSession {
       if (checkpoint.status !== 'persisted') throw new Error('Could not checkpoint the document before reloading')
       const document = await window.electron.ipcRenderer.invoke('mt::large-file::reload', file.id, version)
       if (document) this._applyBufferReload(file, document)
-      else throw new Error('The disk version is no longer available')
+      else void notice.notify({ title: t('largeFile.reloadChanged'), type: 'warning' })
     } finally {
       file.largeFileSaving = false
     }

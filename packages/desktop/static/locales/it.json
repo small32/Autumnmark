@@ -1429,6 +1429,13 @@
     "resumed": "La modalità modifica è attiva. Il salvataggio automatico è ripreso."
   },
   "largeFile": {
+    "openFailed": "Impossibile aprire «{name}». Riprova.",
+    "openMissing": "Impossibile trovare «{name}». Ripristina il file nella posizione originale e riprova.",
+    "openConflict": "«{name}» è stato modificato sul disco. Impossibile caricare la bozza. Controlla la versione sul disco.",
+    "checkDisk": "Controlla versione sul disco",
+    "confirmReload": "Ricaricare «{name}» dal disco? Le modifiche non salvate andranno perse.",
+    "reloadChanged": "Il file è stato modificato di nuovo. Le tue modifiche sono state mantenute. Ricontrolla la versione sul disco.",
+    "retry": "Riprova",
     "formattedCopyLimit": "La copia formattata non è disponibile per selezioni oltre la vista corrente. Usa Copia o seleziona un brano più breve.",
     "statisticsUnavailable": "Statistiche dell’intero documento non disponibili",
     "pdfLimit": "Il documento supera il limite di {limit} per l’esportazione in PDF.",

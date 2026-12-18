@@ -552,14 +552,18 @@ export class SessionHost {
             )
             const baseline =
               disk.document.content.kind === 'disk' ? disk.document.content.baseline : null
-            diskConflict = record.baseline?.exists
-              ? !baseline?.exists || (record.baseline.diskVersion ?? record.baseline.fileVersion ?? record.baseline.rawSha256) !==
-                (baseline.diskVersion ?? baseline.fileVersion ?? baseline.rawSha256)
+            const recorded = record.baseline
+            const diskVersion = recorded?.exists && recorded.fileVersion !== undefined &&
+              (recorded.savedContent || recorded.diskVersion) && baseline?.exists ? baseline.diskVersion : undefined
+            diskConflict = recorded?.exists
+              ? !baseline?.exists || (recorded.diskVersion ?? recorded.fileVersion ?? recorded.rawSha256) !==
+                (diskVersion ?? baseline.fileVersion ?? baseline.rawSha256)
               : !!baseline?.exists
-            if (diskConflict && baseline?.exists && record.baseline?.exists &&
-              record.baseline.fileVersion !== undefined && record.baseline.savedContent) {
-              const matches = await matchesLargeFileBaseline(document.resource.location.path, record.baseline)
-              diskConflict = !matches
+            if (baseline?.exists && baseline.fileVersion !== undefined && recorded?.exists && recorded.fileVersion !== undefined) {
+              if (diskConflict && recorded.savedContent && baseline.savedContent)
+                diskConflict = recorded.savedContent.sha256 !== baseline.savedContent.sha256
+              if (!diskConflict && !recorded.savedContent && recorded.fileVersion === baseline.fileVersion)
+                content.baseline = baseline
             }
             if (!document.resource.pendingCreation && disk.document.largeFile === document.largeFile)
               content.saved = { snapshot: disk.document, markdown: disk.content.markdown }
@@ -1736,6 +1740,12 @@ export class SessionHost {
     }
   }
 
+  private _recordBufferStatus(windowId: string, documentId: string, state: 'missing' | 'conflict' | 'current'): void {
+    const statuses = this._statuses.get(windowId)?.filter(status => status.documentId !== documentId) ?? []
+    if (state !== 'current') statuses.push({ documentId, diskMissing: state === 'missing', diskConflict: state === 'conflict' })
+    this._statuses.set(windowId, statuses)
+  }
+
   async observeFile(
     windowId: string,
     payload: FileWatchChange,
@@ -1748,11 +1758,9 @@ export class SessionHost {
       const before = this._owner().getDocumentBaseline(document.id)
       if (this._owner().hasPendingSave(document.id)) return
       if (buffer && before?.exists && before.fileVersion !== undefined) {
-        if ((before.diskVersion ?? before.fileVersion) === buffer.baseline.fileVersion) return
-        if (before.savedContent) {
-          const matches = await matchesLargeFileBaseline(payload.change.pathname, before)
-          if (matches) return
-        }
+        const observed = before.savedContent || before.diskVersion ? buffer.baseline.diskVersion : undefined
+        if ((before.diskVersion ?? before.fileVersion) === (observed ?? buffer.baseline.fileVersion)) return
+        if (before.savedContent && before.savedContent.sha256 === buffer.baseline.savedContent?.sha256) return
       }
       if (!isCurrent()) return
       const snapshot = await this._requestCheckpoint(windowId)
@@ -1760,7 +1768,8 @@ export class SessionHost {
       const current = snapshot.documents.find(file => file.id === document.id)
       if (!current) return
       if (buffer && current.content.kind !== 'disk') {
-        this._native(windowId).webContents.send('mt::state::buffer-conflict', current.id, buffer.baseline.fileVersion)
+        this._recordBufferStatus(windowId, current.id, 'conflict')
+        this._native(windowId).webContents.send('mt::state::buffer-conflict', current.id, buffer.baseline.diskVersion ?? buffer.baseline.fileVersion)
         return
       }
       if (!buffer) {
@@ -1786,19 +1795,14 @@ export class SessionHost {
         this.report(new Error('Could not update the document after a disk change'), windowId)
         return
       }
+      this._recordBufferStatus(windowId, current.id, 'current')
       const updated = this._owner().getDocument(current.id)
       if (updated.content.kind === 'disk')
         this._native(windowId).webContents.send('mt::state::buffer-reloaded', updated)
       return
     }
     if (payload.type === 'unlink') {
-      const statuses = (this._statuses.get(windowId) ?? []).filter(
-        (status) => status.documentId !== document.id
-      )
-      this._statuses.set(windowId, [
-        ...statuses,
-        { documentId: document.id, diskMissing: true, diskConflict: false }
-      ])
+      this._recordBufferStatus(windowId, document.id, 'missing')
       const result = await this._owner().observeDisk(windowId, document.id, null)
       if (result.status !== 'persisted')
         this.report(new Error('Deleted file recovery was not persisted'), windowId)
@@ -2048,12 +2052,31 @@ export class SessionHost {
       bufferedOffset(physicalFileFor(event.sender, id), text, byteOffset))
     ipcMain.handle('mt::large-file::export-snapshot', async(event, id: string, edits: string) =>
       readBufferedExportSnapshot(await largeFileFor(event.sender, id, bufferedDraftSnapshot(edits)), edits))
+    ipcMain.handle('mt::large-file::refresh', async(event, id: string, rendererVersion?: string) => {
+      const windowId = editorFor(event.sender).sessionStateId
+      const { pathname, baseline } = physicalFileFor(event.sender, id)
+      try {
+        const matches = await matchesLargeFileBaseline(pathname, baseline)
+        if (matches && (!rendererVersion || rendererVersion === baseline.fileVersion)) {
+          this._recordBufferStatus(windowId, id, 'current')
+          return baseline.fileVersion
+        }
+        const { diskVersion } = await bufferedFileIdentity(pathname, true)
+        this._recordBufferStatus(windowId, id, 'conflict')
+        event.sender.send('mt::state::buffer-conflict', id, diskVersion)
+        return null
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+        this._recordBufferStatus(windowId, id, 'missing')
+        return { missing: true }
+      }
+    })
     ipcMain.handle('mt::large-file::reload', async(event, id: string, version: string) => {
       const windowId = editorFor(event.sender).sessionStateId
       const current = this._owner().getWindow(windowId)?.documents.find(file => file.id === id)
       if (!current?.largeFile || current.resource.kind !== 'file') return null
       const buffer = await probeLargeMarkdown(current.resource.location.path)
-      if (!buffer || buffer.baseline.fileVersion !== version) return null
+      if (!buffer || (buffer.baseline.diskVersion ?? buffer.baseline.fileVersion) !== version) return null
       const next: DocumentSnapshot = {
         ...current,
         content: { kind: 'disk', baseline: buffer.baseline },
@@ -2067,6 +2090,7 @@ export class SessionHost {
         view: null
       }
       const result = await this._owner().observeDisk(windowId, id, next, '', true)
+      if (result.status === 'persisted') this._recordBufferStatus(windowId, id, 'current')
       return result.status === 'persisted' ? this._owner().getDocument(id) : null
     })
     ipcMain.handle('mt::large-file::find', async(event, id: string, edits: string, query: string, page: number, offset: number, caseSensitive = true) => {

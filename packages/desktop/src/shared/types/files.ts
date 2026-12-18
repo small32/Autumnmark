@@ -72,6 +72,7 @@ export interface IFileState {
   bufferedDocumentComplete?: boolean
   bufferedViewportPartial?: boolean
   largeFileSaving?: boolean
+  bufferedViewportStatus?: 'failed' | 'loading'
   largeFileVersion?: string
   largeFileSizeBytes?: number
   bufferedSaveProjection?: BufferedSaveProjection

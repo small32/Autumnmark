@@ -1429,6 +1429,13 @@
     "resumed": "Edit Mode is on. Auto-save has resumed."
   },
   "largeFile": {
+    "openFailed": "Could not open “{name}”. Please try again.",
+    "openMissing": "Could not find “{name}”. Restore the file to its original location and retry.",
+    "openConflict": "“{name}” changed on disk. The draft could not be loaded. Check the disk version to continue.",
+    "checkDisk": "Check disk version",
+    "confirmReload": "Reload “{name}” from disk? This will discard unsaved edits.",
+    "reloadChanged": "The file changed again. Your edits were kept. Check the disk version again.",
+    "retry": "Retry",
     "formattedCopyLimit": "Formatted copy is unavailable for selections beyond the current view. Use Copy or select a smaller range.",
     "statisticsUnavailable": "Full document statistics unavailable",
     "pdfLimit": "The document exceeds the {limit} input limit for PDF export.",
