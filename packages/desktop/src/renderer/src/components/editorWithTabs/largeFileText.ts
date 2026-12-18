@@ -107,6 +107,8 @@ export interface MarkdownViewportRange {
   endOffset: number
   code?: {
     index: number
+    blockStart: number
+    blockEnd: number
     startOffset: number
     endOffset: number
     text: string
@@ -277,8 +279,11 @@ export function limitParagraphViewport(
     let start = Math.max(0, Math.min(latest, target - origin - Math.floor(budget / 4)))
     // Snapping the final slice to a word boundary must keep the paragraph end mounted.
     const reachesEnd = start === latest
+    const previousBreak = start > 0 ? node.text.lastIndexOf('\n', start - 1) : -1
     const previousSpace = node.text.lastIndexOf(' ', start)
-    if (previousSpace >= 0 && start - previousSpace < 48) start = previousSpace + 1
+    if (previousBreak >= 0 && start - previousBreak < 256 && target - origin < previousBreak + 1 + budget)
+      start = previousBreak + 1
+    else if (previousSpace >= 0 && start - previousSpace < 48) start = previousSpace + 1
     if (node.text.charCodeAt(start) >= 0xdc00 && node.text.charCodeAt(start) <= 0xdfff) start--
     let end = reachesEnd ? node.text.length : Math.min(node.text.length, start + budget)
     const nextSpace = node.text.indexOf(' ', end)
@@ -383,7 +388,7 @@ export function limitFencedViewportRows(
       startOffset: clippedStart ? start : range.startOffset,
       endOffset: clippedEnd ? end : range.endOffset,
       code: {
-        index, startOffset: start, endOffset: end, text, opening: opener + '\n', clippedStart, clippedEnd,
+        index, blockStart, blockEnd, startOffset: start, endOffset: end, text, opening: opener + '\n', clippedStart, clippedEnd,
         body: !synthetic && !indent && !quote.depth && bodyEnd < blockEnd ? { start: bodyStart, end: bodyEnd - 1 } : undefined
       }
     }

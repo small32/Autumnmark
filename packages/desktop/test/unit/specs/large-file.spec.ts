@@ -15,7 +15,7 @@ import {
 import { readMarkdownSource } from 'main_renderer/filesystem/markdown'
 import {
   applyRenderedRangeEdits, applyRenderedWindowEdits, excludeSyntheticFenceLines, excludeSyntheticTableHeader,
-  getViewportReferenceLabels, limitFencedViewportRows, limitTableViewportRows, pageTextEdit, preservePageLineEndings,
+  getViewportReferenceLabels, limitFencedViewportRows, limitParagraphViewport, limitTableViewportRows, pageTextEdit, preservePageLineEndings,
   getOrderedListStart, selectMarkdownViewport, sourceOffsetsWithoutPrefix, withOrderedListStart
 } from '@/components/editorWithTabs/largeFileText'
 import { MemoryMarkdownBuffer } from '@/components/editorWithTabs/memoryMarkdownBuffer'
@@ -706,6 +706,18 @@ describe('large-file pages', () => {
     await canceled
     expect(await syntax.context(1, 1, [])).toEqual(first)
     expect((await syntax.context(last, last, [])).endsInsideFence).toBe(false)
+  })
+
+  it('aligns wrapped Chinese slices to a nearby newline without losing the target', () => {
+    const text = '前'.repeat(500) + '\n' + '后'.repeat(900)
+    const state = [{ name: 'paragraph' as const, text }]
+    const slice = (target: number) => limitParagraphViewport(
+      { first: 0, end: 1, startOffset: 0, endOffset: text.length }, state, [0], text, target,
+      10, 20, () => { throw new Error('plain text') }, new Map(), 0
+    )
+    expect(slice(570).startOffset).toBe(501)
+    expect(slice(700).endOffset).toBeGreaterThan(700)
+    expect(slice(text.length).endOffset).toBe(text.length)
   })
 
   it('limits a long fenced block to rows surrounding the requested source position', () => {

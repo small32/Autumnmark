@@ -563,7 +563,7 @@ const prepareTabActivation: PrepareTabActivation = (file, isPending) =>
 
 function formatToolbarTarget() {
   const muya = editor.value
-  if (!muya || props.suspended || sourceCode.value || muya.isReadOnly || muya.editor.isComposing ||
+  if (!muya || props.suspended || sourceCode.value || largeViewport.hasPassiveScrolledCaret || muya.isReadOnly || muya.editor.isComposing ||
       currentFile.value?.id !== renderedDocumentId) return
   return muya
 }
@@ -1467,7 +1467,7 @@ const openSpellcheckerLanguageCommand = () => {
 }
 
 const replaceMisspelling = (payload: unknown) => {
-  if (props.suspended) return
+  if (props.suspended || largeViewport.hasPassiveScrolledCaret) return
   const { word, replacement } = payload as { word: string; replacement: string }
   if (editor.value) {
     editor.value.replaceCurrentWordInlineUnsafe(word, replacement)
@@ -1526,7 +1526,7 @@ const COPY_PASTE_METHOD_MAP: Record<
   pasteAsPlainText: 'pasteAsPlainText'
 }
 const handleCopyPaste = (type: unknown) => {
-  if (props.suspended) return
+  if (props.suspended || largeViewport.hasPassiveScrolledCaret) return
   if (type === 'copyAlternateNewlines' && sourceCode.value) return
   const method = COPY_PASTE_METHOD_MAP[type as string]
   if (!editor.value || !method) return
@@ -1538,7 +1538,7 @@ const handleCopyPaste = (type: unknown) => {
 }
 
 const insertImage = (src: unknown) => {
-  if (!props.suspended && !sourceCode.value) {
+  if (!props.suspended && !sourceCode.value && !largeViewport.hasPassiveScrolledCaret) {
     editor.value && editor.value.insertImage({ src: src as string })
   }
 }
@@ -1747,7 +1747,7 @@ let revealingAnchor = false
 
 const scrollToCursor = (duration = 300) => {
   nextTick(() => {
-    if (revealingAnchor) return
+    if (revealingAnchor || largeViewport.hasPassiveScrolledCaret) return
     const container = getScrollContainer()
     if (!container) return
     const y = getCursorY()
@@ -2035,7 +2035,7 @@ const pushSelectionMenuState = (changes: ISelectionChangePayload) => {
 }
 
 const handleEditParagraph = (type: unknown) => {
-  if (props.suspended || sourceCode.value) {
+  if (props.suspended || sourceCode.value || largeViewport.hasPassiveScrolledCaret) {
     return
   }
   if (type === 'table') {
@@ -2057,7 +2057,7 @@ const handleEditParagraph = (type: unknown) => {
 }
 
 const handleParagraph = (type: unknown) => {
-  if (props.suspended || sourceCode.value) {
+  if (props.suspended || sourceCode.value || largeViewport.hasPassiveScrolledCaret) {
     return
   }
   if (editor.value) {
@@ -2078,7 +2078,7 @@ const handleParagraph = (type: unknown) => {
 }
 
 const handleInlineFormat = (type: unknown) => {
-  if (props.suspended || sourceCode.value) {
+  if (props.suspended || sourceCode.value || largeViewport.hasPassiveScrolledCaret) {
     return
   }
   const muya = editor.value
@@ -2119,7 +2119,7 @@ function updateHeadingLink({ selection }: ISelectionChangePayload) {
   const muya = editor.value
   if (!muya || sourceCode.value) return
   const id = currentFile.value?.id
-  if (muya.isReadOnly || selection?.kind !== SelectionType.TEXT || !selection.context.isCollapsed ||
+  if (largeViewport.hasPassiveScrolledCaret || muya.isReadOnly || selection?.kind !== SelectionType.TEXT || !selection.context.isCollapsed ||
       !selection.context.cursorCoords || !muya.hasFocus()) {
     emit('headingLink', null)
     return
@@ -2135,7 +2135,7 @@ function updateHeadingLink({ selection }: ISelectionChangePayload) {
   emit('headingLink', { file: link.file, query: link.query, rect: selection.context.cursorCoords,
     apply(href, title) {
       const live = muya.getSelection()
-      if (currentFile.value?.id !== id || sourceCode.value || muya.isReadOnly || block.text !== text ||
+      if (currentFile.value?.id !== id || sourceCode.value || largeViewport.hasPassiveScrolledCaret || muya.isReadOnly || block.text !== text ||
           live?.kind !== SelectionType.TEXT || !live.context.isCollapsed || live.context.anchorBlock !== block ||
           live.anchor.offset !== offset) return
       const edit = link.complete(href, title)
@@ -2149,6 +2149,7 @@ function updateHeadingLink({ selection }: ISelectionChangePayload) {
 
 const handleDialogTableConfirm = () => {
   dialogTableVisible.value = false
+  if (largeViewport.hasPassiveScrolledCaret) return
   editor.value && editor.value.createTable(tableChecker)
 }
 
@@ -2464,7 +2465,7 @@ const handleFileChange = (payload: unknown) => {
 }
 
 const handleInsertParagraph = (location: unknown) => {
-  if (props.suspended) return
+  if (props.suspended || largeViewport.hasPassiveScrolledCaret) return
   editor.value && editor.value.insertParagraph(location as Parameters<Muya['insertParagraph']>[0])
 }
 
@@ -2521,7 +2522,7 @@ const handleModalOpening = () => {
 
 // Chromium no longer fires programmatic paste; insert the saved screenshot via imageAction.
 const handleScreenShot = (filePath?: unknown) => {
-  if (props.suspended) return
+  if (props.suspended || largeViewport.hasPassiveScrolledCaret) return
   if (editor.value && typeof filePath === 'string' && filePath) {
     editor.value.pasteImage(filePath)
   }
@@ -2918,6 +2919,7 @@ onMounted(() => {
   })
 
   editor.value.on('selection-change', (changes: ISelectionChangePayload) => {
+    if (largeViewport.hasPassiveScrolledCaret) return
     const { selection } = changes
     const coords = selection?.context.cursorCoords
     if (coords && !changes.preventScroll && !currentFile.value?.readOnly) {

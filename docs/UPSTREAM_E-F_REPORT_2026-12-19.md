@@ -120,7 +120,7 @@
 ### 组 1｜媒体与保存（`351661f8`、`9db5ca49`、`4aebdbd7`、`7bdcab56`）
 
 - **范围**：去重后 173 路径。新增紧凑嵌入编码 `main/filesystem/compactImage/*`（自定义 Unicode-16 BMP 字母表、SHA-256 校验、raw/deflate/b/c 压缩、768KB 帧、PNG 块重建）、`imageStream.ts`、`imageStorage.ts`、`diskImage.ts`、ripgrep 拆三文件、`searchMediaProjection.ts` 等；渲染端搜索服务重构。
-- **与本地区分**：本地既有批处理（`services/batchMedia.ts` 121 行 + `batchMediaDialog.vue` + IPC）把链接媒体转为**标准 base64 data URI 内嵌**；本地图片设置已有 embed + 相对文件两种目的地。上游新增的是**全新紧凑存储格式** + 暂存引用 + 8MB 附件目录，本地无 `compactImage/`、`imageStorage.ts`、`imageStream.ts`、`shared/diskImage.ts`。
+- **与本地区分**：本地既有批处理（`services/batchMedia.ts` 共 128 行（含空行） + `batchMediaDialog.vue` + IPC）把链接媒体转为**标准 base64 data URI 内嵌**；本地图片设置已有 embed + 相对文件两种目的地。上游新增的是**全新紧凑存储格式** + 暂存引用 + 8MB 附件目录，本地无 `compactImage/`、`imageStorage.ts`、`imageStream.ts`、`shared/diskImage.ts`。
 - **数据兼容风险（高）**：紧凑格式是 Markdown 内非标准文本编码，GitHub/VS Code/Obsidian 无法渲染；一旦转换即变成 AutumnMark 专属。异常中断可能留下暂存引用或半成品附件（本地 `b970b984` 恢复机制覆盖草稿，不覆盖媒体暂存）。
 - **依赖**：四笔顺序依赖，全部构建在上游 sessionHost/大文件缓冲保存架构上，该架构与本地已分叉（本地刚重做草稿恢复与内容指纹保存保护）。
 - **工作量：大**。**冲突点**：本地 batchMedia/batchMediaDialog 与上游演化版差异大；本地保存保护与上游 conversion-aware 保存流程叠加需重新验证；ripgrep 结构冲突。
@@ -190,7 +190,17 @@
 6. **F-组4**：本地 mac 更新资产链路（zip vs dmg、远程 mac 构建暂缓）现状未验证。
 7. **F-组5 `0adefb62`**：本地 window-recovery-outline 测试是否有 electron-log/renderer 噪音未验证。
 
-## 四、待用户决策
+## 四、修复进展（2026-12-19）
+
+以下为调查基准 `2464b84c` 之后的本地修复，前文保留修复前证据。
+
+- E-3：折叠代码块按整块边界切换视口，避免下一轮回到上一切片。83 KB 样本连续 8 次滚轮后仍能看到后续标题；非紧凑模式以切片编号推进判断，不要求短时间滚完 2400 行。
+- E-4：高亮查询统一小写并解析别名，保留原文大小写。编辑器复测 `C`/`c` 均为 10 个 token，`JavaScript`/`javascript` 均为 4 个。
+- E-5：Windows 已复现。原光标所在段落滚出挂载范围后，输入 `QQQ` 再退格会把新切片首段改为 `QQLine10048`。已拦截失效光标上的编辑与位置持久化，回归测试验证重新点击后可以输入。
+- E-6、E-11：长段落优先按附近换行对齐且保留目标位置；主进程记录已上报的渲染错误，即使不弹窗。两项均已补单测。
+- E-10 尚需真实 macOS 验证；F 项仅为立项建议，本次未引入。
+
+## 五、调查时的待决策清单（前两项已执行）
 
 1. **E 项真实缺陷是否移植**：折叠代码块滚轮（E-3）与语言高亮（E-4）已复现，是否立项修复？（两者均不能 cherry-pick，需手工适配；E-4 改动小、E-3 涉及滚动逻辑重实现。）
 2. **E-5 是否先实测**：是否要我按复现方法在 Windows 实测阅读光标安全问题的表现，再决定移植？

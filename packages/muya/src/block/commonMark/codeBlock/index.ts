@@ -4,7 +4,7 @@ import type { ICodeFenceAnnotations } from '../../../utils/codeFenceAnnotations'
 import type { TBlockPath } from '../../types';
 import diff from 'fast-diff';
 import { diffToTextOp } from '../../../utils';
-import { codeFenceLanguage, parseCodeFenceAnnotations, replaceCodeFenceMaxLines } from '../../../utils/codeFenceAnnotations';
+import { codeFenceLanguage, codeHighlightLanguage, parseCodeFenceAnnotations, replaceCodeFenceMaxLines } from '../../../utils/codeFenceAnnotations';
 import { isInputFence } from '../../../utils/documentFields';
 import { operateClassName } from '../../../utils/dom';
 import logger from '../../../utils/logger';
@@ -18,7 +18,7 @@ const debug = logger('codeblock:');
 
 // Must match CodeBlockContent.update() so grammar-change detection agrees with rendering.
 function renderedGrammarFor(infoString: string): string {
-    const language = isInputFence(infoString) ? '' : codeFenceLanguage(infoString);
+    const language = isInputFence(infoString) ? '' : codeHighlightLanguage(infoString);
     if (!language)
         return '';
     const resolved = transformAliasToOrigin([language])[0];
@@ -77,7 +77,7 @@ class CodeBlock extends Parent {
         const content = codeBlock.lastContentInDescendant() as { syncCodeDecorations?: () => void } | null;
         content?.syncCodeDecorations?.();
 
-        const language = codeFenceLanguage(lang ?? '');
+        const language = codeHighlightLanguage(lang ?? '');
         if (language && !isInputFence(lang) && !codeBlock._renderedGrammar) {
             const waitForViewport = muya.isReadOnly && !!muya.options.scrollViewport;
             requestAnimationFrame(async () => {
@@ -234,8 +234,7 @@ class CodeBlock extends Parent {
             this.lastContentInDescendant()?.update();
         };
 
-        // The full info string may include attributes; Prism uses only its first word.
-        const language = codeFenceLanguage(this.meta.lang ?? '');
+        const language = codeHighlightLanguage(this.meta.lang ?? '');
         if (!language || isInputFence(this.meta.lang)) {
             void rerenderIfGrammarChanged();
 

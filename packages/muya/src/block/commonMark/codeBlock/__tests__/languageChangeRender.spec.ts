@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Muya } from '../../../../muya';
+import { getHighlightHtml } from '../../../../utils/marked/getHighlightHtml';
 
 // Clearing a code block's language, or setting one Prism does not know, has to
 // drop the markup the previous grammar produced — those are exactly the cases
@@ -70,6 +71,33 @@ async function settle(): Promise<void> {
 }
 
 const JS_FENCE = '```js\nconst x = 1\n```\n';
+
+describe('case-insensitive code highlighting', () => {
+    it.each(['JS', 'JavaScript', 'jAvAsCrIpT'])('highlights %s without rewriting the fence', async (lang) => {
+        const markdown = JS_FENCE.replace('js', `${lang} title="App.JS" {1}`);
+        const muya = bootMuya(markdown);
+        await settle();
+
+        expect(tokenCount(muya)).toBeGreaterThan(0);
+        expect(muya.getMarkdown().trimEnd()).toBe(markdown.trimEnd());
+        expect(getHighlightHtml(markdown)).toContain('class="token keyword"');
+    });
+
+    it('loads C on a manual edit and keeps the same grammar for c', async () => {
+        const muya = bootMuya('~~~\nint main(void) { return 0; }\n~~~\n');
+        await settle();
+        const block = codeBlockOf(muya);
+        expect(tokenCount(muya)).toBe(0);
+
+        block.lang = 'C';
+        await vi.waitFor(() => expect(tokenCount(muya)).toBeGreaterThan(0));
+        const update = vi.spyOn(block.lastContentInDescendant(), 'update');
+        block.lang = 'c';
+        await settle();
+        expect(update).not.toHaveBeenCalled();
+        expect(tokenCount(muya)).toBeGreaterThan(0);
+    });
+});
 
 describe('code block re-render on language change (#5515)', () => {
     it('highlights to begin with', async () => {

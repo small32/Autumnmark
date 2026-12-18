@@ -41,9 +41,7 @@ const exceptionToString = (error: Error, type: ErrorType): string => {
 const handleError = async(title: string, error: Error, type: ErrorType): Promise<void> => {
   const { stack } = error
 
-  if (type === 'main') {
-    logger(exceptionToString(error, type))
-  }
+  logger(exceptionToString(error, type))
 
   if (EXIT_ON_ERROR) {
     console.log(t('error.terminatedDueToError'))

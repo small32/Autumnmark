@@ -19,6 +19,10 @@ export function codeFenceLanguage(info: string): string {
     return /^(?:title=["']|max-lines=|\{\s*\d)/.test(info.trimStart()) ? '' : firstWordOfInfo(info);
 }
 
+export function codeHighlightLanguage(info: string): string {
+    return codeFenceLanguage(info).toLowerCase();
+}
+
 export function replaceCodeFenceMaxLines(info: string, lines: ICodeFenceAnnotations['maxLines']): string {
     const parts = [...info.matchAll(INFO_PARTS)].filter(([part]) => part.startsWith('max-lines='));
     const replacement = lines === undefined ? '' : `max-lines=${lines}`;

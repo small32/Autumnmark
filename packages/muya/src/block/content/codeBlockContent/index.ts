@@ -16,7 +16,7 @@ import { getTextContent } from '../../../selection/dom';
 import { ChangeSource } from '../../../types';
 import { adjustOffset, escapeHTML, firstGraphemeLength, lastGraphemeLength, lineBounds } from '../../../utils';
 import { computeLineCount, syncLineNumbersSpans } from '../../../utils/codeBlockLineNumbers';
-import { codeFenceLanguage } from '../../../utils/codeFenceAnnotations';
+import { codeHighlightLanguage } from '../../../utils/codeFenceAnnotations';
 import { isInputFence } from '../../../utils/documentFields';
 import { getHighlightHtml, MARKER_HASH } from '../../../utils/highlightHTML';
 import prism, { loadedLanguages, transformAliasToOrigin, walkTokens } from '../../../utils/prism/index';
@@ -105,12 +105,11 @@ class CodeBlockContent extends Content {
         return content;
     }
 
-    // Info strings can include attributes; highlighting uses only their first word.
     private get _lang() {
         const { _codeContainer: codeContainer } = this;
 
         const info = codeContainer ? codeContainer.lang : this._initialLang;
-        return isInputFence(info) ? '' : codeFenceLanguage(info);
+        return isInputFence(info) ? '' : codeHighlightLanguage(info);
     }
 
     private get _isInputBox() {

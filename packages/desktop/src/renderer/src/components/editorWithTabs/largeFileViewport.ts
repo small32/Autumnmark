@@ -266,6 +266,8 @@ export class LargeFileViewport {
   private _endLayout: ResizeObserver | undefined
   private _epoch = 0
   private _scrollLoadEpoch: number | undefined
+  private _caretEvicted = false
+  private _caretScrollEpoch: number | undefined
   private _wheelHandoff: WheelHandoff | undefined
   private _loading = false
   private _center = 0
@@ -375,6 +377,9 @@ export class LargeFileViewport {
 
   get active(): boolean { return !!this._file }
   get hasDocumentRange(): boolean { return this._documentRange !== undefined }
+  get hasPassiveScrolledCaret(): boolean {
+    return !this._source && !this._documentRange && (this._caretEvicted || (this._loading && this._caretScrollEpoch === this._epoch))
+  }
   get complete(): boolean {
     return this._pages.length > 0 && this._pages.length === this._pages[0].disk.count
   }
@@ -614,6 +619,7 @@ export class LargeFileViewport {
     this._stopFollowingEnd()
     this._epoch++
     this._file = undefined
+    this._caretEvicted = false
     this._pendingHistoryActions.length = 0
     this._snapshot = undefined
     this._memory = undefined
@@ -1903,6 +1909,7 @@ export class LargeFileViewport {
     const epoch = ++this._epoch
     this._loading = true
     this._scrollLoadEpoch = trackScroll ? epoch : undefined
+    this._caretScrollEpoch = trackScroll || scrollEdge ? epoch : undefined
     this._wheelHandoff = wheelHandoff
     const container = editor.domNode
     const outgoingPatches = this._patches
@@ -1989,7 +1996,7 @@ export class LargeFileViewport {
       // Parsing a saved viewport would discard live empty paragraphs even when its Markdown is identical.
       const keepView = preserveSavedView && !this._source && previousRange && previousPages[0]?.disk.index === first &&
         previousPages.map(page => page.normalized).join('').slice(0, previousRange.endOffset) === markdown.slice(0, previousRange.endOffset)
-      const cursor = !archive && !keepView && (placement === 'anchor' || preserveSavedView) && !this._source && editorFocused &&
+      const cursor = !this._caretEvicted && !archive && !keepView && (placement === 'anchor' || preserveSavedView) && !this._source && editorFocused &&
         previousPages[0]?.disk.index === first ? editor.getCursorOffset() : null
       if (archive) archive.commit()
       if (!keepView) this._pendingViewportReferences = undefined
@@ -2211,6 +2218,7 @@ export class LargeFileViewport {
           position.tableOffsets = tableRowOffsets(markdown, start, end, table.children.length, index === 0 && this._syntheticTable)
         }
       }
+      const oldCaret = editorFocused ? document.getSelection()?.anchorNode : null
       this.port.show(
         file, markdown.slice(range.startOffset, range.endOffset), visibleStates,
         outside(range),
@@ -2241,6 +2249,10 @@ export class LargeFileViewport {
       const historySelection = historyCaret && editorFocused && !retainedCursor
         ? { anchor: historyCaret, focus: historyCaret } : undefined
       const restoredSelection = selection ?? historySelection
+      // A focused contenteditable can synthesize a caret at the first block when its old node is removed.
+      if (restoredSelection || focus || retainedCursor) this._caretEvicted = false
+      else if ((trackScroll || scrollEdge) && editorFocused && (!oldCaret || !container.contains(oldCaret) ||
+          document.getSelection()?.anchorNode !== oldCaret)) this._caretEvicted = true
       if (restoredSelection) {
         const sourceText = markdown.slice(range.startOffset, range.endOffset)
         const trimmed = sourceText.replace(/[ \t\n]+$/, '')
@@ -2470,6 +2482,34 @@ export class LargeFileViewport {
       const forward = direction > 0 && (hasFollowingBlocks || hasFollowingPage) && bottom < edge
       const backward = direction < 0 && (hasPrecedingBlocks || first.index > 0) && top < edge
       if (forward || backward) {
+        const code = range.code
+        if (code) {
+          const slot = code.index - range.first
+          const block = this._positions[slot]?.element
+          const fence = block?.matches('.mu-code') ? block : block?.querySelector('.mu-code')
+          if (fence?.matches('.mu-compact-limited:not(.mu-compact-expanded)')) {
+            const clipped = forward ? code.clippedEnd : code.clippedStart
+            if (clipped && (!wheelDirection || !atScrollLimit(container, direction))) {
+              this._progress(anchor)
+              return
+            }
+            // The first row of the tail slice is inside the fence. Anchoring there on the next
+            // refill would clip the closing fence again and discard the following paragraphs.
+            const next = this._positions[slot + 1]?.element
+            const tail = forward && !clipped && next && this._sourceOffset(anchor) < code.blockEnd
+            if (clipped || tail) {
+              const inset = tail ? next.getBoundingClientRect().top - view.top : 0
+              const boundary = this._sourcePosition(forward ? code.blockEnd : code.blockStart, inset)
+              const position = tail ? this._sourcePosition(range.endOffset, 0) : boundary
+              if (boundary && position) {
+                void this.goTo(boundary.page, 'anchor', false, 0, boundary, false, {
+                  scrollEdge: { position, direction }, wheelHandoff
+                })
+                return
+              }
+            }
+          }
+        }
         const position = this._sourcePosition(forward ? range.endOffset : range.startOffset, 0)
         if (position) {
           const adjacent = forward ? last.index : first.index
@@ -2567,6 +2607,7 @@ export class LargeFileViewport {
   }
 
   pointerDown(event?: PointerEvent): void {
+    if (event?.button === 0) this._caretEvicted = false
     this.takeScrollControl()
     this.dismissRange()
     this._pointerEditing = true
@@ -2772,6 +2813,11 @@ export class LargeFileViewport {
   }
 
   clipboard(event: ClipboardEvent): void {
+    if (this.hasPassiveScrolledCaret && event.type !== 'copy') {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      return
+    }
     const range = this._documentRange
     const file = this._file
     if (!file) return
@@ -2815,6 +2861,11 @@ export class LargeFileViewport {
   }
 
   beforeInput(event: InputEvent): void {
+    if (this.hasPassiveScrolledCaret) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      return
+    }
     const range = this._documentRange
     if (!range || this._compositionRange) return
     const { inputType } = event
@@ -3114,6 +3165,22 @@ export class LargeFileViewport {
 
   keydown(event: KeyboardEvent): void {
     if (!this._file || event.isComposing) return
+    if (this.hasPassiveScrolledCaret) {
+      const key = event.key
+      if (key.startsWith('Arrow') && !this._loading) {
+        const rect = this.port.editor()?.domNode.getBoundingClientRect()
+        if (rect) {
+          const position = this._pointerPosition(rect.left + rect.width / 2, rect.top + rect.height / 2)
+          if (position) this._caretEvicted = false
+        }
+      }
+      if (key === 'Backspace' || key === 'Delete' || key === 'Enter' || key === 'Tab' ||
+          (key.length === 1 && !event.ctrlKey && !event.metaKey)) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        return
+      }
+    }
     this._pointerEditing = false
     this.takeScrollControl()
     const command = (event.ctrlKey || event.metaKey) && !event.altKey

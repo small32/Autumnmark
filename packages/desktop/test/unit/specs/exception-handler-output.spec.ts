@@ -16,12 +16,32 @@ vi.mock('../../../src/main/i18n', () => ({
   t: (key: string) => key
 }))
 
-import setupExceptionHandler from '../../../src/main/exceptionHandler'
+import { dialog, ipcMain } from 'electron'
+import log from 'electron-log'
+import setupExceptionHandler, { initExceptionLogger } from '../../../src/main/exceptionHandler'
 
 type OutputErrorHandler = (error: NodeJS.ErrnoException) => void
 
 describe('main process output error handling', () => {
-  afterEach(() => vi.restoreAllMocks())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('logs renderer exceptions even when stable builds suppress the dialog', () => {
+    vi.stubGlobal('MARKTEXT_VERSION_STRING', 'test')
+    vi.stubGlobal('MARKTEXT_IS_STABLE', true)
+    vi.spyOn(process.stdout, 'on').mockReturnThis()
+    vi.spyOn(process.stderr, 'on').mockReturnThis()
+    vi.spyOn(process, 'on').mockReturnThis()
+    initExceptionLogger()
+    setupExceptionHandler()
+    const handler = vi.mocked(ipcMain.on).mock.calls.find(([channel]) => channel === 'mt::handle-renderer-error')?.[1]
+    if (!handler) throw new Error('renderer error handler missing')
+    handler({} as Electron.IpcMainEvent, { message: 'render failed', stack: 'render stack' })
+    expect(log.error).toHaveBeenCalledWith(expect.stringMatching(/Type: renderer[\s\S]*render failed[\s\S]*render stack/))
+    expect(dialog.showMessageBox).not.toHaveBeenCalled()
+  })
 
   it('ignores revoked-pipe EIO errors without hiding unrelated output failures', () => {
     let stdoutHandler: OutputErrorHandler | undefined

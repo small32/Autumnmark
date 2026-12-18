@@ -2,7 +2,8 @@ import type { ILexOption } from './types';
 import { Marked } from 'marked';
 import { markedHighlight } from 'marked-highlight';
 import Prism from 'prismjs';
-import { codeFenceLanguage } from '../codeFenceAnnotations';
+import { codeHighlightLanguage } from '../codeFenceAnnotations';
+import { transformAliasToOrigin } from '../prism/loadLanguage';
 import compactNestedLists from './compactNestedLists';
 import codeFenceAnnotationsExtension from './extensions/codeFenceAnnotations';
 import contentTabsExtension from './extensions/contentTabs';
@@ -33,19 +34,20 @@ const DIAGRAM_TYPE = [
 ];
 
 function highlight(code: string, _language: string, info: string) {
-    const lang = codeFenceLanguage(info);
+    const lang = codeHighlightLanguage(info);
     if (!lang)
         return code;
 
     if (DIAGRAM_TYPE.includes(lang))
         return code;
 
-    const grammar = Prism.languages[lang];
+    const [resolved] = transformAliasToOrigin([lang]);
+    const grammar = Prism.languages[resolved];
     if (!grammar) {
         console.warn(`Unable to find grammar for "${lang}".`);
         return code;
     }
-    return Prism.highlight(code, grammar, lang);
+    return Prism.highlight(code, grammar, resolved);
 }
 
 export function getHighlightHtml(src: string, options: ILexOption = {}) {

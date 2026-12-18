@@ -77,6 +77,30 @@ test.describe('Code block typing — real-keyboard fenced conversion (item 95)',
   })
 })
 
+test('manually changing an existing code block to uppercase C highlights it without accepting a suggestion', async() => {
+  const { app, page, filePath } = await launchWithMarkdown('~~~text\nint main(void) { return 0; }\n~~~\n', {
+    preferences: { autoSave: false }
+  })
+  try {
+    const block = page.locator('.editor-component .mu-fenced-code')
+    const content = block.locator('.mu-codeblock-content')
+    const language = block.locator('.mu-language-input')
+    await content.click()
+    await expect(content.locator('.token')).toHaveCount(0)
+    await language.click()
+    await page.keyboard.press('Home')
+    await page.keyboard.press('Shift+End')
+    await page.keyboard.insertText('C')
+    await content.click({ position: { x: 4, y: 6 } })
+    await expect(language).toHaveText('C')
+    await expect(content.locator('.token.keyword').filter({ hasText: /^int$/ })).toBeVisible()
+    await sendIpcToRenderer(app, 'mt::editor-ask-file-save')
+    await expect.poll(() => readFileSync(filePath, 'utf8')).toContain('~~~C\nint main(void) { return 0; }')
+  } finally {
+    await app.close()
+  }
+})
+
 test('deleting code at the document tail preserves the fences when saved', async() => {
   const { app, page, filePath } = await launchWithMarkdown('First paragraph\n\nFinal paragraph\n', {
     preferences: { autoSave: false }

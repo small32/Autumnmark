@@ -56,6 +56,32 @@ async function monitorScroll(editor: Locator, selector: string) {
   }, selector)
 }
 
+test('outer wheel scrolls past a collapsed code fence in a buffered document', async() => {
+  const lines = Array.from({ length: 2400 }, (_, i) => `DEMO_CONFIG_ITEM_${String(i + 1).padStart(4, '0')} = value_${i + 1}`)
+  const markdown = '# Before code\n\n```text\n' + lines.join('\n') + '\n```\n\n# After code\n\n' +
+    'Paragraph after the compact code block.\n\n'.repeat(10)
+  const { app, page } = await launchWithMarkdown(markdown, {
+    preferences: { ...preferences, compactMode: true, compactCodeMaxLines: 12 }
+  })
+  try {
+    const editor = page.locator('.editor-component[data-virtual-document]')
+    await expect(editor.locator('.mu-code.mu-compact-limited:not(.mu-compact-expanded)')).toBeVisible()
+    const after = editor.locator('h1').filter({ hasText: 'After code' })
+    await expect(after).toHaveCount(0)
+    await editor.hover({ position: { x: 24, y: 120 } })
+    await page.mouse.wheel(0, 240)
+    await expect(after).toBeInViewport()
+    // The remaining paragraphs fit in one viewport, so further wheels must not reopen the fence.
+    for (let i = 1; i < 8; i++) {
+      await page.mouse.wheel(0, 240)
+      await page.waitForTimeout(300)
+      await expect(after).toBeInViewport()
+    }
+  } finally {
+    await app.close()
+  }
+})
+
 for (const pane of ['source', 'preview']) {
   test(`the split ${pane} keeps visible text and tracks fast wheel input during document swaps`, async() => {
     const markdown = Array.from({ length: 5400 }, (_, i) => 'Row ' + i + ' simple text.\n\n').join('')
