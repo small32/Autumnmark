@@ -1134,9 +1134,24 @@ export class Muya {
         return { name: 'block-quote', children };
     }
 
+    private _listItemsForBlock(
+        block: Parent,
+        label: 'bullet-list' | 'order-list' | 'task-list',
+    ): Array<Record<string, unknown>> {
+        const itemName = label === 'task-list' ? 'task-list-item' : 'list-item';
+        const state = this._getStateForWrapping(block);
+        const makeItem = (child: TState) => label === 'task-list'
+            ? { name: itemName, meta: { checked: false }, children: [child] }
+            : { name: itemName, children: [child] };
+
+        if (state.name === 'paragraph' && state.text.includes('\n'))
+            return state.text.split('\n').map(line => makeItem({ name: 'paragraph', text: line }));
+
+        return [makeItem(state)];
+    }
+
     private _wrapSelectedBlocksInList(label: 'bullet-list' | 'order-list' | 'task-list') {
         const { bulletListMarker, orderListDelimiter, preferLooseListItem } = this.options;
-        const itemName = label === 'task-list' ? 'task-list-item' : 'list-item';
         const meta: Record<string, unknown> = label === 'order-list'
             ? { loose: preferLooseListItem, delimiter: orderListDelimiter, start: 1 }
             : { loose: preferLooseListItem, marker: bulletListMarker };
@@ -1145,12 +1160,114 @@ export class Muya {
             blocks => ({
                 name: label,
                 meta,
-                children: blocks.map(b => label === 'task-list'
-                    ? { name: itemName, meta: { checked: false }, children: [this._getStateForWrapping(b)] }
-                    : { name: itemName, children: [this._getStateForWrapping(b)] }),
+                children: blocks.flatMap(b => this._listItemsForBlock(b, label)),
             }),
             container => this._selectWrappedContent(container),
         );
+    }
+
+    private _sameParagraphMultilineSelection(): {
+        paragraph: Parent;
+        lines: string[];
+        startLine: number;
+        endLine: number;
+    } | null {
+        const sel = this.editor.selection;
+        const liveSel = sel.getTextSelection();
+        let block: Nullable<Content> = null;
+        let anchorOffset = 0;
+        let focusOffset = 0;
+
+        if (liveSel && liveSel.anchor.block === liveSel.focus.block && liveSel.anchor.offset !== liveSel.focus.offset) {
+            block = liveSel.anchor.block;
+            anchorOffset = liveSel.anchor.offset;
+            focusOffset = liveSel.focus.offset;
+        }
+        else if (
+            sel.anchorBlock
+            && sel.anchorBlock === sel.focusBlock
+            && sel.anchor != null
+            && sel.focus != null
+            && sel.anchor.offset !== sel.focus.offset
+        ) {
+            block = sel.anchorBlock;
+            anchorOffset = sel.anchor.offset;
+            focusOffset = sel.focus.offset;
+        }
+
+        if (!block || block.blockName !== 'paragraph.content' || block.parent?.blockName !== 'paragraph')
+            return null;
+
+        const startOffset = Math.min(anchorOffset, focusOffset);
+        const endOffset = Math.max(anchorOffset, focusOffset);
+        const text = block.text;
+        if (!text.slice(startOffset, endOffset).includes('\n'))
+            return null;
+
+        const effectiveEnd = endOffset > startOffset && text[endOffset - 1] === '\n'
+            ? endOffset - 1
+            : endOffset;
+        const startLine = text.slice(0, startOffset).split('\n').length - 1;
+        const endLine = text.slice(0, effectiveEnd).split('\n').length - 1;
+        if (endLine <= startLine)
+            return null;
+
+        return {
+            paragraph: block.parent,
+            lines: text.split('\n'),
+            startLine,
+            endLine,
+        };
+    }
+
+    private _wrapSoftLinesInList(
+        target: { paragraph: Parent; lines: string[]; startLine: number; endLine: number },
+        label: 'bullet-list' | 'order-list' | 'task-list',
+    ) {
+        const { paragraph, lines, startLine, endLine } = target;
+        const parent = paragraph.parent;
+        if (!parent)
+            return;
+
+        const { bulletListMarker, orderListDelimiter, preferLooseListItem } = this.options;
+        const itemName = label === 'task-list' ? 'task-list-item' : 'list-item';
+        const meta: Record<string, unknown> = label === 'order-list'
+            ? { loose: preferLooseListItem, delimiter: toListDelimiter(orderListDelimiter), start: 1 }
+            : { loose: preferLooseListItem, marker: bulletListMarker };
+
+        const prefixLines = lines.slice(0, startLine);
+        const selectedLines = lines.slice(startLine, endLine + 1);
+        const suffixLines = lines.slice(endLine + 1);
+
+        const listState = {
+            name: label,
+            meta,
+            children: selectedLines.map(line => label === 'task-list'
+                ? { name: itemName, meta: { checked: false }, children: [{ name: 'paragraph', text: line }] }
+                : { name: itemName, children: [{ name: 'paragraph', text: line }] }),
+        };
+
+        if (prefixLines.length > 0) {
+            const prefixBlock = ScrollPage.loadBlock('paragraph').create(this, {
+                name: 'paragraph',
+                text: prefixLines.join('\n'),
+            }) as Parent;
+            parent.insertBefore(prefixBlock, paragraph);
+        }
+
+        const container = ScrollPage.loadBlock(label).create(this, listState as never) as Parent;
+        parent.insertBefore(container, paragraph);
+
+        if (suffixLines.length > 0) {
+            const suffixBlock = ScrollPage.loadBlock('paragraph').create(this, {
+                name: 'paragraph',
+                text: suffixLines.join('\n'),
+            }) as Parent;
+            parent.insertBefore(suffixBlock, paragraph);
+        }
+
+        paragraph.remove();
+        this._selectWrappedContent(container);
     }
 
     private _wrapSelectedBlocksInQuote() {
@@ -1505,6 +1622,17 @@ export class Muya {
                 this._withPreservedOffset(() => this._convertListType(list, label));
                 return;
             }
+        }
+
+        const multilineSelection = CROSS_BLOCK_LIST_LABELS.has(label)
+            ? this._sameParagraphMultilineSelection()
+            : null;
+        if (multilineSelection) {
+            this._wrapSoftLinesInList(
+                multilineSelection,
+                label as 'bullet-list' | 'order-list' | 'task-list',
+            );
+            return;
         }
 
         this._convertOrInsertBelow(label);

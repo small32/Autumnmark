@@ -9,6 +9,7 @@ import type {
     IParagraphState,
     ITaskListItemState,
     ITaskListState,
+    TState,
 } from '../../../state/types';
 import type { Nullable } from '../../../types';
 import type { GithubAlertType } from '../../../utils/githubAlerts';
@@ -19,7 +20,7 @@ import { HTML_TAGS, VOID_HTML_TAGS } from '../../../config';
 import { tokenEvents } from '../../../inline/model/traversal';
 import { parseInline } from '../../../inline/parser/lexer';
 import { SelectionType } from '../../../selection/types';
-import { isListItemState, isTaskListItemState } from '../../../state/types';
+import { isAnyListState, isListItemState, isTaskListItemState } from '../../../state/types';
 import { ChangeSource } from '../../../types';
 import { isKeyboardEvent, isLengthEven, parseFenceLine } from '../../../utils';
 import { codeFenceLanguage } from '../../../utils/codeFenceAnnotations';
@@ -38,6 +39,7 @@ import { ScrollPage } from '../../scrollPage';
 enum UnindentType {
     INDENT,
     REPLACEMENT,
+    CONTINUATION,
 }
 
 function isListItemBlock(block: Nullable<Parent>): block is Parent {
@@ -494,12 +496,20 @@ class ParagraphContent extends Format {
                 }
             }
             else {
+                const offset = listItem.offset(parent!);
+                // An empty paragraph with siblings both before and after breaks
+                // the list here, lifting it and every trailing sibling out of
+                // the enclosing list.
+                if (offset > 0 && !parent!.isLastChild()) {
+                    this._liftFromListItem(list, listItem, offset, 0, 0);
+                    return;
+                }
+
                 const newListItemState: IListItemState | ITaskListItemState
                     = listItem.blockName === 'task-list-item'
                         ? { name: 'task-list-item', meta: { checked: false }, children: [] }
                         : { name: 'list-item', children: [] };
 
-                const offset = listItem.offset(parent!);
                 // Splitting from index 0 would empty the original list item,
                 // leaving a childless list-item that breaks arrow navigation
                 // (#4644). Keep the empty first paragraph and split below it.
@@ -521,10 +531,20 @@ class ParagraphContent extends Format {
         }
         else {
             if (parent!.isOnlyChild()) {
-                this.text = text.substring(0, start.offset);
+                let headText = text.substring(0, start.offset);
+                let tailText = text.substring(end.offset);
+                // Pressing Enter right next to a soft line break upgrades that
+                // break into the item split instead of leaving a stray newline.
+                if (start.offset === end.offset) {
+                    if (headText.endsWith('\n'))
+                        headText = headText.slice(0, -1);
+                    else if (tailText.startsWith('\n'))
+                        tailText = tailText.slice(1);
+                }
+                this.text = headText;
                 const paragraphChild: IParagraphState = {
                     name: 'paragraph',
-                    text: text.substring(end.offset),
+                    text: tailText,
                 };
                 const newNodeState: IListItemState | ITaskListItemState
                     = listItem.blockName === 'task-list-item'
@@ -751,10 +771,76 @@ class ParagraphContent extends Format {
         // great-grandparent alone also matched `list item > quote > quote`,
         // and "outdenting" that moved the inner quote into the outer list
         // (#5342).
-        if (!isListItemBlock(listItem) || !isListBlock(list) || !isListItemBlock(listParent))
+        if (!isListItemBlock(listItem) || !isListBlock(list))
             return null;
 
-        return list.prev ? UnindentType.INDENT : UnindentType.REPLACEMENT;
+        if (isListItemBlock(listParent))
+            return list.prev ? UnindentType.INDENT : UnindentType.REPLACEMENT;
+
+        // A continuation paragraph inside a top-level list item has no outer
+        // list item to lift into, so Shift+Tab lifts it out of the list.
+        if (!parent!.isFirstChild())
+            return UnindentType.CONTINUATION;
+
+        return null;
+    }
+
+    private _liftFromListItem(
+        list: Parent,
+        listItem: Parent,
+        childOffset: number,
+        startOffset: number,
+        endOffset: number,
+    ) {
+        const listState = list.getState();
+        if (!isAnyListState(listState) || !list.parent)
+            return;
+
+        const liftedStates: TState[] = [];
+        listItem.forEachAt(childOffset, undefined, (node) => {
+            if (node.isParent())
+                liftedStates.push(node.getState());
+            node.remove();
+        });
+        if (!liftedStates.length)
+            return;
+
+        const listItemOffset = list.offset(listItem);
+        const tailItems: (IListItemState | ITaskListItemState)[] = [];
+        list.forEachAt(listItemOffset + 1, undefined, (node) => {
+            if (node.isParent()) {
+                const childState = node.getState();
+                if (isListItemState(childState) || isTaskListItemState(childState))
+                    tailItems.push(childState);
+            }
+            node.remove();
+        });
+
+        let anchor: Parent = list;
+        let firstLifted: Nullable<Parent> = null;
+        for (const state of liftedStates) {
+            const block = ScrollPage.loadBlock(state.name).create(this.muya, state) as Parent;
+            list.parent.insertAfter(block, anchor);
+            firstLifted ??= block;
+            anchor = block;
+        }
+
+        if (tailItems.length > 0) {
+            const tailMeta = 'start' in listState.meta
+                ? { ...listState.meta, start: listState.meta.start + listItemOffset + 1 }
+                : { ...listState.meta };
+            if ('sourceMarkers' in tailMeta)
+                delete tailMeta.sourceMarkers;
+            const tailListState = {
+                name: listState.name,
+                meta: tailMeta,
+                children: tailItems,
+            } as IBulletListState | IOrderListState | ITaskListState;
+            const tailList = ScrollPage.loadBlock(tailListState.name).create(this.muya, tailListState) as Parent;
+            list.parent.insertAfter(tailList, anchor);
+        }
+
+        this._placeCursorIn(firstLifted, startOffset, endOffset);
     }
 
     private _canIndentListItem() {
@@ -779,13 +865,20 @@ class ParagraphContent extends Format {
             parent == null
             || listItem == null
             || list == null
-            || listParent == null
             || cursor == null
         ) {
             return;
         }
 
         const { start, end } = cursor;
+
+        if (type === UnindentType.CONTINUATION) {
+            this._liftFromListItem(list, listItem, listItem.offset(parent), start.offset, end.offset);
+            return;
+        }
+
+        if (listParent == null)
+            return;
 
         if (type === UnindentType.REPLACEMENT) {
             // Outdenting turns the item into content of the outer list item.

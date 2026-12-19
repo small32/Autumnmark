@@ -84,6 +84,9 @@ test.describe('HTML block typing shortcut and single-image lowering', () => {
       page.locator('.editor-component p.mu-paragraph')
     ).toHaveCount(0)
 
+    // Reading Markdown switches modes and destroys the original DOM selection.
+    const caret = await readCaretContext(page)
+
     // The block's text content round-trips to the open/blank/close template.
     // (Source-mode serialization appends a trailing newline.)
     await expect
@@ -96,7 +99,6 @@ test.describe('HTML block typing shortcut and single-image lowering', () => {
     // tag and before the close tag. In the rendered code DOM the line break is
     // a node boundary, so the captured text before the caret is `<div>` (the
     // trailing newline collapses at the node edge) and never includes `</div>`.
-    const caret = await readCaretContext(page)
     expect(caret).not.toBeNull()
     expect(caret?.insideHtmlBlock).toBe(true)
     expect(caret?.textBeforeCaret?.replace(/\n+$/, '')).toBe('<div>')

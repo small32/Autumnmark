@@ -5,7 +5,7 @@ import type {
     Token,
 } from '../../inline/model/types';
 import type { IContentCursor, IRenderCursor } from '../../selection/types';
-import type { IBulletListState, IListItemState, IOrderListState, IParagraphState, ITaskListState } from '../../state/types';
+import type { IBulletListState, IListItemState, IOrderListState, IParagraphState, ITaskListItemState, ITaskListState, TState } from '../../state/types';
 import type { Nullable } from '../../types';
 import type { ColorFormatType, InlineStyleProperty, TInlineStyleSelection } from '../../utils/colorSpan';
 import type { IImageInfo } from '../../utils/image';
@@ -34,7 +34,7 @@ import Selection, { getCursorReference } from '../../selection';
 import { getTextContent } from '../../selection/dom';
 import { contentPath } from '../../selection/state';
 import { SelectionType } from '../../selection/types';
-import { isListItemState } from '../../state/types';
+import { isAnyListState, isListItemState, isTaskListItemState } from '../../state/types';
 import { conflict, firstGraphemeLength, isHTMLElement, isKeyboardEvent, isMouseEvent, lastGraphemeLength } from '../../utils';
 import { colorPropertyOf, validInlineStyleValue } from '../../utils/colorSpan';
 import { getImageInfo, imageToHtml, imageToMarkdown, isImageToken } from '../../utils/image';
@@ -847,14 +847,44 @@ class Format extends Content {
         // `**bold**` on an earlier soft-line is never mistaken for the bullet
         // marker (#2429).
         const matches = text.match(
-            /^([\s\S]*\n)? {0,3}([*+-]|\d{1,9}(?:\.|\))) {1,4}([\s\S]*)$/,
+            /^([\s\S]*\n)?( {0,3})([*+-]|\d{1,9}(?:\.|\))) {1,4}([\s\S]*)$/,
         );
-        const isOrdered = /\d/.test(matches![2]);
+        if (!matches)
+            return;
 
-        if (matches![1]) {
+        const preText = matches[1];
+        const leadingSpaces = matches[2];
+        const markerToken = matches[3];
+        const itemText = matches[4];
+        const isOrdered = /\d/.test(markerToken);
+        const listItemParent = parent?.parent;
+        const enclosingList = listItemParent?.parent;
+        const isUnindentedSoftLineInListItem = Boolean(
+            preText
+            && leadingSpaces.length === 0
+            && parent?.blockName === 'paragraph'
+            && (listItemParent?.blockName === 'list-item' || listItemParent?.blockName === 'task-list-item')
+            && (enclosingList?.blockName === 'order-list'
+                || enclosingList?.blockName === 'bullet-list'
+                || enclosingList?.blockName === 'task-list'),
+        );
+
+        // An unindented marker on a soft-wrapped line inside a list item splits
+        // into a sibling item or sibling list instead of nesting a sublist.
+        if (isUnindentedSoftLineInListItem) {
+            this._splitSoftLineIntoSiblingList({
+                preText: preText!,
+                markerToken,
+                itemText,
+                isOrdered,
+            });
+            return;
+        }
+
+        if (preText) {
             const paragraphState: IParagraphState = {
                 name: 'paragraph',
-                text: matches![1].trim(),
+                text: preText.trim(),
             };
             const paragraph = ScrollPage.loadBlock(paragraphState.name).create(
                 muya,
@@ -869,7 +899,7 @@ class Format extends Content {
                 children: [
                     {
                         name: 'paragraph',
-                        text: matches![3],
+                        text: itemText,
                     },
                 ],
             },
@@ -880,8 +910,8 @@ class Format extends Content {
                     name: 'order-list',
                     meta: {
                         loose: preferLooseListItem,
-                        delimiter: toListDelimiter(matches![2].slice(-1)),
-                        start: Number(matches![2].slice(0, -1)),
+                        delimiter: toListDelimiter(markerToken.slice(-1)),
+                        start: Number(markerToken.slice(0, -1)),
                     },
                     children,
                 }
@@ -889,12 +919,123 @@ class Format extends Content {
                     name: 'bullet-list',
                     meta: {
                         loose: preferLooseListItem,
-                        marker: matches![2],
+                        marker: markerToken,
                     },
                     children,
                 };
 
         this._replaceParagraphWithList(listState);
+    }
+
+    private _splitSoftLineIntoSiblingList({
+        preText,
+        markerToken,
+        itemText,
+        isOrdered,
+    }: {
+        preText: string;
+        markerToken: string;
+        itemText: string;
+        isOrdered: boolean;
+    }) {
+        const { parent, muya, hasSelection } = this;
+        const listItem = parent!.parent!;
+        const list = listItem.parent!;
+        const listState = list.getState();
+        if (!isAnyListState(listState))
+            return;
+
+        const { preferLooseListItem } = muya.options;
+        const keptText = preText.replace(/\n$/, '');
+
+        const trailingChildren: TState[] = [];
+        const parentOffset = listItem.offset(parent!);
+        listItem.forEachAt(parentOffset + 1, undefined, (node) => {
+            if (node.isParent())
+                trailingChildren.push(node.getState());
+            node.remove();
+        });
+
+        this.text = keptText;
+        this.update();
+
+        const newItemChildren: TState[] = [
+            { name: 'paragraph', text: itemText },
+            ...trailingChildren,
+        ];
+        const delimiter = isOrdered ? toListDelimiter(markerToken.slice(-1)) : null;
+        const canJoinEnclosingList
+            = (listState.name === 'order-list' && isOrdered && listState.meta.delimiter === delimiter)
+                || (listState.name === 'bullet-list' && !isOrdered && listState.meta.marker === markerToken);
+
+        let firstContent: Nullable<Content> = null;
+        if (canJoinEnclosingList) {
+            const newItemState: IListItemState = {
+                name: 'list-item',
+                children: newItemChildren,
+            };
+            const newListItem = ScrollPage.loadBlock('list-item').create(muya, newItemState);
+            list.insertAfter(newListItem, listItem);
+            firstContent = newListItem.firstContentInDescendant();
+        }
+        else {
+            const newListState: IOrderListState | IBulletListState = isOrdered
+                ? {
+                        name: 'order-list',
+                        meta: {
+                            loose: preferLooseListItem,
+                            delimiter: delimiter!,
+                            start: Number(markerToken.slice(0, -1)),
+                        },
+                        children: [{ name: 'list-item', children: newItemChildren }],
+                    }
+                : {
+                        name: 'bullet-list',
+                        meta: {
+                            loose: preferLooseListItem,
+                            marker: markerToken,
+                        },
+                        children: [{ name: 'list-item', children: newItemChildren }],
+                    };
+
+            const listItemOffset = list.offset(listItem);
+            const tailItems: (IListItemState | ITaskListItemState)[] = [];
+            list.forEachAt(listItemOffset + 1, undefined, (node) => {
+                if (node.isParent()) {
+                    const childState = node.getState();
+                    if (isListItemState(childState) || isTaskListItemState(childState))
+                        tailItems.push(childState);
+                }
+                node.remove();
+            });
+
+            const newList = ScrollPage.loadBlock(newListState.name).create(muya, newListState);
+            list.parent!.insertAfter(newList, list);
+
+            if (tailItems.length > 0) {
+                const tailMeta = 'start' in listState.meta
+                    ? { ...listState.meta, start: listState.meta.start + listItemOffset + 1 }
+                    : { ...listState.meta };
+                if ('sourceMarkers' in tailMeta)
+                    delete tailMeta.sourceMarkers;
+                const tailListState = {
+                    name: listState.name,
+                    meta: tailMeta,
+                    children: tailItems,
+                } as IBulletListState | IOrderListState | ITaskListState;
+                const tailList = ScrollPage.loadBlock(tailListState.name).create(muya, tailListState);
+                list.parent!.insertAfter(tailList, newList);
+            }
+
+            firstContent = newList.firstContentInDescendant();
+        }
+
+        if (hasSelection)
+            firstContent?.setCursor(0, 0, true);
+
+        const TASK_LIST_REG = /^\[[x ]\] {1,4}/i;
+        if (firstContent instanceof Format && TASK_LIST_REG.test(firstContent.text))
+            firstContent._convertToTaskList();
     }
 
     private _fancyListPrefix(): IFancyListPrefix | null {
