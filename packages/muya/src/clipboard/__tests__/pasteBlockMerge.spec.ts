@@ -199,3 +199,37 @@ describe('paste — markdown link into a link destination uses only the URL (#38
         expect(md).toBe('[my text](https://example.com/page)\n');
     });
 });
+
+describe('paste — inline HTML tags stay inline and block HTML preserves trailing prose', () => {
+    it('merges a multi-line <span> snippet into a non-empty paragraph instead of creating an html-block', async () => {
+        const muya = bootMuya('前面 選中的文字 後面\n');
+        const block = contentBlocks(muya)[0];
+        const snippet = '<span style="color: #006400; font-size: 80%;">\n選中的文字\n</span>';
+        const md = await paste(muya, block, 3, 8, snippet);
+
+        expect(md).toBe(`前面 ${snippet} 後面\n`);
+        expect(muya.editor.scrollPage!.length()).toBe(1);
+        expect(muya.domNode.querySelector('figure.mu-html-block')).toBeNull();
+    });
+
+    it('merges a single-line opening <span> tag at the start of a non-empty paragraph', async () => {
+        const muya = bootMuya('選中的文字\n');
+        const block = contentBlocks(muya)[0];
+        const openTag = '<span style="color: #006400; font-size: 80%;">';
+        const md = await paste(muya, block, 0, 0, openTag);
+
+        expect(md).toBe(`${openTag}選中的文字\n`);
+        expect(muya.editor.scrollPage!.length()).toBe(1);
+        expect(muya.domNode.querySelector('figure.mu-html-block')).toBeNull();
+    });
+
+    it('keeps trailing paragraph prose in a following paragraph when pasting block HTML mid-paragraph', async () => {
+        const muya = bootMuya('before after\n');
+        const block = contentBlocks(muya)[0];
+        const blockHtml = '<div>\nhi\n</div>';
+        const md = await paste(muya, block, 7, 7, blockHtml);
+
+        expect(md).toBe('before \n\n<div>\nhi\n</div>\n\nafter\n');
+        expect(muya.editor.scrollPage!.length()).toBe(3);
+    });
+});

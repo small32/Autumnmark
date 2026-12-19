@@ -9,6 +9,7 @@ import type Clipboard from './index';
 import CodeBlockContent from '../block/content/codeBlockContent';
 import LangInputContent from '../block/content/langInputContent';
 import { ScrollPage } from '../block/scrollPage';
+import { BLOCK_TYPE6 } from '../config';
 import { parseInline } from '../inline/parser/lexer';
 import { equalSelections } from '../selection/state';
 import { atxHeadingBody, splitAtxHeading } from '../state/headings';
@@ -53,7 +54,16 @@ function lastLeafState(state: TState): Nullable<{ text: string }> {
 
 // Return the caret offset before the anchor's trailing text is appended.
 function sewTail(states: TState[], tail: string): number {
-    const leaf = lastLeafState(states[states.length - 1]);
+    const last = states[states.length - 1];
+    if (last?.name === 'html-block') {
+        if (tail.length > 0) {
+            states.push({ name: 'paragraph', text: tail });
+            return 0;
+        }
+        return last.text.length;
+    }
+
+    const leaf = lastLeafState(last);
     if (leaf == null)
         return 0;
 
@@ -130,16 +140,51 @@ function seatCursorAtSeam(last: Nullable<Parent>, offset: number): void {
     last?.lastContentInDescendant()?.setCursor(offset, offset, true);
 }
 
+const BLOCK_HTML_TAGS = new Set([
+    ...BLOCK_TYPE6,
+    'pre',
+    'script',
+    'style',
+    'textarea',
+]);
+
+// CommonMark Type 7 parses a standalone inline tag (e.g. a multi-line `<span>`
+// snippet or lone opening/closing tag) as an html-block. Keep it inline when
+// surrounding paragraph text will keep it off column 0 on reload.
+function isInlineHtmlMergeCandidate(
+    state: TState,
+    ctx: IPasteContext,
+    head: string,
+    tail: string,
+): boolean {
+    if (state.name !== 'html-block')
+        return false;
+
+    const tagMatch = /^<\/?([a-z][a-z0-9-]*)(?=[\s/>]|$)/i.exec(state.text.trimStart());
+    if (!tagMatch || BLOCK_HTML_TAGS.has(tagMatch[1].toLowerCase()))
+        return false;
+
+    const hasNewline = state.text.includes('\n');
+    const allowedAnchor = ctx.anchorBlock.blockName === 'paragraph.content'
+        || (!hasNewline && (ctx.wrapperBlock?.blockName === 'atx-heading' || ctx.wrapperBlock?.blockName === 'setext-heading'));
+    if (!allowedAnchor)
+        return false;
+
+    return head.length > 0 || (tail.length > 0 && !hasNewline);
+}
+
 // Paragraphs merge inline; headings merge only into non-empty anchors.
 // Return null when the pasted state must start a new block.
-function inlineMergeText(state: TState, anchorHasText: boolean): Nullable<string> {
+function inlineMergeText(state: TState, ctx: IPasteContext, head: string, tail: string): Nullable<string> {
     switch (state.name) {
         case 'paragraph':
             return state.text;
         case 'atx-heading':
-            return anchorHasText ? atxHeadingBody(state.text) : null;
+            return head.length > 0 ? atxHeadingBody(state.text) : null;
         case 'setext-heading':
-            return anchorHasText ? state.text : null;
+            return head.length > 0 ? state.text : null;
+        case 'html-block':
+            return isInlineHtmlMergeCandidate(state, ctx, head, tail) ? state.text : null;
         default:
             return null;
     }
@@ -380,7 +425,7 @@ function applyParsedPaste(
         return;
     }
 
-    let mergeText = inlineMergeText(states[0], head.length > 0);
+    let mergeText = inlineMergeText(states[0], ctx, head, tail);
 
     // Pasting into a link destination `[text](|)`: a pasted whole markdown link
     // (e.g. a URL the clipboard delivered as a smart-link `[Title](url)`) must
