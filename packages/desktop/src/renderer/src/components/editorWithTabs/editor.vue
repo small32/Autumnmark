@@ -372,8 +372,10 @@ const syncViewportEditingLock = (muya: Muya, file: IFileState | null) => {
   muya.setEditingLocked(locked)
   if (selection) muya.setSelection(selection, { preventScroll: true })
 }
+// A new slice can temporarily fit the entire file. Switching search engines then would discard queued navigation.
+const bufferedFindId = ref<string>()
 const useDocumentSearch = computed(() => usesMarkdownViewport(currentFile.value) &&
-  currentFile.value?.bufferedViewportPartial !== false)
+  (currentFile.value?.bufferedViewportPartial !== false || (!sourceCode.value && bufferedFindId.value === currentFile.value?.id)))
 const largeViewport = new LargeFileViewport({
   editor: () => editor.value,
   show(file, markdown, state, outside, overlap) {
@@ -426,13 +428,19 @@ const largeViewport = new LargeFileViewport({
   outline: status => editorStore.SET_BUFFERED_OUTLINE(status),
   activeHeading: slug => editorStore.SET_ACTIVE_HEADING(slug),
   customAnchor: anchor => editorStore.REVEAL_CUSTOM_ANCHOR(anchor),
+  refreshHighlights: id => {
+    if (!props.suspended && !sourceCode.value && editorSearch.value?.isOpen && editor.value) {
+      restoreViewportHighlights(editor.value, id)
+    }
+  },
   searchRevealed: match => {
     const muya = editor.value
     if (!muya || sourceCode.value || !documentSearch.value) return
-    if (bufferedSearchOptions?.isRegexp) {
+    if (!activeSearch || activeSearch.id !== currentFile.value?.id) return
+    if (activeSearch.opt?.isRegexp) {
       const text = match && match.length < 4096 ? match : ''
       updateSearchSelection(() => muya.search(text, { isCaseSensitive: true, selectHighlight: false }))
-    } else updateSearchSelection(() => muya.search(bufferedSearchQuery, { ...bufferedSearchOptions, selectHighlight: false }))
+    } else restoreViewportHighlights(muya, activeSearch.id)
     scrollToSearchResult()
   },
   publish: (file, markdown, partial, sizeBytes) => editorStore.UPDATE_BUFFERED_DOCUMENT_VIEW(file.id, markdown, partial, sizeBytes),
@@ -1561,8 +1569,15 @@ const toSearchMatches = (result: unknown) => {
 }
 
 let updatingSearchSelection = false
-let bufferedSearchOptions: ISearchOption | undefined
-let bufferedSearchQuery = ''
+let activeSearch: { id: string; value: string; opt?: ISearchOption; buffered: boolean } | undefined
+
+function restoreViewportHighlights(muya: Muya, id: string) {
+  if (!activeSearch?.value || activeSearch.id !== id || currentFile.value?.id !== id) return
+  const { value, opt, buffered } = activeSearch
+  // A slice boundary isn't a real line boundary. Only the full-document scanner can resolve regex matches.
+  if (buffered && (opt?.isRegexp || documentSearch.value?.error)) return
+  updateSearchSelection(() => muya.search(value, { ...opt, selectHighlight: false }))
+}
 
 const updateSearchSelection = (operation: () => unknown): void => {
   updatingSearchSelection = true
@@ -1577,9 +1592,11 @@ const handleSearch = (payload: unknown) => {
   if (props.suspended || !editor.value) return
   const muya = editor.value
   const { value, opt } = payload as { value: string; opt?: ISearchOption }
-  if (useDocumentSearch.value && largeViewport.active) {
-    bufferedSearchOptions = opt
-    bufferedSearchQuery = value
+  const buffered = useDocumentSearch.value && largeViewport.active
+  const id = currentFile.value?.id
+  bufferedFindId.value = buffered && value ? id : undefined
+  activeSearch = id ? { id, value, opt, buffered } : undefined
+  if (buffered) {
     if (!sourceCode.value) updateSearchSelection(() => muya.search(opt?.isRegexp ? '' : value, { ...opt, selectHighlight: false }))
     largeViewport.findDocument({
       query: value, caseSensitive: !!opt?.isCaseSensitive, wholeWord: !!opt?.isWholeWord, regexp: !!opt?.isRegexp
@@ -1595,7 +1612,8 @@ const handleSearchVisibility = (visible: unknown) => {
   if (props.suspended || !editor.value) return
   const muya = editor.value
   if (visible === false) {
-    bufferedSearchQuery = ''
+    bufferedFindId.value = undefined
+    activeSearch = undefined
     largeViewport.cancelFind()
     largeViewport.cancelDocumentEdit()
   }

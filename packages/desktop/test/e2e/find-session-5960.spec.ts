@@ -40,6 +40,54 @@ async function activeParagraph(page: Page): Promise<string> {
   return page.locator('.mu-highlight').evaluate(element => element.closest('.mu-paragraph')?.textContent ?? '')
 }
 
+test('Undo and Redo edit the Find input rather than the note', async() => {
+  const { app, page } = await launchWithMarkdown(markdown)
+  try {
+    await openFind(app, page)
+    const input = page.locator(inputSelector)
+    await input.pressSequentially('apple')
+    await expect(input).toHaveValue('apple')
+    await sendIpcToRenderer(app, 'mt::editor-edit-action', 'undo')
+    await expect(input).toHaveValue('')
+    await sendIpcToRenderer(app, 'mt::editor-edit-action', 'redo')
+    await expect(input).toHaveValue('apple')
+    await expect(page.locator('.mu-paragraph')).toHaveText(markdown.trim().split('\n\n'))
+  } finally {
+    await app.close()
+  }
+})
+
+test('keeps Find highlights on newly mounted rows without taking input focus', async() => {
+  const rows = Array.from({ length: 4000 }, (_, i) => `Row ${i}: apple on every line.`)
+  const { app, page } = await launchWithMarkdown(rows.join('\n\n'), {
+    preferences: { language: 'en', editorLayout: 'wysiwyg' }
+  })
+  try {
+    const editor = page.locator('.editor-component[data-virtual-document]')
+    const first = editor.locator('.mu-paragraph').first()
+    await expect(first).toContainText('Row 0:')
+    await openFind(app, page)
+    const input = page.locator(inputSelector)
+    await input.fill('apple')
+    const marks = editor.locator('.mu-highlight, .mu-selection')
+    await expect(marks.first()).toHaveText('apple')
+    const last = await editor.locator('.mu-paragraph').last().innerText()
+    await editor.hover({ position: { x: 24, y: 220 } })
+    await expect(async() => {
+      await page.mouse.wheel(0, 500)
+      await expect(first).not.toContainText('Row 0:', { timeout: 300 })
+    }).toPass({ timeout: 10000 })
+    const tail = editor.locator('.mu-paragraph').last()
+    await expect(tail).not.toHaveText(last)
+    await expect(tail.locator('.mu-highlight, .mu-selection')).toHaveText('apple')
+    await expect(input).toBeFocused()
+    await input.press('Escape')
+    await expect(marks).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})
+
 test('jumps to a numbered Find match and preserves the current match for invalid numbers', async() => {
   const paragraphs = Array.from({ length: 50 }, (_, index) => `Paragraph ${index + 1}: filler text.`)
   const { app, page } = await launchWithMarkdown(paragraphs.join('\n\n'), {

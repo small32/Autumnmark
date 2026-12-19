@@ -4,11 +4,26 @@ import { useEditorStore } from './editor'
 import { useLayoutStore } from './layout'
 import { usePreferencesStore } from './preferences'
 
+const nonTextInputTypes = new Set([
+  'button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit'
+])
+
+function isEditableTextControl(element: Element | null): boolean {
+  if (!element || element.closest('.CodeMirror, .cm-editor')) return false
+  if (!(element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement)) return false
+  return !element.matches(':disabled') && !element.readOnly && !nonTextInputTypes.has(element.type)
+}
+
 export const useListenForMainStore = defineStore('listenForMain', () => {
   let stopEditListener: (() => void) | undefined
   function EDITOR_EDIT_ACTION(type: string): void {
     const file = useEditorStore().currentFile
     if (type === 'undo' || type === 'redo') {
+      // An empty input history must never fall through to the underlying document.
+      if (isEditableTextControl(document.activeElement)) {
+        document.execCommand(type)
+        return
+      }
       const imageDialog = document.querySelector('.embedded-image-workspace')
       if (imageDialog) {
         imageDialog.dispatchEvent(new CustomEvent('image-history', { detail: type }))

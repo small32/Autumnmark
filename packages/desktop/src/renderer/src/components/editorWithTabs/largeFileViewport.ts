@@ -363,6 +363,7 @@ export class LargeFileViewport {
     activeHeading(slug: string | null): void
     customAnchor(anchor: string): void
     searchRevealed(match?: string): void
+    refreshHighlights?(id: string): void
     publish(file: IFileState, markdown: string | undefined, partial: boolean, sizeBytes: number): void
     update(file: IFileState, edits: string): void
     touchMemory(file: IFileState): void
@@ -2226,6 +2227,14 @@ export class LargeFileViewport {
       )
       this._rendered = editor.getMarkdown()
       this._placeholder = undefined
+      // Muya resolves the active highlight from the selection within the new slice, not the global match number.
+      const hit = this._search?.selection?.range
+      if (hit && !this._documentRange && document.activeElement?.closest('.search-bar') &&
+          hit.start.page >= this._pages[0].disk.index && hit.end.page <= this._pages[this._pages.length - 1].disk.index &&
+          this._sourceOffset(hit.start) >= range.startOffset && this._sourceOffset(hit.end) <= range.endOffset) {
+        this._paintRange(hit, false)
+      }
+      this.port.refreshHighlights?.(file.id)
       this._positions = this._locate(container, positions)
       this._positionsReusable = true
       this._tableOffsetPages = this._positions.some(position => position.tableOffsets) ? pages : undefined
