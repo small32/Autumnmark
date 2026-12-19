@@ -364,7 +364,29 @@ test('turns only the selected text into a heading and preserves surrounding bold
   }
 })
 
-test('centers the split-view toolbar arrow and applies commands to the source', async() => {
+test('formats Markdown in source-only mode without opening a preview', async() => {
+  const { app, page } = await launchDraft('Weekly plan\n\nTail\n')
+  try {
+    await enterSourceMode(page, app)
+    await expect(page.locator('.document-body')).not.toHaveClass(/split-view/)
+    await expect(page.locator('.top-format-center')).toBeHidden()
+    await selectSourceText(page, 'Weekly plan')
+    await foldButton(page).click()
+    const controls = toolbar(page)
+    await expect(controls.locator('.top-format-center')).toBeVisible()
+    await controls.getByRole('button', { name: 'Bold' }).click()
+    await expect.poll(() => getMarkdownContent(page, app)).toBe('**Weekly plan**\n\nTail\n')
+    await controls.getByRole('combobox', { name: 'Block type' }).selectOption('heading 2')
+    await expect.poll(() => getMarkdownContent(page, app)).toBe('## **Weekly plan**\n\nTail\n')
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect.poll(() => getMarkdownContent(page, app)).toBe('**Weekly plan**\n\nTail\n')
+    await expectNoRendererErrors(app)
+  } finally {
+    await app.close()
+  }
+})
+
+test('keeps the split-view toolbar arrow on the right and applies commands to the source', async() => {
   const initial = '# Intro\n\n\nFormat me\n\nTail\n'
   const { app, page } = await launchDraft(initial, { editorLayout: 'split', splitSourcePosition: 'left' })
   try {
@@ -373,14 +395,14 @@ test('centers the split-view toolbar arrow and applies commands to the source', 
     const source = page.locator('.source-code')
     const preview = page.getByRole('region', { name: 'Markdown preview' })
     const divider = page.getByRole('separator', { name: 'Resize split panes' })
-    const arrowDistanceFromEditorCenter = async() => {
+    const arrowRightInset = async() => {
       const arrowBounds = await fold.boundingBox()
       const editorBounds = await editor.boundingBox()
       if (!arrowBounds || !editorBounds) throw new Error('Split editor or toolbar arrow not visible')
-      return Math.abs(arrowBounds.x + arrowBounds.width / 2 - editorBounds.x - editorBounds.width / 2)
+      return editorBounds.x + editorBounds.width - arrowBounds.x - arrowBounds.width
     }
     await expect(preview.getByText('Format me', { exact: true })).toBeVisible()
-    await expect.poll(arrowDistanceFromEditorCenter).toBeLessThan(2)
+    await expect.poll(arrowRightInset).toBeCloseTo(8, 0)
     await selectSourceText(page, 'Format me')
     await fold.click()
     await toolbar(page).getByRole('button', { name: 'Bold' }).click()
@@ -393,7 +415,7 @@ test('centers the split-view toolbar arrow and applies commands to the source', 
     const previousRatio = await divider.getAttribute('aria-valuenow')
     await divider.press('ArrowLeft')
     await expect(divider).not.toHaveAttribute('aria-valuenow', previousRatio ?? '')
-    await expect.poll(arrowDistanceFromEditorCenter).toBeLessThan(2)
+    await expect.poll(arrowRightInset).toBeCloseTo(8, 0)
     await fold.click()
 
     const size = toolbar(page).getByRole('textbox', { name: 'Font size' })

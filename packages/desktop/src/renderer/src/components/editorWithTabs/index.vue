@@ -454,8 +454,7 @@ const loadingTab = computed(() => {
 const showSplitPreview = computed(() => !!props.splitSourcePosition && props.sourceCode)
 const formatToolbarExpanded = ref(false)
 const showFormatToolbar = computed(() => preferences.showTopFormatToolbar && !preferences.focus &&
-  !!store.currentFile && !store.currentFile.readOnly &&
-  (!props.sourceCode || showSplitPreview.value))
+  !!store.currentFile && !store.currentFile.readOnly)
 const formatToolbarActive = computed(() => showFormatToolbar.value && formatToolbarExpanded.value &&
   !loadingTab.value && !bufferedOpening.value && !seekingFile.value &&
   !store.currentFile?.modeChanging && !store.currentFile?.largeFileSaving && !store.currentFile?.bufferedHistoryRebasing)
