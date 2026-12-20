@@ -3,7 +3,18 @@ import { javascript } from '@codemirror/lang-javascript'
 import { json } from '@codemirror/lang-json'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { python } from '@codemirror/lang-python'
-import { HighlightStyle, StreamLanguage } from '@codemirror/language'
+import { HighlightStyle, StreamLanguage, LanguageSupport } from '@codemirror/language'
+import { c, cpp, csharp, java } from '@codemirror/legacy-modes/mode/clike'
+import { go } from '@codemirror/legacy-modes/mode/go'
+import { powerShell } from '@codemirror/legacy-modes/mode/powershell'
+import { properties } from '@codemirror/legacy-modes/mode/properties'
+import { rust } from '@codemirror/legacy-modes/mode/rust'
+import { shell } from '@codemirror/legacy-modes/mode/shell'
+import { standardSQL } from '@codemirror/legacy-modes/mode/sql'
+import { toml } from '@codemirror/legacy-modes/mode/toml'
+import { xml } from '@codemirror/legacy-modes/mode/xml'
+import { yaml } from '@codemirror/legacy-modes/mode/yaml'
+import { isCodeMode, type CodeLanguage } from '@shared/sourceView'
 import { simpleMode } from '@codemirror/legacy-modes/mode/simple-mode'
 import { Tag, tags } from '@lezer/highlight'
 import type { MarkdownConfig } from '@lezer/markdown'
@@ -16,7 +27,7 @@ export interface MathMode {
   texMathDoubleBackslash?: boolean
 }
 
-export type EditorMode = 'css' | 'markdown' | 'markdown-math' | MathMode
+export type EditorMode = CodeLanguage | 'markdown' | 'markdown-math' | MathMode
 
 const inlineMath = Tag.define()
 const displayMath = Tag.define()
@@ -48,14 +59,37 @@ const flowchart = StreamLanguage.define({
   tokenTable: { diagramArrow }
 })
 
+const codeSupport = {
+  python: python(),
+  javascript: javascript(),
+  jsx: javascript({ jsx: true }),
+  typescript: javascript({ typescript: true }),
+  tsx: javascript({ jsx: true, typescript: true }),
+  json: json(),
+  css: css(),
+  yaml: new LanguageSupport(StreamLanguage.define(yaml)),
+  toml: new LanguageSupport(StreamLanguage.define(toml)),
+  xml: new LanguageSupport(StreamLanguage.define(xml)),
+  ini: new LanguageSupport(StreamLanguage.define(properties)),
+  shell: new LanguageSupport(StreamLanguage.define(shell)),
+  powershell: new LanguageSupport(StreamLanguage.define(powerShell)),
+  sql: new LanguageSupport(StreamLanguage.define(standardSQL)),
+  c: new LanguageSupport(StreamLanguage.define(c)),
+  cpp: new LanguageSupport(StreamLanguage.define(cpp)),
+  java: new LanguageSupport(StreamLanguage.define(java)),
+  csharp: new LanguageSupport(StreamLanguage.define(csharp)),
+  go: new LanguageSupport(StreamLanguage.define(go)),
+  rust: new LanguageSupport(StreamLanguage.define(rust))
+} satisfies Record<CodeLanguage, LanguageSupport>
+
 const fencedLanguages = new Map([
-  ['js', javascript().language],
-  ['ts', javascript({ typescript: true }).language],
-  ['jsx', javascript({ jsx: true }).language],
-  ['tsx', javascript({ jsx: true, typescript: true }).language],
-  ['python', python().language],
-  ['css', css().language],
-  ['json', json().language],
+  ['js', codeSupport.javascript.language],
+  ['ts', codeSupport.typescript.language],
+  ['jsx', codeSupport.jsx.language],
+  ['tsx', codeSupport.tsx.language],
+  ['python', codeSupport.python.language],
+  ['css', codeSupport.css.language],
+  ['json', codeSupport.json.language],
   ['markdown', markdownLanguage],
   ['mermaid', mermaid],
   ['flowchart', flowchart]
@@ -148,7 +182,7 @@ function markdownMath(mode: MathMode): MarkdownConfig {
 }
 
 export function editorLanguage(mode: EditorMode) {
-  if (mode === 'css') return css()
+  if (isCodeMode(mode)) return codeSupport[mode]
   return markdown({
     base: markdownLanguage,
     addKeymap: false,

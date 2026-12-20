@@ -159,6 +159,7 @@ type EditorEvents = {
   beforeChange: [EditorChangeCancellable]
   cursorActivity: []
   swapDoc: [Doc]
+  modeChange: []
   focus: []
   blur: []
   scroll: []
@@ -178,7 +179,7 @@ export class Editor {
   private readonly settings = new Compartment()
   private readonly listeners: EditorListeners = {
     changes: new Set(), change: new Set(), beforeChange: new Set(), cursorActivity: new Set(),
-    swapDoc: new Set(), focus: new Set(), blur: new Set(), scroll: new Set(), contextmenu: new Set()
+    swapDoc: new Set(), modeChange: new Set(), focus: new Set(), blur: new Set(), scroll: new Set(), contextmenu: new Set()
   }
   private readonly extensions: Extension
   private pending: EditorChange[] = []
@@ -368,6 +369,7 @@ export class Editor {
       this.doc.mode = this.options.mode ?? 'markdown'
     }
     this.view.dispatch({ effects: this.settings.reconfigure(this.settingsExtension()) })
+    if (name === 'mode') this.emit('modeChange')
   }
   getOption<K extends keyof EditorOptions>(name: K): EditorOptions[K] { return this.options[name] }
 

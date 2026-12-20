@@ -1,3 +1,4 @@
+import { isCodeMode } from '@shared/sourceView'
 import { cmpPos } from './editor'
 import type * as CodeMirror from './editor'
 import { bindEmbeddedImageEvents, embeddedPictureSize, findEmbeddedMedia, replaceEmbeddedImage, type IEmbeddedImageEdit } from '@muyajs/core'
@@ -5,6 +6,7 @@ import { bindEmbeddedImageEvents, embeddedPictureSize, findEmbeddedMedia, replac
 export function installEmbeddedImages(cm: CodeMirror.Editor, edit: (image: IEmbeddedImageEdit, event?: MouseEvent) => void, compact: (text: string) => string) {
   const widgets = new WeakSet<CodeMirror.TextMarker>()
   const refresh = (first: number, last: number) => cm.operation(() => {
+    if (isCodeMode(cm.getDoc().mode)) return
     for (let line = first; line <= last; line++) {
       const text = cm.getLine(line)
       const markers = cm.findMarks({ line, ch: 0 }, { line, ch: text.length }).filter(m => widgets.has(m))
@@ -65,6 +67,7 @@ export function installEmbeddedImages(cm: CodeMirror.Editor, edit: (image: IEmbe
     }
   }
   const expand = (_cm: CodeMirror.Editor, change: CodeMirror.EditorChangeCancellable) => {
+    if (isCodeMode(cm.getDoc().mode)) return
     if (!change.update || change.origin === 'setValue' || change.origin === 'undo' || change.origin === 'redo') return
     let { from, to } = change
     for (const marker of cm.findMarks(from, to)) {
@@ -80,14 +83,30 @@ export function installEmbeddedImages(cm: CodeMirror.Editor, edit: (image: IEmbe
     if (packed !== text) change.update(from, to, packed.split('\n'))
     else if (from !== change.from || to !== change.to) change.update(from, to)
   }
+  // Markdown image chips are not part of a code document: drop them when the
+  // mode switches to a language, and repaint when returning to Markdown.
+  const modeChanged = () => {
+    const doc = cm.getDoc()
+    if (!isCodeMode(doc.mode)) {
+      refresh(cm.firstLine(), cm.lastLine())
+      return
+    }
+    cm.operation(() => {
+      for (const marker of doc.markers) {
+        if (widgets.has(marker)) marker.clear()
+      }
+    })
+  }
   const refreshDocument = () => refresh(cm.firstLine(), cm.lastLine())
   refreshDocument()
   cm.on('swapDoc', refreshDocument)
   cm.on('changes', changed)
   cm.on('beforeChange', expand)
+  cm.on('modeChange', modeChanged)
   return () => {
     cm.off('swapDoc', refreshDocument)
     cm.off('changes', changed)
     cm.off('beforeChange', expand)
+    cm.off('modeChange', modeChanged)
   }
 }
