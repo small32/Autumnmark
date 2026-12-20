@@ -89,6 +89,35 @@ export const resolveReleaseNoticeLocale = (language?: string | null): ReleaseNot
 // read-only notice tab after an upgrade. Versions absent from this list stay silent.
 export const RELEASE_NOTICES: readonly ReleaseNoticeEntry[] = [
   {
+    version: '0.3.5',
+    content: {
+      'zh-CN': {
+        title: '更新说明 v0.3.5',
+        markdown: [
+          `# ${APP_NAME} v0.3.5 更新说明`,
+          '',
+          '- 支持直接编辑 Python 等 20 种语言的代码文件，保留缩进并支持会话恢复。',
+          '- Markdown 纯源码模式可使用格式工具栏。右键链接图片可按比例缩放。',
+          '- Windows 使用 Ctrl+1 至 Ctrl+6 设置标题，Ctrl+0 恢复段落，不再默认用数字键切换标签。使用 Ctrl+/（macOS 为 Command+/）切换源码模式。',
+          '- 改进输入框撤销与重做、滚动时的搜索高亮、HTML 粘贴和多行列表编辑。',
+          '- 升级后可查看跨版本更新汇总，也可从帮助菜单重新打开。'
+        ].join('\n')
+      },
+      en: {
+        title: "What's New in v0.3.5",
+        markdown: [
+          `# What's New in ${APP_NAME} v0.3.5`,
+          '',
+          '- Edit code files in 20 languages including Python, with indentation preserved and tabs restored across sessions.',
+          '- Use the formatting toolbar in Markdown source mode and scale linked images from the context menu.',
+          '- On Windows, Ctrl+1 through Ctrl+6 set headings and Ctrl+0 restores a paragraph. Number shortcuts no longer switch tabs by default. Toggle source mode with Ctrl+/ or Command+/ on macOS.',
+          '- Improved undo and redo in text fields, search highlights while scrolling, HTML paste and multiline list editing.',
+          '- Review changes across versions after upgrading or reopen these notes from Help.'
+        ].join('\n')
+      }
+    }
+  },
+  {
     version: '0.3.3',
     content: {
       'zh-CN': {
