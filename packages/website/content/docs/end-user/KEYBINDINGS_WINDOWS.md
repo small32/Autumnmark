@@ -51,12 +51,12 @@ Redo uses <kbd>Ctrl</kbd>+<kbd>Y</kbd>. The previous default, <kbd>Ctrl</kbd>+<k
 
 | Id                          | Default                                       | Description                              |
 | --------------------------- | --------------------------------------------- | ---------------------------------------- |
-| `paragraph.heading-1`       | -                                             | Set line as heading 1                    |
-| `paragraph.heading-2`       | -                                             | Set line as heading 2                    |
-| `paragraph.heading-3`       | -                                             | Set line as heading 3                    |
-| `paragraph.heading-4`       | -                                             | Set line as heading 4                    |
-| `paragraph.heading-5`       | -                                             | Set line as heading 5                    |
-| `paragraph.heading-6`       | -                                             | Set line as heading 6                    |
+| `paragraph.heading-1`       | <kbd>Ctrl</kbd>+<kbd>1</kbd>                  | Set line as heading 1                    |
+| `paragraph.heading-2`       | <kbd>Ctrl</kbd>+<kbd>2</kbd>                  | Set line as heading 2                    |
+| `paragraph.heading-3`       | <kbd>Ctrl</kbd>+<kbd>3</kbd>                  | Set line as heading 3                    |
+| `paragraph.heading-4`       | <kbd>Ctrl</kbd>+<kbd>4</kbd>                  | Set line as heading 4                    |
+| `paragraph.heading-5`       | <kbd>Ctrl</kbd>+<kbd>5</kbd>                  | Set line as heading 5                    |
+| `paragraph.heading-6`       | <kbd>Ctrl</kbd>+<kbd>6</kbd>                  | Set line as heading 6                    |
 | `paragraph.upgrade-heading` | <kbd>Ctrl</kbd>+<kbd>Plus</kbd>               | Upgrade a heading                        |
 | `paragraph.degrade-heading` | <kbd>Ctrl</kbd>+<kbd>-</kbd>                  | Degrade a heading                        |
 | `paragraph.table`           | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> | Insert a table                           |
@@ -68,7 +68,7 @@ Redo uses <kbd>Ctrl</kbd>+<kbd>Y</kbd>. The previous default, <kbd>Ctrl</kbd>+<k
 | `paragraph.bullet-list`     | <kbd>Ctrl</kbd>+<kbd>H</kbd>                  | Insert a unordered list                  |
 | `paragraph.task-list`       | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>X</kbd>   | Insert a task list                       |
 | `paragraph.loose-list-item` | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd>   | Convert a list item to a loose list item |
-| `paragraph.paragraph`       | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>0</kbd> | Convert a heading to a paragraph         |
+| `paragraph.paragraph`       | <kbd>Ctrl</kbd>+<kbd>0</kbd>                  | Convert a heading to a paragraph         |
 | `paragraph.horizontal-line` | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd> | Add a horizontal line                    |
 | `paragraph.front-matter`    | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Y</kbd>   | Insert a YAML frontmatter block          |
 
@@ -106,7 +106,7 @@ Redo uses <kbd>Ctrl</kbd>+<kbd>Y</kbd>. The previous default, <kbd>Ctrl</kbd>+<k
 | ----------------------- | --------------------------------------------- | ---------------------------------------- |
 | `view.command-palette`  | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> | Toggle command palette                   |
 | `view.read-only-mode`   | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>   | Toggle Reading Mode for the current tab  |
-| `view.source-code-mode` | <kbd>Ctrl</kbd>+<kbd>E</kbd>                  | Switch to source code mode               |
+| `view.source-code-mode` | <kbd>Ctrl</kbd>+<kbd>/</kbd>                  | Switch to source code mode               |
 | `view.typewriter-mode`  | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> | Enable typewriter mode                   |
 | `view.focus-mode`       | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd> | Enable focus mode                        |
 | `view.toggle-sidebar`   | <kbd>Ctrl</kbd>+<kbd>J</kbd>                  | Toggle sidebar                           |
@@ -126,16 +126,16 @@ Redo uses <kbd>Ctrl</kbd>+<kbd>Y</kbd>. The previous default, <kbd>Ctrl</kbd>+<k
 | `tabs.cycleBackward`   | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> | Previous tab     |
 | `tabs.switchToLeft`    | <kbd>Ctrl</kbd>+<kbd>PageUp</kbd>               | Tab to the left  |
 | `tabs.switchToRight`   | <kbd>Ctrl</kbd>+<kbd>PageDown</kbd>             | Tab to the right |
-| `tabs.switchToFirst`   | <kbd>Ctrl</kbd>+<kbd>1</kbd>                    | Switch to tab 1  |
-| `tabs.switchToSecond`  | <kbd>Ctrl</kbd>+<kbd>2</kbd>                    | Switch to tab 2  |
-| `tabs.switchToThird`   | <kbd>Ctrl</kbd>+<kbd>3</kbd>                    | Switch to tab 3  |
-| `tabs.switchToFourth`  | <kbd>Ctrl</kbd>+<kbd>4</kbd>                    | Switch to tab 4  |
-| `tabs.switchToFifth`   | <kbd>Ctrl</kbd>+<kbd>5</kbd>                    | Switch to tab 5  |
-| `tabs.switchToSixth`   | <kbd>Ctrl</kbd>+<kbd>6</kbd>                    | Switch to tab 6  |
-| `tabs.switchToSeventh` | <kbd>Ctrl</kbd>+<kbd>7</kbd>                    | Switch to tab 7  |
-| `tabs.switchToEighth`  | <kbd>Ctrl</kbd>+<kbd>8</kbd>                    | Switch to tab 8  |
-| `tabs.switchToNinth`   | <kbd>Ctrl</kbd>+<kbd>9</kbd>                    | Switch to tab 9  |
-| `tabs.switchToTenth`   | <kbd>Ctrl</kbd>+<kbd>0</kbd>                    | Switch to tab 10 |
+| `tabs.switchToFirst`   | -                                               | Switch to tab 1  |
+| `tabs.switchToSecond`  | -                                               | Switch to tab 2  |
+| `tabs.switchToThird`   | -                                               | Switch to tab 3  |
+| `tabs.switchToFourth`  | -                                               | Switch to tab 4  |
+| `tabs.switchToFifth`   | -                                               | Switch to tab 5  |
+| `tabs.switchToSixth`   | -                                               | Switch to tab 6  |
+| `tabs.switchToSeventh` | -                                               | Switch to tab 7  |
+| `tabs.switchToEighth`  | -                                               | Switch to tab 8  |
+| `tabs.switchToNinth`   | -                                               | Switch to tab 9  |
+| `tabs.switchToTenth`   | -                                               | Switch to tab 10 |
 
 #### Misc
 

@@ -198,11 +198,13 @@ test.describe('host-owned keybindings', () => {
       executablePath: getElectronPath(),
       cwd: resolve(__dirname, '../..'),
       args: [resolve(__dirname, '../..'), '--user-data-dir', profile],
-      env: { ...process.env, MARKTEXT_ERROR_INTERACTION: '1' }
+      env: { ...process.env, MARKTEXT_ERROR_INTERACTION: '1', MARKTEXT_DISABLE_RELEASE_NOTICE: '1' }
     })
     page = await app.firstWindow()
     await waitForEditor(page)
     await waitForMenuReady(app)
+    await expect(page.locator('.editor-component .mu-paragraph-content').first()).toHaveText('audit')
+    await page.locator('.editor-component .mu-paragraph-content').first().click()
     await selectText(page)
     await expect(page.locator('.mu-format-picker .item.strong')).toHaveAttribute(
       'title',
@@ -230,14 +232,14 @@ test.describe('host-owned keybindings', () => {
       'title',
       `Emphasize\n${label('7')}`
     )
-    await saveBindings(second, { 'format.strong': `${primary}+Shift+B` })
+    await saveBindings(second, { 'format.strong': `${primary}+Shift+8` })
     await expect(second.locator('.mu-format-picker .item.strong')).toHaveAttribute(
       'title',
-      `Emphasize\n${label('B')}`
+      `Emphasize\n${label('8')}`
     )
     await expect(page.locator('.mu-format-picker .item.strong')).toHaveAttribute(
       'title',
-      `Emphasize\n${label('B')}`
+      `Emphasize\n${label('8')}`
     )
   })
 

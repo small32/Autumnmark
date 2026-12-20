@@ -60,10 +60,10 @@ it('reads live overrides and clears removed or unbound entries without a default
   expect(resolve.paragraph('diagram mermaid')).toBe('')
 })
 
-it('hides Windows heading hints', () => {
+it('shows Ctrl+1 heading hints on Windows', () => {
   expect(
     createMuyaShortcutResolvers((id) => windows.get(id), false).paragraph('atx-heading 1')
-  ).toBe('')
+  ).toBe('Ctrl+1')
 })
 
 it('has no duplicate non-empty default accelerators on any platform', () => {

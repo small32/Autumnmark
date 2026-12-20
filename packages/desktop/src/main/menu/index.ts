@@ -45,6 +45,21 @@ interface ThemeMenuChange {
   followSystemTheme?: boolean
 }
 
+// Source mode handles heading/paragraph conversions and video insertion directly;
+// other formatting commands target the hidden Muya view.
+const SOURCE_MODE_ENABLED_MENU_ITEMS: ReadonlySet<string> = new Set([
+  'heading1MenuItem',
+  'heading2MenuItem',
+  'heading3MenuItem',
+  'heading4MenuItem',
+  'heading5MenuItem',
+  'heading6MenuItem',
+  'upgradeHeadingMenuItem',
+  'degradeHeadingMenuItem',
+  'paragraphMenuItem',
+  'videoMenuItem'
+])
+
 class AppMenu {
   private _documentModes = new Map<number, boolean>()
   private _documentPresence = new Map<number, boolean>()
@@ -494,13 +509,14 @@ class AppMenu {
       this._applyDocumentMode(windowId, (menu) => updateSelectionMenus(menu, changes))
     })
 
-    // Source mode owns video insertion. Other formatting commands target the hidden Muya view.
     ipcMain.on('mt::set-editor-format-menus-enabled', (_e, windowId: number, enabled: boolean) => {
       if (!this.has(windowId)) return
       this._applyDocumentMode(windowId, (menu) => {
         for (const id of ['paragraphMenuEntry', 'formatMenuItem']) {
           const entry = menu.getMenuItemById(id)
-          entry?.submenu?.items.forEach((item) => { item.enabled = enabled || item.id === 'videoMenuItem' })
+          entry?.submenu?.items.forEach((item) => {
+            item.enabled = enabled || (item.id != null && SOURCE_MODE_ENABLED_MENU_ITEMS.has(item.id))
+          })
         }
       })
     })

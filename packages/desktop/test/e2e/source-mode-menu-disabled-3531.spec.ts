@@ -2,8 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { ElectronApplication, Page } from 'playwright'
 import { launchWithMarkdown, focusEditor, enterSourceMode, exitSourceMode } from './helpers'
 
-// #3531 — Paragraph and Format menu commands act on the hidden WYSIWYG engine,
-// so they must be greyed out in source-code mode and re-enabled on return.
+// Commands that only target the hidden Muya editor must stay disabled in source mode.
 
 const readEnabled = (app: ElectronApplication) =>
   app.evaluate(({ Menu }) => {
@@ -35,14 +34,14 @@ test.describe('paragraph/format menus disabled in source mode (#3531)', () => {
     if (app) await app.close()
   })
 
-  test('menus are enabled in WYSIWYG, disabled in source mode, restored on exit', async() => {
+  test('source mode keeps heading conversion and restores Muya commands on exit', async() => {
     await expect.poll(() => readEnabled(app)).toEqual({
       table: true, heading1: true, strong: true, emphasis: true
     })
 
     await enterSourceMode(page, app)
     await expect.poll(() => readEnabled(app)).toEqual({
-      table: false, heading1: false, strong: false, emphasis: false
+      table: false, heading1: true, strong: false, emphasis: false
     })
 
     await exitSourceMode(page, app)

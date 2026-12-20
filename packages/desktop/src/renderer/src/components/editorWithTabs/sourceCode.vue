@@ -39,6 +39,7 @@ import { markTabSwitchEditor, markTabSwitchScroll, markTabSwitchToc } from '@/se
 import { MarkdownParserWorker } from '@/services/markdownParserWorker'
 import { LARGE_TAB_MARKDOWN_CHARS } from '@/services/tabPrewarm'
 import { scrollSourceEditorToLine } from '@/util/sourceModeToc'
+import { applySourceHeadingAction, isSourceHeadingAction } from '@/util/sourceHeading'
 import { sectionEdit, type BeginOutlineMove } from '@/util/outlineMove'
 import type { HeadingLinkRequest } from '@/util/headingLinks'
 import { getMarkdownToStateOptions } from '@muyajs/core/state/markdownToState'
@@ -175,8 +176,11 @@ function handleSourceKeydown(event: KeyboardEvent): void {
 function formatToolbarTarget() {
   const cm = editor.value
   const tab = currentTab.value
+  const bounds = formattingBounds()
+  // Pure source windows skip syntax-context parsing, so mid-document slices cannot detect an unclosed opening block.
   if (!cm || !tab || tab.id !== tabId.value || tab.modeChanging || viewDestroyed.value ||
-      sourceComposing.value || sourceReadOnly() || formattingBounds()?.syntax?.prefix) return
+      sourceComposing.value || sourceReadOnly() ||
+      bounds && (bounds.syntax?.prefix || (!bounds.startsDocument && !bounds.syntax))) return
   return cm
 }
 
@@ -246,6 +250,19 @@ function insertVideo(input: File | string | Promise<string>, position?: CodeMirr
 
 function handleVideoFormat(type: unknown) {
   if (type === 'video' && sourceCode.value && !currentTab.value?.readOnly) void insertVideo(pickVideo())
+}
+
+function handleParagraphAction(type: unknown) {
+  if (!sourceCode.value || !isSourceHeadingAction(type)) return
+  const cm = editor.value
+  const tab = currentTab.value
+  if (!cm || !tab || tab.id !== tabId.value || tab.modeChanging || viewDestroyed.value ||
+      sourceComposing.value || sourceReadOnly()) return
+  const bounds = formattingBounds()
+  applySourceHeadingAction(cm, type, bounds ? {
+    startsDocument: bounds.startsDocument,
+    prefix: bounds.syntax?.prefix
+  } : undefined)
 }
 
 function copyVideoSelection(event: ClipboardEvent) {
@@ -1214,6 +1231,7 @@ onMounted(() => {
   bus.on('undo', handleUndo)
   bus.on('redo', handleRedo)
   bus.on('format', handleVideoFormat)
+  bus.on('paragraph', handleParagraphAction)
   bus.on('image-action', handleImageAction)
   bus.on('scroll-to-header', handleScrollToHeader)
   bus.on('begin-outline-move', beginOutlineMove)
@@ -1337,6 +1355,7 @@ onBeforeUnmount(() => {
   bus.off('undo', handleUndo)
   bus.off('redo', handleRedo)
   bus.off('format', handleVideoFormat)
+  bus.off('paragraph', handleParagraphAction)
   bus.off('image-action', handleImageAction)
   editorStore.SET_SELECTION_WORD_COUNT(null)
   lastSelectionKey = ''
