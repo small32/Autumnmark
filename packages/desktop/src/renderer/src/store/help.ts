@@ -1,5 +1,6 @@
 import type { IFileState, SaveFormatState } from '@shared/types/files'
 import { getUniqueId, deepClone } from '../util'
+import { isCodePath } from '@shared/sourceView'
 import { documentVideos } from '@/util/videoAttachments'
 
 const defaultFileState = {
@@ -86,7 +87,7 @@ export const createDocumentState = (
   }
 
   const videos = documentVideos(id)
-  docState.markdown = videos.compact(docState.markdown)
+  if (!isCodePath(docState.pathname)) docState.markdown = videos.compact(docState.markdown)
   return Object.assign(docState, {
     id,
     // A zeroed default cannot distinguish an omitted count from a supplied one.

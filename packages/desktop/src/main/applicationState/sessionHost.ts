@@ -1367,7 +1367,7 @@ export class SessionHost {
             }
           } else {
             try {
-              await writeMarkdownFile(destination, capture.markdown, capture.snapshot.saveFormat, verifyDestination)
+              await writeMarkdownFile(destination, capture.markdown, { ...capture.snapshot.saveFormat, previousPath }, verifyDestination)
             } catch (error) {
               if (error !== diskChanged) throw error
               conflictPath = destination

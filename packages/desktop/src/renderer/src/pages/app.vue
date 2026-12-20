@@ -18,8 +18,8 @@
           :markdown="markdown"
           :cursor="cursor"
           :muya-index-cursor="muyaIndexCursor"
-          :source-code="preferencesStore.isSourceMode && !currentFile?.readOnly"
-          :split-source-position="preferencesStore.editorLayout === 'split' ? preferencesStore.splitSourcePosition : undefined"
+          :source-code="sourceCode"
+          :split-source-position="preferencesStore.editorLayout === 'split' && !isCodePath(currentFile?.pathname) ? preferencesStore.splitSourcePosition : undefined"
           :show-tab-bar="showTabBar"
           :text-direction="textDirection"
           :platform="platform"
@@ -70,6 +70,7 @@ import { useProjectStore } from '@/store/project'
 import { useNotificationStore } from '@/store/notification'
 import { startWindowSession } from '@/services/windowSession'
 import { videoMime } from '@shared/embeddedImage'
+import { isCodePath, usesSourceView } from '@shared/sourceView'
 
 const mainStore = useMainStore()
 const editorView = ref<InstanceType<typeof EditorWithTabs>>()
@@ -92,6 +93,7 @@ const { windowActive, platform, init } = storeToRefs(mainStore)
 const { showTabBar } = storeToRefs(layoutStore)
 const { theme, customCss, textDirection, zoom } = storeToRefs(preferencesStore)
 const { currentFile } = storeToRefs(editorStore)
+const sourceCode = computed(() => usesSourceView(currentFile.value, preferencesStore.isSourceMode))
 
 watch(
   () => [currentFile.value?.id, currentFile.value?.readOnly],

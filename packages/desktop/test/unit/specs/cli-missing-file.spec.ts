@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import path from 'path'
+import { PANDOC_EXTENSIONS } from 'main_renderer/config'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   loadCliMarkdownFile,
@@ -26,6 +27,21 @@ afterEach(() => {
 })
 
 describe('CLI missing file (#2143)', () => {
+  it.each(['PY', 'ts', 'JSON', 'yaml', 'rs'])('opens existing .%s files without implicit creation', extension => {
+    const pathname = path.join(tempDirectory(), 'script.' + extension)
+    expect(normalizeCliMarkdownPath(pathname)).toBeNull()
+    writeFileSync(pathname, '# test')
+    expect(normalizeCliMarkdownPath(pathname)).toEqual({ path: pathname, isDir: false })
+    expect(normalizeMarkdownPath(pathname)).toEqual({ path: pathname, isDir: false })
+  })
+
+  it('leaves HTML drops to the Pandoc importer', () => {
+    const pathname = path.join(tempDirectory(), 'page.html')
+    writeFileSync(pathname, '<h1>Title</h1>')
+    expect(normalizeMarkdownPath(pathname)).toBeNull()
+    expect(PANDOC_EXTENSIONS).toContain('html')
+  })
+
   it('accepts a missing markdown path only for CLI opening without creating it', () => {
     const pathname = path.join(tempDirectory(), 'new note.md')
     expect(normalizeCliMarkdownPath(pathname)).toEqual({

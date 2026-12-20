@@ -201,6 +201,7 @@
           @toggle-reading="store.SET_READ_ONLY(store.currentFile.id, $event)"
         />
         <document-image-status
+          v-if="!codeFile"
           :document-id="store.currentFile.id"
           :embedded="imageCounts.embedded"
           :pending="imageCounts.pending"
@@ -252,6 +253,7 @@ import { LARGE_TAB_MARKDOWN_CHARS, onTabHover } from '@/services/tabPrewarm'
 import { usePreferencesStore } from '@/store/preferences'
 import type { LargeFileSourceWindow } from './largeFileViewport'
 import type { IFileState } from '@shared/types/files'
+import { isCodePath } from '@shared/sourceView'
 import { usesMarkdownViewport } from '@shared/types/files'
 import type { UserPreferences } from '@shared/types/preferences'
 const SplitPreview = defineAsyncComponent(() => import('./splitPreview.vue'))
@@ -451,10 +453,11 @@ const loadingTab = computed(() => {
   const file = store.tabs.find(tab => tab.id === id)
   return file && (usesMarkdownViewport(file) || file.markdown.length >= LARGE_TAB_MARKDOWN_CHARS) ? file : undefined
 })
-const showSplitPreview = computed(() => !!props.splitSourcePosition && props.sourceCode)
+const codeFile = computed(() => isCodePath(store.currentFile?.pathname))
+const showSplitPreview = computed(() => !codeFile.value && !!props.splitSourcePosition && props.sourceCode)
 const formatToolbarExpanded = ref(false)
 const showFormatToolbar = computed(() => preferences.showTopFormatToolbar && !preferences.focus &&
-  !!store.currentFile && !store.currentFile.readOnly)
+  !codeFile.value && !!store.currentFile && !store.currentFile.readOnly)
 const formatToolbarActive = computed(() => showFormatToolbar.value && formatToolbarExpanded.value &&
   !loadingTab.value && !bufferedOpening.value && !seekingFile.value &&
   !store.currentFile?.modeChanging && !store.currentFile?.largeFileSaving && !store.currentFile?.bufferedHistoryRebasing)
@@ -540,8 +543,8 @@ const computeImageCounts = (markdown: string): { embedded: number; pending: numb
   const pending = images.filter(image => !isInlineImage(image.src)).length
   return { embedded: images.length - pending, pending }
 }
-watch([() => store.currentFile?.id, () => props.markdown, () => largeFile.value?.bufferedDocumentComplete], ([id, markdown, complete], previous, onCleanup) => {
-  if (!id || (largeFile.value && !complete)) {
+watch([() => store.currentFile?.id, () => props.markdown, () => largeFile.value?.bufferedDocumentComplete, codeFile], ([id, markdown, complete], previous, onCleanup) => {
+  if (!id || codeFile.value || (largeFile.value && !complete)) {
     imageCounts.value = { embedded: 0, pending: 0 }
     return
   }
@@ -589,7 +592,7 @@ const imageMenuItem = computed(() => {
 
 async function convertCurrentImages() {
   const tab = store.currentFile
-  if (!tab || tab.readOnly || tab.modeChanging || busy.has(tab.id)) return
+  if (!tab || codeFile.value || tab.readOnly || tab.modeChanging || busy.has(tab.id)) return
   store.flushActiveEditor()
   const sources = findDocumentImages(tab.markdown).map(image => image.src).filter(src => !isInlineImage(src))
   if (!sources.length) return

@@ -25,6 +25,7 @@ import { scheduleWindowCheckpoint } from './checkpoint'
 import type { PersistResult } from '@shared/types/applicationState'
 import type { IFileState, ExportType, SourceSelection, FileChangePayload, FileNotification, FileWordCount, LineEnding, PageOptions, TabOptions } from '@shared/types/files'
 import { usesMarkdownViewport } from '@shared/types/files'
+import { usesSourceView } from '@shared/sourceView'
 import type { BufferedOutlineStatus } from '@shared/bufferedOutline'
 import { bufferedMarkdownEncoding } from '@shared/largeFile'
 import { outlineItemForDisplay, VIRTUAL_OUTLINE_MIN_ITEMS } from '@/util/virtualOutline'
@@ -816,7 +817,7 @@ export const useEditorStore = defineStore('editor', {
       if (oldCurrentFile == null || oldCurrentFile.id !== currentFile.id) {
         const { id, markdown, cursor, history, pathname, scrollTop, blocks, muyaIndexCursor, readOnly } =
           currentFile
-        const sourceCodeActive = usePreferencesStore().isSourceMode && !readOnly
+        const sourceCodeActive = usesSourceView(currentFile, usePreferencesStore().isSourceMode)
         startTabSwitchTrace({
           toId: id,
           fromId: oldCurrentFile?.id ?? null,

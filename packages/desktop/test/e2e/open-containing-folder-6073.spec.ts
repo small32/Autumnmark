@@ -100,6 +100,26 @@ test('adds a standalone file folder, reveals it and persists it without losing e
   await expect(row(documentPath)).toHaveClass(/active/)
 })
 
+test('reveals the containing directory of hidden code files without adding file rows', async() => {
+  const folder = path.dirname(documentPath)
+  const nested = path.join(folder, 'src')
+  fs.mkdirSync(nested)
+  const first = path.join(folder, 'config.json')
+  const second = path.join(nested, 'main.ts')
+  fs.writeFileSync(first, '{}')
+  fs.writeFileSync(second, 'const n = 1')
+  for (const pathname of [first, second]) {
+    await page.evaluate(file => window.electron.ipcRenderer.send('mt::window::drop', [file]), pathname)
+    await expect(page.locator('.tabs-container > li.active')).toHaveAttribute('title', pathname)
+    await openFromTabMenu(pathname)
+    await expect(row(folder)).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.locator('.project-root')).toHaveCount(1)
+    await expect(row(pathname)).toHaveCount(0)
+  }
+  await expect(row(nested)).toHaveClass(/active/)
+  await expect(row(nested).locator('.icon-arrow')).not.toHaveClass(/fold/)
+})
+
 test('reuses an ancestor root and keeps unrelated roots when invoked on a background tab', async() => {
   const other = fs.mkdtempSync(path.join(directory, 'other-'))
   const otherFile = path.join(other, 'other.md')

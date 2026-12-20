@@ -5,7 +5,8 @@ import log from 'electron-log'
 import iconv from 'iconv-lite'
 import { LINE_ENDING_REG, LF_LINE_ENDING_REG, CRLF_LINE_ENDING_REG } from '../config'
 import { isDirectory2 } from 'common/filesystem'
-import { hasMarkdownExtension, isMarkdownFile } from 'common/filesystem/paths'
+import { isCodePath } from '@shared/sourceView'
+import { hasMarkdownExtension, isMarkdownFile, isCodeFile } from 'common/filesystem/paths'
 import { LARGE_FILE_UNBUFFERED_OPEN_MAX_BYTES } from '@shared/largeFile'
 import { t } from '../i18n'
 import { DocumentFileError, normalizeAndResolvePath, writeFile, writeFileChunks } from '../filesystem'
@@ -22,6 +23,7 @@ interface MarkdownDocumentOptions {
   adjustLineEndingOnSave: boolean
   lineEnding: LineEnding
   encoding: Encoding
+  previousPath?: string
 }
 
 interface MarkdownDocumentRaw {
@@ -70,16 +72,12 @@ const getUnrepresentableCharacterSample = (content: string, encoding: string): s
   return sample
 }
 
-/**
- * Special function to normalize directory and markdown file paths.
- * Returns the normalized path and a directory hint, or null if it's not a
- * directory or markdown file.
- */
+// Explicit opens include source files that must stay out of Markdown scans.
 export const normalizeMarkdownPath = (
   pathname: string
 ): { isDir: boolean; path: string } | null => {
   const isDir = isDirectory2(pathname)
-  if (isDir || isMarkdownFile(pathname)) {
+  if (isDir || isMarkdownFile(pathname) || isCodeFile(pathname)) {
     const resolved = normalizeAndResolvePath(pathname)
     if (resolved) {
       return { isDir, path: resolved }
@@ -164,9 +162,12 @@ export const writeMarkdownFile = (
     return Promise.reject(error)
   }
 
+  // A Save As keeps the source document's kind: code content must never pass
+  // through Markdown video expansion, whatever extension the target uses.
+  const codeFile = isCodePath(options.previousPath || pathname)
   return writePreservingHardlinks(pathname, target => {
     const check = target === pathname ? beforeReplace : undefined
-    if (diskVideoReferences().test(content))
+    if (!codeFile && diskVideoReferences().test(content))
       return writeFileChunks(target, expandDiskVideos(content, encoding, !!isBom), check)
     return check ? writeFileChunks(target, [buffer], check) : writeFile(target, buffer)
   }, beforeReplace)
@@ -175,7 +176,7 @@ export const writeMarkdownFile = (
 export const readMarkdownSource = async(pathname: string, autoGuessEncoding: boolean, requireLossless = false) => {
   const diskStat = await fsPromises.stat(path.resolve(pathname))
   if (diskStat.size > LARGE_FILE_UNBUFFERED_OPEN_MAX_BYTES) throw new DocumentFileError(t('largeFile.unbufferedOpenLimit'))
-  const streamed = diskStat.size >= diskVideoThreshold ? await readVideoMarkdown(pathname) : null
+  const streamed = diskStat.size >= diskVideoThreshold && !isCodePath(pathname) ? await readVideoMarkdown(pathname) : null
   const buffer = streamed?.buffer ?? await fsPromises.readFile(pathname)
 
   const wideEncoding = streamed?.wideEncoding

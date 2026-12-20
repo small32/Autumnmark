@@ -1,6 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import { isFile, isFile2, isSymbolicLink } from './index'
+import { isCodePath } from '@shared/sourceView'
 import { minimatch } from 'minimatch'
 
 export const MARKDOWN_EXTENSIONS: readonly string[] = Object.freeze([
@@ -125,18 +126,19 @@ export const isImageFile = (filepath: string): boolean => {
   return !!ext && IMAGE_EXTENSIONS.includes(ext) && isFile(filepath)
 }
 
-/**
- * Returns true if the path is a markdown file or symbolic link to one.
- */
-export const isMarkdownFile = (filepath: string): boolean => {
+function matchesFile(filepath: string, matches: (path: string) => boolean): boolean {
   if (!isFile2(filepath)) return false
 
   if (isSymbolicLink(filepath)) {
     const targetPath = path.resolve(path.dirname(filepath), fs.readlinkSync(filepath))
-    return isFile(targetPath) && hasMarkdownExtension(targetPath)
+    return isFile(targetPath) && matches(targetPath)
   }
-  return hasMarkdownExtension(filepath)
+  return matches(filepath)
 }
+
+export const isMarkdownFile = (filepath: string): boolean => matchesFile(filepath, hasMarkdownExtension)
+
+export const isCodeFile = (filepath: string): boolean => isCodePath(filepath) && matchesFile(filepath, isCodePath)
 
 export const isSamePathSync = (
   pathA: string,

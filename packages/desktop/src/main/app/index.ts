@@ -630,19 +630,15 @@ class App {
       }
     )
     onInternalChannel('app-open-files-by-id', (windowId: number, fileList: string[]) => {
-      const openFilesInNewWindow = this._accessor.preferences.getItem<boolean>('openFilesInNewWindow')
-      if (openFilesInNewWindow) {
-        this._createEditorWindow(null, fileList)
+      const paths = fileList.map(p => normalizeMarkdownPath(p))
+        .filter((i): i is PathInfo => i !== null && !i.isDir)
+        .map(i => i.path)
+      if (!paths.length) return
+      if (this._accessor.preferences.getItem<boolean>('openFilesInNewWindow')) {
+        this._createEditorWindow(null, paths)
       } else {
         const editor = this._windowManager.get(windowId) as EditorWindow | undefined
-        if (editor) {
-          editor.openTabsFromPaths(
-            fileList
-              .map((p) => normalizeMarkdownPath(p))
-              .filter((i): i is PathInfo => i !== null && !i.isDir)
-              .map((i) => i.path)
-          )
-        }
+        editor?.openTabsFromPaths(paths)
       }
     })
 

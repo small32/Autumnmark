@@ -6,6 +6,7 @@ import { parse, compileScript } from 'vue/compiler-sfc'
 import ts from 'typescript'
 import { computed, ref, shallowRef } from 'vue'
 import { MarkdownParserWorker } from '@/services/markdownParserWorker'
+import { codeLanguageForPath, isCodeMode, usesSourceView } from '@shared/sourceView'
 import {
   scrollSourceEditorToLine
 } from '@/util/sourceModeToc'
@@ -65,7 +66,7 @@ const loadComponent = (deps: Record<string, unknown>) => {
     'exports',
     'module',
     `const { _defineComponent, computed, ref, shallowRef, watch, onMounted, onBeforeUnmount, nextTick,
-      useEditorStore, usePreferencesStore, storeToRefs, codeMirror,
+      useEditorStore, usePreferencesStore, storeToRefs, codeMirror, codeLanguageForPath, isCodeMode, usesSourceView,
       setCursorAtFirstLine, setTextDirection, getWordCount, adjustCursor, bus,
       oneDarkThemes, railscastsThemes,  scrollSourceEditorToLine,
       registerSourceView, captureSourceHistory, restoreSourceHistory, MarkdownParserWorker, createSourceFormatToolbar } = __deps
@@ -93,7 +94,8 @@ const makeDeps = (over: Record<string, unknown> = {}) => ({
   onBeforeUnmount: () => {},
   nextTick: () => Promise.resolve(),
   useEditorStore: () => ({ LISTEN_FOR_CONTENT_CHANGE: () => {} }),
-  usePreferencesStore: () => ({}),
+  codeLanguageForPath, isCodeMode, usesSourceView,
+  usePreferencesStore: () => ({ isSourceMode: true }),
   storeToRefs: () => ({ theme: ref(''), sourceCode: ref(true), currentFile: ref(null) }),
   codeMirror: () => ({}),
   setCursorAtFirstLine: vi.fn(),
@@ -136,6 +138,14 @@ const bootHandler = (cm: StubCM, deps: Record<string, unknown> = makeDeps()) => 
 }
 
 describe('sourceCode handleImageAction', () => {
+  it('keeps Markdown image syntax literal inside code files', () => {
+    const text = 'icon = "![abc123](old.png)"'
+    const cm = makeCM(text, null, null)
+    const deps = makeDeps({ storeToRefs: () => ({ currentFile: ref({ pathname: 'demo.py' }) }) })
+    bootHandler(cm, deps)({ id: 'abc123', result: 'new.png', alt: 'cat' })
+    expect(cm.getValue()).toBe(text)
+  })
+
   it('rewrites ![id](old) to ![alt](result) on the matched line', () => {
     const cm = makeCM('![abc123](old.png) tail', { line: 0, ch: 0 }, { line: 0, ch: 0 })
     bootHandler(cm)({ id: 'abc123', result: 'new.png', alt: 'cat' })

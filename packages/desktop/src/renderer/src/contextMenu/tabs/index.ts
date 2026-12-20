@@ -12,6 +12,7 @@ import { t } from '../../i18n'
 import { popupContextMenu } from '../popupMenu'
 import { getFileLocationMenuItems } from '../fileLocation'
 import { batchMediaMenuItem } from '../batchMedia'
+import { isCodePath } from '@shared/sourceView'
 
 type MenuItemShape = {
   type?: string
@@ -66,6 +67,6 @@ export const showContextMenu = (event: ContextMenuClickEvent, tab: TabLike): voi
     { ...getCopyPath(), enabled }
   ].map((item) => wrapClick(item as MenuItemShape, tab.id))
 
-  const media = tab.pathname ? [{ ...batchMediaMenuItem({ pathname: tab.pathname }), enabled: !tab.readOnly && !tab.modeChanging }] : []
+  const media = tab.pathname && !isCodePath(tab.pathname) ? [{ ...batchMediaMenuItem({ pathname: tab.pathname }), enabled: !tab.readOnly && !tab.modeChanging }] : []
   popupContextMenu([...items, ...media, ...getFileLocationMenuItems(tab)], { x: event.clientX, y: event.clientY })
 }

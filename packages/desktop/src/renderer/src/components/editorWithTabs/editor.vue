@@ -193,6 +193,7 @@ import {
 import { applyMarkdownEdits, type EditMarkdown } from '@shared/markdownEdits'
 import { LARGE_FILE_CLIPBOARD_LIMIT_MIB } from '@shared/largeFile'
 import type { IFileState } from '@shared/types/files'
+import { isCodePath, usesSourceView } from '@shared/sourceView'
 import { usesMarkdownViewport } from '@shared/types/files'
 import { popupContextMenu, type ContextMenuItem } from '../../contextMenu/popupMenu'
 import { getDocumentLocationMenuItems } from '../../contextMenu/fileLocation'
@@ -307,7 +308,7 @@ const {
 } = storeToRefs(preferencesStore)
 
 const { currentFile, tabs } = storeToRefs(editorStore)
-const sourceCode = computed(() => sourceCodePreference.value && !currentFile.value?.readOnly)
+const sourceCode = computed(() => usesSourceView(currentFile.value, sourceCodePreference.value))
 const typewriter = computed(() => typewriterPreference.value && !currentFile.value?.readOnly)
 const focus = computed(() => focusPreference.value && !currentFile.value?.readOnly)
 let loadingContent = false
@@ -407,7 +408,7 @@ const largeViewport = new LargeFileViewport({
     }
   },
   sourceMode: () => sourceCode.value,
-  splitMode: () => preferencesStore.editorLayout === 'split',
+  splitMode: () => preferencesStore.editorLayout === 'split' && !isCodePath(currentFile.value?.pathname),
   rememberScrollPosition: () => preferencesStore.rememberDocumentScrollPosition,
   showSource: view => emit('largeFileSourceWindow', view),
   updateSourceSyntax: (id, revision, syntax) => emit('largeFileSourceSyntax', id, revision, syntax),
@@ -2200,7 +2201,7 @@ const setMarkdownToEditor = (payload: unknown) => {
     captureBlockViews()
     const targetId = id ?? currentFile.value?.id ?? null
     const nextMarkdown = newMarkdown ?? ''
-    deferredWysiwyg = sourceCode.value && nextMarkdown.length >= LARGE_TAB_MARKDOWN_CHARS
+    deferredWysiwyg = isCodePath(currentFile.value?.pathname) || (sourceCode.value && nextMarkdown.length >= LARGE_TAB_MARKDOWN_CHARS)
     if (deferredWysiwyg) {
       renderedDocumentId = null
       lastWysiwygDocumentId = targetId
@@ -2281,7 +2282,7 @@ const handleFileChange = (payload: unknown) => {
     reason === 'source-handoff' ||
     (isIndexCursor(muyaIndexCursor) && !newCursor && payloadHistory == null)
   // In source-code mode the WYSIWYG editor stays hidden; skip rebuilding it until exiting source mode.
-  if (sourceCode.value && !isSourceModeHandoff) {
+  if (isCodePath(currentFile.value?.pathname) || (sourceCode.value && !isSourceModeHandoff)) {
     renderedDocumentId = null
     return
   }
@@ -2629,7 +2630,7 @@ onMounted(() => {
   Muya.use(TableDragBar)
   Muya.use(TableRowColumMenu)
 
-  deferredWysiwyg = sourceCode.value && (props.markdown?.length ?? 0) >= LARGE_TAB_MARKDOWN_CHARS
+  deferredWysiwyg = isCodePath(currentFile.value?.pathname) || (sourceCode.value && (props.markdown?.length ?? 0) >= LARGE_TAB_MARKDOWN_CHARS)
   const options: Partial<IMuyaOptions> = {
     focusMode: focus.value,
     markdown: deferredWysiwyg || usesMarkdownViewport(currentFile.value) ? '' : props.markdown,

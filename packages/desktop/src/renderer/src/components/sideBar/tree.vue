@@ -227,6 +227,7 @@
 <script setup lang="ts">
 import { ref, computed, provide, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { storeToRefs } from 'pinia'
+import { isCodePath } from '@shared/sourceView'
 import { useProjectStore } from '@/store/project'
 import { useEditorStore } from '@/store/editor'
 import { useLayoutStore } from '@/store/layout'
@@ -451,7 +452,20 @@ const revealPath = async (
   if (!force && !preferencesStore.autoRevealInSidebar) return
   const root = projectStore.FIND_ROOT(pathname)
   if (!root || root.status !== 'ready') return
-  const node = projectStore.FIND_TREE_NODE(pathname)
+  let node = projectStore.FIND_TREE_NODE(pathname)
+  // Code files stay out of the tree. Keep the original reveal target for watcher retries.
+  if (force && !node && isCodePath(pathname)) {
+    let folder = window.path.dirname(projectStore.TREE_PATH(pathname))
+    while (!node && folder !== root.pathname) {
+      node = projectStore.FIND_TREE_NODE(folder)
+      const parent = window.path.dirname(folder)
+      if (parent === folder) break
+      folder = parent
+    }
+    node ??= root.tree
+    pathname = node.pathname
+    if (node.isDirectory && node.isCollapsed) projectStore.SET_FOLDER_COLLAPSED(node, false)
+  }
   if (!node) return
   if (root.tree.isCollapsed) {
     if (!force) return

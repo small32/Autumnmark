@@ -9,6 +9,7 @@ import {
 } from '@muyajs/core'
 import { getMarkdownToStateOptions, type IParsedMarkdown } from '@muyajs/core/state/markdownToState'
 import type { IFileState } from '@shared/types/files'
+import { isCodePath } from '@shared/sourceView'
 import { MarkdownParserWorker } from './markdownParserWorker'
 import { markTabPrewarmed } from './tabSwitchPerf'
 
@@ -410,7 +411,7 @@ export class TabPrewarmScheduler {
   }
 
   private _supportsTab(tab: IFileState): boolean {
-    return !this._host.preview || (!tab.readOnly && !tab.modeChanging)
+    return !isCodePath(tab.pathname) && (!this._host.preview || (!tab.readOnly && !tab.modeChanging))
   }
 
   private _matchesTab(options: IPrewarmDocumentOptions): boolean {
