@@ -726,6 +726,7 @@
         "topFormatToolbar": "Barra de formatação superior",
         "topFormatToolbarNote": "Começa recolhida. Clique na seta acima do editor para expandi-la. Desative a opção para ocultar a barra e a seta.",
         "formatToolbar": {
+          "scale": "Redimensionar imagem",
           "fontSizePresets": "Tamanhos de fonte predefinidos",
           "fontSizeHint": "Introduza um tamanho positivo em px, pt, em, rem ou %. Sem unidade, utiliza-se px. Limpe o campo para repor o tamanho predefinido.",
           "expand": "Expandir barra de formatação",

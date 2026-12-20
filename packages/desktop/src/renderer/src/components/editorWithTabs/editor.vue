@@ -637,7 +637,20 @@ const showDocumentBackgroundMenu = (event: MouseEvent): void => {
     const { id, pathname } = tab
     const current = () => currentFile.value?.id === id && currentFile.value.pathname === pathname &&
       !currentFile.value.readOnly && !sourceCode.value && linked.current()
-    popupContextMenu([{ type: 'separator' }, {
+    const picture = event.target instanceof HTMLImageElement ? event.target : null
+    const size = picture?.getBoundingClientRect()
+    const scaleMenu = size && size.width && size.height ? [{
+      label: t('preferences.editor.layout.formatToolbar.scale'),
+      submenu: [50, 75, 125, 150, 200].map(percent => ({
+        label: `${percent}%`,
+        click: () => {
+          if (!current() || !picture?.isConnected || tab.largeFileSaving || tab.bufferedHistoryRebasing) return
+          const scaled = (pixels: number) => Math.max(1, Math.round(pixels * percent / 100))
+          linked.resize(scaled(size.width), picture.hasAttribute('height') ? scaled(size.height) : undefined)
+        }
+      }))
+    }] : []
+    popupContextMenu([{ type: 'separator' }, ...scaleMenu, {
       id: 'embedLinkedImage',
       label: t('embeddedImage.toEmbedded'),
       click: async() => {

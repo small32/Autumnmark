@@ -265,6 +265,25 @@ test('resizes an embedded picture from either edge without opening its preview',
   }
 })
 
+test('scales a linked picture from its context menu and undoes the change', async() => {
+  const filePath = test.info().outputPath('scale.md')
+  writeFileSync(test.info().outputPath('leaf.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="150"/>')
+  writeFileSync(filePath, '![leaf](leaf.svg)')
+  const { app, page } = await launchWithDoc(filePath, { preferences: { language: 'en' } })
+  try {
+    const image = page.locator('.mu-inline-image img')
+    await expect(image).toHaveJSProperty('naturalWidth', 300)
+    await selectImageAction(app, image, '50%')
+    await expect(image).toHaveAttribute('width', '150')
+    await clickMenuById(app, 'fileSaveMenuItem')
+    await expect.poll(() => readFileSync(filePath, 'utf8')).toContain('width="150"')
+    await clickMenuById(app, 'undoMenuItem')
+    await expect(image).not.toHaveAttribute('width', '150')
+  } finally {
+    await app.close()
+  }
+})
+
 test('aligns mixed pictures at the top and resizes a linked picture on hover alone', async() => {
   const filePath = test.info().outputPath('pictures.md')
   writeFileSync(test.info().outputPath('leaf.png'), Buffer.from(png, 'base64'))

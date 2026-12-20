@@ -726,6 +726,7 @@
         "topFormatToolbar": "Barra di formattazione superiore",
         "topFormatToolbarNote": "La barra è inizialmente compressa. Fai clic sulla freccia sopra l’editor per espanderla. Disattiva l’opzione per nascondere la barra e la freccia.",
         "formatToolbar": {
+          "scale": "Ridimensiona immagine",
           "fontSizePresets": "Dimensioni predefinite del carattere",
           "fontSizeHint": "Inserisci una dimensione positiva in px, pt, em, rem o %. Senza unità si usano i px. Svuota il campo per ripristinare la dimensione predefinita.",
           "expand": "Espandi la barra di formattazione",

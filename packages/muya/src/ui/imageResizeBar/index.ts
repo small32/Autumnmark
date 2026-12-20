@@ -13,7 +13,7 @@ import './index.css';
 
 const VERTICAL_BAR = ['left', 'right'];
 
-const CIRCLE_RADIO = 5;
+const HANDLE_RADIUS = 7;
 const BAR_HEIGHT = 50;
 const FULL_WIDTH_SNAP_PX = 2;
 
@@ -68,6 +68,7 @@ export class ImageResizeBar {
         explicitHeight: boolean;
         wrapper: HTMLElement | null;
         initialFullWidth: boolean;
+        initialStyleWidth: string;
         initialWidthAttr: string | null;
         initialHeightAttr: string | null;
         lastX?: number;
@@ -118,6 +119,10 @@ export class ImageResizeBar {
                 ? target
                 : target.closest('.mu-embedded-picture-surface')?.querySelector('img');
             if (picture && domNode.contains(picture) && !this.muya.isReadOnly) {
+                // Keep the selection bar when hovering a picture already inside
+                // the referenced container instead of re-showing it in hover mode.
+                if (this._reference?.contains(picture) && !(this._reference instanceof HTMLImageElement))
+                    return;
                 const commit = embeddedImageWidths.get(picture) ?? linkedImageAt(this.muya, picture)?.resize;
                 if (commit) {
                     this._show(picture, commit);
@@ -191,6 +196,9 @@ export class ImageResizeBar {
     }
 
     private _createElements() {
+        const outline = document.createElement('div');
+        outline.className = 'image-outline';
+        this._container.appendChild(outline);
         VERTICAL_BAR.forEach((c) => {
             const bar = document.createElement('div');
             bar.classList.add('bar');
@@ -222,12 +230,17 @@ export class ImageResizeBar {
         // The overlay lives under document.body, outside the editor's overflow clip.
         this._container.style.top = `${viewportTop}px`;
         this._container.style.bottom = `${window.innerHeight - viewportBottom}px`;
+        const outline = this._container.querySelector<HTMLElement>('.image-outline')!;
+        outline.style.left = `${rect.left}px`;
+        outline.style.top = `${top - viewportTop}px`;
+        outline.style.width = `${rect.width}px`;
+        outline.style.height = `${bottom - top}px`;
         let height = Math.min(BAR_HEIGHT, viewportBottom - viewportTop);
         if (compact || top > rect.top || bottom < rect.bottom)
             height = Math.min(height, bottom - top);
         const barTop = Math.min(Math.max(viewportTop, (top + bottom - height) / 2), viewportBottom - height);
         // Tiny pictures still need a click target between their two handles.
-        const overlap = rect.width < 4 * CIRCLE_RADIO ? 0 : CIRCLE_RADIO;
+        const overlap = rect.width < 4 * HANDLE_RADIUS ? 0 : HANDLE_RADIUS;
         VERTICAL_BAR.forEach((c) => {
             const bar: HTMLDivElement = this._container.querySelector(`.${c}`)!;
             bar.style.height = `${height}px`;
@@ -235,7 +248,7 @@ export class ImageResizeBar {
 
             switch (c) {
                 case 'left':
-                    bar.style.left = `${rect.left - 2 * CIRCLE_RADIO + overlap}px`;
+                    bar.style.left = `${rect.left - 2 * HANDLE_RADIUS + overlap}px`;
                     break;
 
                 case 'right':
@@ -275,6 +288,7 @@ export class ImageResizeBar {
             explicitHeight: image.hasAttribute('height'),
             wrapper,
             initialFullWidth: fullWidthTarget.classList.contains('mu-image-full-width'),
+            initialStyleWidth: image.style.width,
             initialWidthAttr: image.getAttribute('width'),
             initialHeightAttr: image.getAttribute('height'),
             peers: picturesOnRow(image, rect.top),
@@ -375,6 +389,8 @@ export class ImageResizeBar {
     private _setDisplayWidth(image: HTMLImageElement, width: TImageWidth) {
         const fullWidthTarget = this._dragStart?.wrapper ?? image;
         this._width = width;
+        // A fallback width on an unsized SVG takes precedence over the width attribute.
+        image.style.removeProperty('width');
         if (width === '100%') {
             fullWidthTarget.classList.add('mu-image-full-width');
             image.setAttribute('width', '100%');
@@ -399,6 +415,7 @@ export class ImageResizeBar {
         if (!image || !dragStart)
             return;
         const fullWidthTarget = dragStart.wrapper ?? image;
+        image.style.width = dragStart.initialStyleWidth;
         fullWidthTarget.classList.toggle('mu-image-full-width', dragStart.initialFullWidth);
         if (dragStart.initialWidthAttr === null)
             image.removeAttribute('width');
@@ -483,8 +500,7 @@ export class ImageResizeBar {
         this._movingAnchor = null;
         this._reference = null;
         this._commitWidth = null;
-        const circles = this._container.querySelectorAll('.bar');
-        Array.from(circles).forEach(c => c.remove());
+        this._container.replaceChildren();
         this._status = false;
         eventCenter.emit('muya-float', this, false);
     }

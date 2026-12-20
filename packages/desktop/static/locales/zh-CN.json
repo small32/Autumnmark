@@ -726,6 +726,7 @@
         "topFormatToolbar": "顶部格式工具栏",
         "topFormatToolbarNote": "默认收起，点击编辑器顶部的小箭头展开。关闭后会隐藏工具栏和箭头。",
         "formatToolbar": {
+          "scale": "缩放图片",
           "fontSizePresets": "常用字号",
           "fontSizeHint": "输入正数字号，可用 px、pt、em、rem 或 %。只填数字时使用 px，清空可恢复默认字号。",
           "expand": "展开格式工具栏",

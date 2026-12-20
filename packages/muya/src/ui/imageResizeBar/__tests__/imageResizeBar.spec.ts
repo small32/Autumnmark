@@ -84,6 +84,24 @@ describe('image resize bar after its image is removed', () => {
         expect(document.querySelectorAll('.mu-transformer .bar')).toHaveLength(0);
     });
 
+    it('previews width over an inline fallback and restores it on cancellation', () => {
+        vi.useFakeTimers();
+        const eventCenter = setup();
+        const reference = imageContainer();
+        const image = reference.querySelector('img')!;
+        image.style.width = '300px';
+        selectImage(eventCenter, { block: {}, reference, imageInfo: {} });
+        vi.runAllTimers();
+        const handle = document.querySelector<HTMLElement>('.mu-transformer .bar.right')!;
+        handle.dispatchEvent(mouseEvent('mousedown', 0));
+        document.dispatchEvent(mouseMove(100));
+        expect(image.style.width).toBe('');
+        expect(image.getAttribute('width')).toBe('100');
+        selectImage(eventCenter, { reference: null });
+        expect(image.style.width).toBe('300px');
+        expect(image.hasAttribute('width')).toBe(false);
+    });
+
     it('stops following the mouse when hidden in the middle of a drag', () => {
         vi.useFakeTimers();
         const eventCenter = setup();

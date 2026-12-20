@@ -726,6 +726,7 @@
         "topFormatToolbar": "Obere Formatierungsleiste",
         "topFormatToolbarNote": "Die Leiste ist zunächst eingeklappt. Klicke auf den Pfeil über dem Editor, um sie zu öffnen. Beim Deaktivieren werden Leiste und Pfeil ausgeblendet.",
         "formatToolbar": {
+          "scale": "Bild skalieren",
           "fontSizePresets": "Voreingestellte Schriftgrößen",
           "fontSizeHint": "Positive Größe in px, pt, em, rem oder % eingeben. Ohne Einheit gilt px. Das Feld leeren, um den Standard wiederherzustellen.",
           "expand": "Formatierungsleiste ausklappen",

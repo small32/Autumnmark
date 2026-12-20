@@ -726,6 +726,7 @@
         "topFormatToolbar": "Top formatting toolbar",
         "topFormatToolbarNote": "Starts collapsed. Click the arrow above the editor to expand it. Turning this off hides the toolbar and the arrow.",
         "formatToolbar": {
+          "scale": "Scale image",
           "fontSizePresets": "Font size presets",
           "fontSizeHint": "Enter a positive size in px, pt, em, rem or %. A number alone uses px. Clear the field to restore the default.",
           "expand": "Expand formatting toolbar",

@@ -726,6 +726,7 @@
         "topFormatToolbar": "Bovenste opmaakbalk",
         "topFormatToolbarNote": "De balk is standaard ingeklapt. Klik op de pijl boven de editor om hem uit te klappen. Schakel deze optie uit om de balk en de pijl te verbergen.",
         "formatToolbar": {
+          "scale": "Afbeelding schalen",
           "fontSizePresets": "Vooraf ingestelde lettergroottes",
           "fontSizeHint": "Voer een positieve grootte in px, pt, em, rem of % in. Zonder eenheid wordt px gebruikt. Maak het veld leeg om de standaardgrootte te herstellen.",
           "expand": "Opmaakbalk uitklappen",

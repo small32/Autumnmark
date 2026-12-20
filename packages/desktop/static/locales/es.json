@@ -726,6 +726,7 @@
         "topFormatToolbar": "Barra de formato superior",
         "topFormatToolbarNote": "Empieza plegada. Haz clic en la flecha sobre el editor para desplegarla. Al desactivarla se ocultan la barra y la flecha.",
         "formatToolbar": {
+          "scale": "Cambiar tamaño de imagen",
           "fontSizePresets": "Tamaños de letra predefinidos",
           "fontSizeHint": "Introduce un tamaño positivo en px, pt, em, rem o %. Sin unidad se usa px. Vacía el campo para volver al tamaño predeterminado.",
           "expand": "Desplegar la barra de formato",

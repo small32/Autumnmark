@@ -726,6 +726,7 @@
         "topFormatToolbar": "上部の書式ツールバー",
         "topFormatToolbarNote": "初期状態では折りたたまれています。エディター上部の矢印をクリックすると展開できます。この設定をオフにするとツールバーと矢印が非表示になります。",
         "formatToolbar": {
+          "scale": "画像の拡大・縮小",
           "fontSizePresets": "定型の文字サイズ",
           "fontSizeHint": "正の数を入力してください。単位は px、pt、em、rem、% が使えます。単位を省くと px になり、空欄にすると既定のサイズに戻ります。",
           "expand": "書式ツールバーを展開",

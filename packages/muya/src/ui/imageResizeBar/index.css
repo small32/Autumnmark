@@ -1,14 +1,26 @@
+.mu-transformer .image-outline {
+    position: absolute;
+
+    box-sizing: border-box;
+
+    border: 1px solid var(--theme-color);
+
+    /* Visual-only overlay laid over the picture; the container does not disable
+       pointer events, so the outline must opt out to let clicks reach the image. */
+    pointer-events: none;
+}
+
 .mu-transformer .bar {
     position: absolute;
 
     display: inline-block;
     box-sizing: border-box;
-    width: 10px;
+    width: 14px;
     height: 50px;
 
     background: var(--theme-color);
     border: 2px solid var(--editor-bg-color);
-    border-radius: 5px;
+    border-radius: 7px;
     box-shadow: 0 2px 2px 0 rgb(0 0 0 / 15%);
 }
 

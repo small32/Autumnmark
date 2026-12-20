@@ -726,6 +726,7 @@
         "topFormatToolbar": "상단 서식 도구 모음",
         "topFormatToolbarNote": "기본적으로 접혀 있습니다. 편집기 위의 화살표를 클릭하면 펼쳐집니다. 이 설정을 끄면 도구 모음과 화살표가 숨겨집니다.",
         "formatToolbar": {
+          "scale": "이미지 크기 조절",
           "fontSizePresets": "글자 크기 목록",
           "fontSizeHint": "px, pt, em, rem 또는 % 단위로 양수를 입력하세요. 숫자만 입력하면 px가 적용됩니다. 기본 크기로 되돌리려면 입력란을 비우세요.",
           "expand": "서식 도구 모음 펼치기",

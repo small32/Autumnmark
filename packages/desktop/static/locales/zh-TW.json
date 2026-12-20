@@ -726,6 +726,7 @@
         "topFormatToolbar": "頂部格式工具列",
         "topFormatToolbarNote": "預設收合，點按編輯器頂部的小箭頭即可展開。關閉後會隱藏工具列和箭頭。",
         "formatToolbar": {
+          "scale": "縮放圖片",
           "fontSizePresets": "常用字級",
           "fontSizeHint": "輸入正數字級，可用 px、pt、em、rem 或 %。只填數字時使用 px，清空可恢復預設字級。",
           "expand": "展開格式工具列",

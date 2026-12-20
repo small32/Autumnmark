@@ -726,6 +726,7 @@
         "topFormatToolbar": "Üst biçimlendirme araç çubuğu",
         "topFormatToolbarNote": "Araç çubuğu başlangıçta daraltılmıştır. Genişletmek için düzenleyicinin üzerindeki oku tıklayın. Ayarı kapattığınızda araç çubuğu ve ok gizlenir.",
         "formatToolbar": {
+          "scale": "Görseli ölçekle",
           "fontSizePresets": "Hazır yazı tipi boyutları",
           "fontSizeHint": "px, pt, em, rem veya % cinsinden pozitif bir boyut girin. Birim girilmezse px kullanılır. Varsayılan boyuta dönmek için alanı boşaltın.",
           "expand": "Biçimlendirme araç çubuğunu aç",

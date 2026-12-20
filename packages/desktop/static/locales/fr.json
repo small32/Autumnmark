@@ -726,6 +726,7 @@
         "topFormatToolbar": "Barre de mise en forme supérieure",
         "topFormatToolbarNote": "Elle est repliée par défaut. Cliquez sur la flèche au-dessus de l’éditeur pour la déployer. Désactivez cette option pour masquer la barre et la flèche.",
         "formatToolbar": {
+          "scale": "Redimensionner l’image",
           "fontSizePresets": "Tailles de police prédéfinies",
           "fontSizeHint": "Saisissez une taille positive en px, pt, em, rem ou %. Sans unité, la taille est en px. Videz le champ pour rétablir la taille par défaut.",
           "expand": "Déployer la barre de mise en forme",
