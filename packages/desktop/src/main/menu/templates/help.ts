@@ -14,6 +14,13 @@ export default function(): MenuItemConstructorOptions {
       }
     },
     {
+      id: 'whatsNewMenuItem',
+      label: t('menu.help.whatsNew'),
+      click(_menuItem, browserWindow) {
+        actions.showReleaseNotice(browserWindow as BrowserWindow | undefined)
+      }
+    },
+    {
       label: t('menu.help.changelog'),
       click() {
         shell.openExternal(`${GITHUB_REPO_URL}/releases`)

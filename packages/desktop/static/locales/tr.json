@@ -176,6 +176,7 @@
     "help": {
       "help": "Yardım",
       "markdownReference": "Markdown Başvurusu",
+      "whatsNew": "Yenilikler",
       "changelog": "Değişiklik Günlüğü",
       "askQuestion": "Soru Sor",
       "reportBug": "Hata Bildir",

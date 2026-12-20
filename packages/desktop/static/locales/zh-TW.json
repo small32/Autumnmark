@@ -176,6 +176,7 @@
     "help": {
       "help": "說明",
       "markdownReference": "Markdown 參考",
+      "whatsNew": "查看更新說明",
       "changelog": "更新日誌",
       "askQuestion": "提問",
       "reportBug": "回報錯誤",

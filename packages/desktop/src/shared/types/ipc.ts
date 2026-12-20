@@ -57,8 +57,10 @@ export type SaveDocumentResult =
   | { status: 'canceled' | 'failed' }
 
 import type { StateIpcInvokeChannels, StateIpcMainEvents } from './applicationState'
+import type { StartupReleaseNoticePayload } from '../releaseNotice'
 
 export interface IpcInvokeChannels extends StateIpcInvokeChannels {
+  'mt::release-notice::consume-startup': { args: []; ret: StartupReleaseNoticePayload | null }
   'mt::theme::open': { args: [id: string, editing: boolean]; ret: void }
   'mt::theme::catalog': { args: [refresh: boolean]; ret: ThemeCatalogSnapshot }
   'mt::theme::preview': { args: [id: string, revision: number]; ret: LocalTheme }
@@ -274,6 +276,7 @@ export interface IpcMainEventChannels extends StateIpcMainEvents {
   'language-changed': [language: string]
   'mt::update-state': [state: UpdateState, showDialog?: boolean]
   'mt::about-dialog': []
+  'mt::open-release-notice': [payload: StartupReleaseNoticePayload]
   'mt::cm-copy-alternate-newlines': []
   'mt::cm-copy-as-html': []
   'mt::cm-copy-as-rich': []

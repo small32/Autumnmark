@@ -176,6 +176,7 @@
     "help": {
       "help": "ヘルプ",
       "markdownReference": "Markdown リファレンス",
+      "whatsNew": "新機能と変更点",
       "changelog": "更新履歴",
       "askQuestion": "質問する",
       "reportBug": "バグの報告",

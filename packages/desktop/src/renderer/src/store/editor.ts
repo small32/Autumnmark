@@ -29,6 +29,7 @@ import type { BufferedOutlineStatus } from '@shared/bufferedOutline'
 import { bufferedMarkdownEncoding } from '@shared/largeFile'
 import { outlineItemForDisplay, VIRTUAL_OUTLINE_MIN_ITEMS } from '@/util/virtualOutline'
 import type { SaveDocumentResult } from '@shared/types/ipc'
+import type { StartupReleaseNoticePayload } from '@shared/releaseNotice'
 import type { BufferedPdfRequest } from '@shared/types/pdfExport'
 import { LARGE_TAB_MARKDOWN_CHARS } from '@/services/tabPrewarm'
 import {
@@ -216,7 +217,7 @@ export const useEditorStore = defineStore('editor', {
   actions: {
     async SET_READ_ONLY(tabId: string, value: boolean): Promise<void> {
       const tab = this.tabs.find((item) => item.id === tabId)
-      if (!tab || tab.modeChanging || tab.readOnly === value) return
+      if (!tab || tab.isReleaseNotice || tab.modeChanging || tab.readOnly === value) return
       tab.modeChanging = true
       const timer = autoSaveTimers.get(tabId)
       if (timer) clearTimeout(timer)
@@ -985,6 +986,9 @@ export const useEditorStore = defineStore('editor', {
             fileState
           window.DIRNAME = pathname ? window.path.dirname(pathname) : ''
           if (usesMarkdownViewport(fileState)) {
+            // Closing a transient tab leaves the successor's read-only state unapplied
+            // unless it is re-asserted here; the release notice tab relies on this.
+            applyReadOnly(fileState.readOnly)
             this.UPDATE_TOC([])
           } else {
             bus.emit('file-changed', {
@@ -1238,6 +1242,35 @@ export const useEditorStore = defineStore('editor', {
     NEW_UNTITLED_TAB({ markdown = '', selected = true }: { markdown?: string; selected?: boolean }): void {
       const session = getSessionActions()
       if (session) void session.create(markdown, selected).catch(console.error)
+    },
+
+    OPEN_RELEASE_NOTICE_TAB(payload: StartupReleaseNoticePayload): void {
+      const existing = this.tabs.find((tab) => tab.isReleaseNotice)
+      if (existing) {
+        existing.filename = payload.title
+        existing.markdown = payload.markdown
+        if (payload.selected !== false && this.currentFile?.id !== existing.id) {
+          this.UPDATE_CURRENT_FILE(existing)
+        }
+        return
+      }
+      const file = createDocumentState(
+        {
+          filename: payload.title,
+          pathname: '',
+          markdown: payload.markdown,
+          readOnly: true,
+          isSaved: true,
+          isReleaseNotice: true
+        },
+        `release-notice-${payload.version}`
+      )
+      if (payload.selected !== false) {
+        this.UPDATE_CURRENT_FILE(file)
+      } else {
+        this.tabs.push(file)
+        this.updateTabIdToIndex()
+      }
     },
 
     SET_SAVE_STATUS_WHEN_REMOVE({ pathname }: { pathname: string }): void {

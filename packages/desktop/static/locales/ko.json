@@ -176,6 +176,7 @@
     "help": {
       "help": "도움말",
       "markdownReference": "마크다운 참조",
+      "whatsNew": "새로운 기능",
       "changelog": "변경 로그",
       "askQuestion": "질문하기",
       "reportBug": "버그 신고",

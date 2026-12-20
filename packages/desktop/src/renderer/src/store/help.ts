@@ -46,6 +46,7 @@ export const getOptionsFromState = (file: IFileState): SaveFormatState => ({
 
 const documentStateKeys = [
   'readOnly',
+  'isReleaseNotice',
   'diskMissing',
   'diskConflict',
   'isPendingCreation',

@@ -32,6 +32,7 @@ class DataCenter extends TypedEmitter<DataCenterEvents> {
   private readonly _defaults: Record<string, unknown>
   // Unavailable storage uses detached defaults without allowing writes to replace the original.
   private readonly _store: Store<Record<string, unknown>> | null = null
+  public readonly hadExistingStore: boolean
 
   constructor(paths: DataCenterPaths) {
     super()
@@ -42,9 +43,11 @@ class DataCenter extends TypedEmitter<DataCenterEvents> {
       screenshotFolderPath: path.join(userDataPath, 'screenshot'),
       webImages: [],
       cloudImages: [],
+      lastSeenReleaseNoticeVersion: '',
       currentUploader: 'picgo'
     }
     const hasDataCenterFile = fs.existsSync(path.join(dataCenterPath, `${DATA_CENTER_NAME}.json`))
+    this.hadExistingStore = hasDataCenterFile
     try {
       const store = new Store<Record<string, unknown>>({
         schema: schema as Schema<Record<string, unknown>>,
@@ -63,6 +66,10 @@ class DataCenter extends TypedEmitter<DataCenterEvents> {
       log.error('DataCenter is unavailable; using read-only defaults', error)
     }
     this._listenForIpcMain()
+  }
+
+  isWritable(): boolean {
+    return this._store !== null
   }
 
   async getAll(): Promise<Record<string, unknown>> {

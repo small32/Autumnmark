@@ -53,6 +53,8 @@ export interface IFileState {
   readOnly: boolean
   // Preview navigation is transient and excluded from persisted sessions.
   isPreview: boolean
+  // Built-in release notice tabs are read-only and excluded from persisted sessions.
+  isReleaseNotice?: boolean
   modeChanging?: boolean
   // Explicitly accepted raw disk version; advances conflict checks on the next checkpoint.
   acceptedDiskSha256?: string

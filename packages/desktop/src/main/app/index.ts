@@ -25,6 +25,7 @@ import SettingWindow from '../windows/setting'
 import { setLanguage } from '../i18n'
 import { matchSupportedLanguage } from 'common/i18n'
 import { getNativeThemeSource, resolveThemeBackground } from './nativeTheme'
+import { consumeStartupReleaseNotice, sendLatestReleaseNotice } from '../releaseNotice'
 import type Accessor from './accessor'
 import type WindowManager from './windowManager'
 import type { PreparedSessionWindow } from '@shared/types/applicationState'
@@ -47,6 +48,8 @@ class App {
   private _windowManager: WindowManager
   private _themeListenerRegistered: boolean
   private _initialArgumentsConsumed = false
+  private _releaseNoticeConsumed = false
+  private _hasExplicitStartupTargets = false
   private _preparedSettings?: { window: SettingWindow; detach: () => void }
 
   constructor(accessor: Accessor, args: Partial<CliArgs>) {
@@ -302,6 +305,9 @@ class App {
   }
 
   private _startEditorWindows(paths: PathInfo[], forceNewWindow = false): void {
+    if (!this._releaseNoticeConsumed && paths.length > 0) {
+      this._hasExplicitStartupTargets = true
+    }
     const host = this._accessor.sessionHost
     void host.start(paths, prepared => this._createEditorWindow(null, [], [], {}, {}, prepared), forceNewWindow)
       .catch(error => host.report(error))
@@ -314,8 +320,8 @@ class App {
     options: Partial<BrowserWindowConstructorOptions> = {},
     fileOptions: Record<string, FileOpenOptions> = {},
     preparedSession?: PreparedSessionWindow
-  ): void {
-    if (this._accessor.sessionHost.quitting) return
+  ): EditorWindow | null {
+    if (this._accessor.sessionHost.quitting) return null
     const editor = new EditorWindow(this._accessor, preparedSession)
     const nativeWindow = editor.createWindow(
       rootDirectory,
@@ -328,6 +334,7 @@ class App {
     if (this._windowManager.windowCount === 1) {
       this._accessor.menu.setActiveWindow(nativeWindow.id)
     }
+    return editor
   }
 
   private _prepareSettingsWindow(owner: BrowserWindow): void {
@@ -518,6 +525,38 @@ class App {
     ipcMain.on('mt::get-current-language', (event) => {
       const { language } = this._accessor.preferences.getAll()
       event.reply('mt::current-language', language || 'en')
+    })
+
+    ipcMain.handle('mt::release-notice::consume-startup', async() => {
+      if (this._releaseNoticeConsumed) return null
+      this._releaseNoticeConsumed = true
+      const language = this._accessor.preferences.getItem<string>('language')
+      return consumeStartupReleaseNotice({
+        dataCenter: this._accessor.dataCenter,
+        currentVersion: app.getVersion(),
+        language,
+        hasExplicitTargets: this._hasExplicitStartupTargets,
+        safeMode: this._accessor.env.safeMode
+      })
+    })
+
+    onInternalChannel('app-open-release-notice', (win?: BrowserWindow) => {
+      const language = this._accessor.preferences.getItem<string>('language')
+      const target =
+        (win && !win.isDestroyed() ? win : null) ??
+        this._windowManager.getActiveEditor()?.browserWindow ??
+        null
+      if (target) {
+        sendLatestReleaseNotice(target, app.getVersion(), language)
+        return
+      }
+      const editor = this._createEditorWindow()
+      const nativeWindow = editor?.browserWindow
+      if (nativeWindow) {
+        nativeWindow.webContents.once('did-finish-load', () => {
+          sendLatestReleaseNotice(nativeWindow, app.getVersion(), language)
+        })
+      }
     })
 
     ipcMain.on('app-create-editor-window', () => {

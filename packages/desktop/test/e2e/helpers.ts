@@ -66,6 +66,9 @@ export interface LaunchOptions {
   preferences?: Record<string, unknown>
   // Extra files written into the throwaway user data directory before launch.
   userDataFiles?: Record<string, string>
+  // Opt in to startup release-notice tabs; disabled by default so unrelated
+  // specs that seed preferences or dataCenter.json stay deterministic.
+  enableReleaseNotice?: boolean
 }
 
 export const launchElectron = async(
@@ -96,6 +99,7 @@ export const launchElectron = async(
   const env: Record<string, string> = {}
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v
   if (options.suppressErrorDialog) env.MARKTEXT_ERROR_INTERACTION = '1'
+  if (!options.enableReleaseNotice) env.MARKTEXT_DISABLE_RELEASE_NOTICE = '1'
   env.MARKTEXT_TEST_SKILL_HOME = path.join(userDataDir, 'skill-home')
   Object.assign(env, options.env)
   const app = await _electron.launch({

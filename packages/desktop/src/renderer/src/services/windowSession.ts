@@ -12,6 +12,7 @@ import type {
 } from '@shared/types/applicationState'
 import type { IFileState } from '@shared/types/files'
 import type { SaveDocumentResult } from '@shared/types/ipc'
+import type { StartupReleaseNoticePayload } from '@shared/releaseNotice'
 import { setSessionActions, useEditorStore } from '@/store/editor'
 import { useLayoutStore } from '@/store/layout'
 import { usePreferencesStore } from '@/store/preferences'
@@ -66,6 +67,7 @@ class WindowSession {
   // subsequent in-session tab switches restore scroll/caret directly via the editor.
   private readonly _needsInitialViewRestore = new Set<string>()
   private readonly _pendingOpens: ManagedDocumentPayload[] = []
+  private _pendingReleaseNotice: StartupReleaseNoticePayload | null = null
   private readonly _schedule = debounce(() => {
     void this._flush().catch((error) => this._failure(error))
   }, 250, { maxWait: 1000 })
@@ -165,6 +167,15 @@ class WindowSession {
         void this._prepareWindowClose(request.transactionId).catch(error => this._failure(error))
       })
     )
+    this._stops.push(
+      ipc.on('mt::open-release-notice', (_event, payload) => {
+        if (this._initializing) {
+          this._pendingReleaseNotice = payload
+          return
+        }
+        this._openReleaseNotice(payload)
+      })
+    )
     setSessionActions({
       checkpoint: transactionId => this._flush(transactionId),
       scheduleCheckpoint: () => { this._schedule() },
@@ -247,6 +258,27 @@ class WindowSession {
       })
     }))
     await this._flush()
+    if (this._pendingReleaseNotice) {
+      const pendingNotice = this._pendingReleaseNotice
+      this._pendingReleaseNotice = null
+      this._openReleaseNotice(pendingNotice)
+    } else {
+      const startupNotice = await ipc.invoke('mt::release-notice::consume-startup')
+      if (startupNotice) {
+        const selectNotice =
+          startupNotice.selected && !(this._layout.tabBarMode === 'hidden' && this._editor.tabs.length > 0)
+        this._openReleaseNotice({ ...startupNotice, selected: selectNotice })
+      }
+    }
+  }
+
+  private _isManagedTab(file: IFileState): boolean {
+    return !file.isReleaseNotice
+  }
+
+  private _openReleaseNotice(payload: StartupReleaseNoticePayload): void {
+    this._editor.OPEN_RELEASE_NOTICE_TAB(payload)
+    this._syncAutoTabBar()
   }
 
   private _syncAutoTabBar(): void {
@@ -517,7 +549,7 @@ class WindowSession {
     await this._captureActiveView()
     const contents: WindowCheckpointRequest['dirtyContents'] = []
     const captured = new Map<string, { markdown: string; format: string; revision: number }>()
-    const managedTabs = this._editor.tabs
+    const managedTabs = this._editor.tabs.filter(file => this._isManagedTab(file))
     const activeId = this._editor.currentFile?.id
     if (managedTabs.some(file => file.id === activeId)) this._lastManagedDocumentId = activeId ?? null
     const documents = managedTabs.map((file) => {
@@ -574,7 +606,7 @@ class WindowSession {
     const result = await window.electron.ipcRenderer.invoke('mt::state::checkpoint', request)
     if (result.status !== 'persisted') {
       const sameDocuments =
-        documents.length === this._editor.tabs.length &&
+        documents.length === this._editor.tabs.filter(file => this._isManagedTab(file)).length &&
         documents.every((document) => this._editor.tabs.some((file) => file.id === document.id))
       if (
         sameDocuments &&
@@ -701,6 +733,7 @@ class WindowSession {
 
   private async _save(id: string, saveAs = false, preserveDiskChanges = false): Promise<SaveDocumentResult> {
     const file = this._editor.tabs.find(tab => tab.id === id)
+    if (file?.isReleaseNotice) return { status: 'canceled' }
     if (file?.largeFileEdits === undefined) return this._saveManaged(id, saveAs, preserveDiskChanges)
     if (file.largeFileSaving) return { status: 'canceled' }
     file.largeFileSaving = true
@@ -740,7 +773,17 @@ class WindowSession {
     if (!ids.length || !this._context || this._closing) return
     this._closing = true
     try {
-      await window.electron.ipcRenderer.invoke('mt::state::close-documents', this._context.contextToken, ids)
+      const releaseNoticeIds = new Set(
+        ids.filter(id => this._editor.tabs.some(file => file.id === id && file.isReleaseNotice))
+      )
+      const managed = ids.filter(id => !releaseNoticeIds.has(id))
+      if (managed.length)
+        await window.electron.ipcRenderer.invoke('mt::state::close-documents', this._context.contextToken, managed)
+      for (const id of releaseNoticeIds) {
+        const tab = this._editor.tabs.find(file => file.id === id)
+        if (tab) this._editor.FORCE_CLOSE_TAB(tab)
+      }
+      if (releaseNoticeIds.size > 0) this._syncAutoTabBar()
     } finally {
       this._closing = false
     }

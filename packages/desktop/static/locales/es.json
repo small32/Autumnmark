@@ -176,6 +176,7 @@
     "help": {
       "help": "Ayuda",
       "markdownReference": "Referencia de Markdown",
+      "whatsNew": "Novedades",
       "changelog": "Registro de Cambios",
       "askQuestion": "Hacer Pregunta",
       "reportBug": "Reportar Error",
