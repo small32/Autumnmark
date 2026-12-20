@@ -233,10 +233,14 @@ test.describe('host-owned keybindings', () => {
       `Emphasize\n${label('7')}`
     )
     await saveBindings(second, { 'format.strong': `${primary}+Shift+8` })
+    // A hidden picker repaints its hints when the selection reopens it.
+    await selectText(second)
     await expect(second.locator('.mu-format-picker .item.strong')).toHaveAttribute(
       'title',
       `Emphasize\n${label('8')}`
     )
+    await page.bringToFront()
+    await selectText(page)
     await expect(page.locator('.mu-format-picker .item.strong')).toHaveAttribute(
       'title',
       `Emphasize\n${label('8')}`

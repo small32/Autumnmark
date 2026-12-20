@@ -27,25 +27,30 @@ reviewed_commits:
   - 9539a4d8
   - 28d09fd2
 decisions:
-  d6011f1a_input_undo_redo: pending
-  66905225_show_format_toolbar: pending
-  9c992505_release_notice: pending
-  492d0f3d_typora_shortcuts: pending
+  d6011f1a_input_undo_redo: merged_locally
+  66905225_show_format_toolbar: merged_locally
+  9c992505_release_notice: merged_locally
+  492d0f3d_typora_shortcuts: merged_locally
+  code_file_editing: merged_locally
   ai_explorer_integration: declined
   release_metadata: declined
 ---
 
 # AutumnMark+ 上游更新审阅｜2026-12-20
 
-## 决策清单（供勾选）
+## 审阅后的实施记录（本地 develop）
 
-- [ ] **高** — 移植 [`d6011f1a`](https://github.com/Autumn-one/autumnmark/commit/d6011f1a) 的「输入框内 undo/redo」单项（最小补丁见 §4.1）
-- [ ] **中** — 移植 [`66905225`](https://github.com/Autumn-one/autumnmark/commit/66905225) 的 `showFormatToolbar` 改动，使纯源码模式也显示工具栏（最小补丁见 §4.2，需产品确认）
-- [ ] **中** — 改造合并 [`9c992505`](https://github.com/Autumn-one/autumnmark/commit/9c992505) + [`1602db55`](https://github.com/Autumn-one/autumnmark/commit/1602db55) 发布通知（须按 0.3.x 品牌重写内容）
-- [ ] **中** — 决定是否跟进 [`492d0f3d`](https://github.com/Autumn-one/autumnmark/commit/492d0f3d) Typora 快捷键（会失去 Ctrl+数字切标签）
-- [ ] **低** — 单独移植 Muya 列表编辑改进 / Python 源码视图 / 图片缩放（各需独立适配）
+- [x] **绿色** — 输入框原生撤销和重做、跨视口搜索高亮与连续导航 `425e5670`，HTML 粘贴 `4eaabecb`，多行转列表及续行处理 `dd7a1b3c`。44 项查找与光标回归、16 项列表与 HTML 集成测试通过。
+- [x] **黄色** — Markdown 纯源码工具栏 `3ddffc46`、图片拖动与右键缩放 `d3cae30b`。保留右侧折叠按钮，展开后才显示居中按钮，不引入上游工具栏重构。
+- [x] **黄色** — 本地 0.3.x 只读更新说明 `563b9a9f`。首次安装静默，升级汇总未读版本，帮助菜单可再次打开，不持久化到文档会话。
+- [x] **黄色** — Typora 默认键位及源码标题 `1530881b`。Windows Ctrl+1…6 设置标题、Ctrl+0 回到段落，不再默认用数字切标签；Windows/macOS 用 Ctrl+/ 或 Command+/ 切换源码。源码标题 4 项 E2E 通过。
+- [x] **最后** — `9d0e620b` 提供 20 种语言模式；`c5adcc03` 接入文件打开、拖入、保存、另存、重启恢复与只读保护。代码文件不进入 Markdown 扫描；侧栏定位到所在目录。Python、代码与 Markdown 混合标签、另存换语言、目录定位共 11 项 E2E 通过。
 - [x] **不合并** — AI 侧边栏与 Explorer 集成（本地已在 `497b287b` 主动移除 AI，且自用自托管目标无此需求）
 - [x] **不合并** — 版本号、CHANGELOG 等 release 元数据（品牌与版本线不同）
+
+**验证范围**：Windows 开发构建及 `pnpm run check` 通过；桌面单测 1959 通过、39 跳过。集成后 Markdown 回归 46 项通过，最终交叉回归 16 通过、1 跳过（各轮有重合，不累加）。跨窗口改键用例在重新显示两个窗口的选区工具条后核对提示，确认与保存值一致。Muya 绿色阶段 5217 通过、76 跳过；图片缩放相关 147 通过。Muya 独立类型检查仍受既有 `referenceDefinitions.spec.ts:26` 重复 `domNode` 阻塞。未在 macOS 实机验证，未推送、打 tag 或构建 Release，版本保留 0.3.3。
+
+## 原始静态审阅（下文状态均为实施前快照）
 
 **任务**：读取上游仓库 <https://github.com/Autumn-one/autumnmark>，确认是否有新更新、更新了哪些地方、哪些可以合并到本地，供用户审阅判断。
 **结论**：上游有新更新——自上次审阅基准 `b2abc7cd`（v0.30.27）起，**19 个新提交**，发布到 **v0.30.31**（2026-12-19）。按主题分为快捷键与编辑器修复、发布通知、源码模式/CodeMirror、AI 与资源管理器集成四大块。**大多数为上游新功能，本地无对应实现，无法直接套用；少数编辑器修复可考虑手工移植，需按需求决策。** 本阶段只做调查，未合并任何产品代码、未推送、未打 tag。
