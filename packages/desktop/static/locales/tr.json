@@ -72,7 +72,9 @@
     "css": "CSS kaynağı",
     "baseSource": "Temel CSS’yi görüntüle (salt okunur)",
     "cssIssue": "CSS’yi denetleyin",
-    "openFailed": "Tema düzenleyici açılamadı."
+    "openFailed": "Tema düzenleyici açılamadı.",
+    "keySaved": "Kaydedildi · korumak için boş bırakın",
+    "clearKey": "Kayıtlı anahtarı kaldır"
   },
   "menu": {
     "counter": {
@@ -170,6 +172,7 @@
       "zoomOut": "Uzaklaştır",
       "resetZoom": "Yakınlaştırmayı Sıfırla",
       "fullScreen": "Tam Ekran",
+      "exitFullScreen": "Tam ekrandan çık",
       "bringAllToFront": "Tümünü Öne Getir",
       "alwaysOnTop": "Her Zaman Üstte"
     },
@@ -337,6 +340,58 @@
     "jumpCancel": "Gitmeyi iptal et",
     "scanCount": "Belgenin tamamı aranıyor · {count} eşleşme bulundu"
   },
+  "versions": {
+    "versions": "Belge sürümleri",
+    "document": "Yapay zekâ düzenlemeleri",
+    "theme": "Temalar",
+    "enabled": "Yerel belge sürümlerini sakla",
+    "note": "4 MiB’a kadar olan kayıtlı belgeler için son 30 günden en fazla 30 sürüm saklar. Bağlantılı dosyalar hariçtir. Bu özelliği kapatmak veya özgün dosyayı silmek, mevcut kopyaları bu cihazda tutar.",
+    "limit": "En fazla depolama",
+    "usage": "Kullanılan depolama · {size}",
+    "open": "Geçmiş klasörünü aç",
+    "clear": "Tüm sürümleri temizle",
+    "clearNote": "Geri yüklemeden önce kaydedilen kopyalar da dahil tüm yerel belge sürümleri kalıcı olarak silinsin mi? Özgün dosyalarınız değiştirilmez.",
+    "storage": "Yerel sürümler okunamadı veya kaydedilemedi. Geçmiş klasörünü ve kullanılabilir disk alanını kontrol edin.",
+    "oversize": "4 MiB’ı aştığı için bir sürüm atlandı.",
+    "media": "Ortam yer tutucuları içeren sürümler bağımsız olarak kaydedilemez.",
+    "encoding": "Özgün metin doğrulanamadığı için bir sürüm atlandı.",
+    "previous": "Önceki sürümle karşılaştır",
+    "original": "Sürüm metni",
+    "previousLegend": "− Önceki sürüm   + Seçilen sürüm",
+    "identical": "Fark yok",
+    "matches": "Geçerli metinle aynı",
+    "back": "Önceki değişiklik",
+    "forward": "Sonraki değişiklik",
+    "expand": "Değişmeyen {count} satırı göster",
+    "drawing": "Çizimler için sürüm kaydedilmez.",
+    "unsupported": "Belge kısmen yüklendi. Sürümleri karşılaştırabilir veya bir kopya açabilirsiniz. Geçerli metinle karşılaştırmak veya geri yüklemek için tüm belgeyi yükleyin.",
+    "untitled": "Sürümleri saklamaya başlamak için belgeyi kaydedin.",
+    "disabled": "Kayıt kapalı. Geri yüklemeden önce geçerli metni korumak için “Dosyalar ve kaydetme” ayarlarında etkinleştirin.",
+    "empty": "Bu belge için henüz kayıtlı sürüm yok.",
+    "auto": "Otomatik kaydetme",
+    "manual": "El ile kaydetme",
+    "baseline": "İlk kayıttan önce",
+    "protection": "Geri yüklemeden önce",
+    "compare": "Geçerli metinle karşılaştır",
+    "legend": "− Geçerli metin    + Seçilen sürüm",
+    "fallback": "Karşılaştırma çok büyük. Seçilen sürüm gösteriliyor.",
+    "confirm": "Geçerli metin değiştirilsin mi? Kaydedilmemiş düzenlemelerinizin bir kopyası sürüm geçmişinde saklanacak.",
+    "autoNote": "Geri yüklenen metin otomatik olarak diske yazılacak.",
+    "restoreFailed": "Geri yükleme durduruldu. Belge değişti veya yedek oluşturulamadı. Bunun yerine bir kopya açabilirsiniz.",
+    "restore": "Geri yükle",
+    "copy": "Kopyala",
+    "openCopy": "Kopya aç",
+    "copied": "Kopyalandı",
+    "copyFailed": "Bu sürüm kopyalanamadı."
+  },
+  "themeHistory": {
+    "title": "Sürüm geçmişi",
+    "loading": "Sürümler yükleniyor…",
+    "confirmRestore": "Geri yüklemeyi onayla"
+  },
+  "history": {
+    "title": "Geçmiş"
+  },
   "sideBar": {
     "resize": "Kenar çubuğunu yeniden boyutlandır",
     "search": {
@@ -408,6 +463,8 @@
     "maximize": "Ekranı Kapla",
     "restore": "Önceki Boyut",
     "close": "Kapat",
+    "fullScreenHint": "Tam ekran modu etkin. Çıkmak için {keys} tuşuna basın.",
+    "fullScreenKeys": "{shortcut} veya Esc",
     "documentStatistics": {
       "title": "Belge istatistikleri",
       "fileInformation": "Dosya bilgileri",
@@ -727,6 +784,19 @@
         "topFormatToolbar": "Üst biçimlendirme araç çubuğu",
         "topFormatToolbarNote": "Araç çubuğu başlangıçta daraltılmıştır. Genişletmek için düzenleyicinin üzerindeki oku tıklayın. Ayarı kapattığınızda araç çubuğu ve ok gizlenir.",
         "formatToolbar": {
+          "recent": "Son kullanılanlar",
+          "symbols": "Emoji ve simgeler",
+          "emoji": "Emoji",
+          "marks": "İşaretler",
+          "arrows": "Oklar",
+          "math": "Matematik",
+          "customize": "Araç çubuğunu özelleştir",
+          "up": "Yukarı taşı",
+          "down": "Aşağı taşı",
+          "reset": "Varsayılanları geri yükle",
+          "font": "Yazı tipi boyutu ve ailesi",
+          "image": "Görsel ekle",
+          "done": "Kapat",
           "scale": "Görseli ölçekle",
           "fontSizePresets": "Hazır yazı tipi boyutları",
           "fontSizeHint": "px, pt, em, rem veya % cinsinden pozitif bir boyut girin. Birim girilmezse px kullanılır. Varsayılan boyuta dönmek için alanı boşaltın.",
@@ -759,6 +829,8 @@
         "wysiwyg": "WYSIWYG",
         "split": "Bölünmüş görünüm",
         "sourcePosition": "Bölme sırası",
+        "toggleTasks": "Önizlemede görevleri işaretlemeye ve işaretlerini kaldırmaya izin ver",
+        "partialTaskList": "Görev listesi kısmen yüklendi. Kaynak bölmesinde düzenleyin.",
         "highlightCurrentBlock": "Önizlemede geçerli bloğu vurgula",
         "highlightStyle": "Önizleme vurgu stili",
         "highlightEdge": "Sol kenar çubuğu",
@@ -817,11 +889,36 @@
         "scriptLocation": "Betik Konumu",
         "services": {
           "picgo": "PicGo-Core",
+          "piclist": "PicList",
           "cliScript": "CLI Betiği"
         },
         "pleaseInstall": "Lütfen yükleyin",
         "scriptPath": "Betik yolu",
-        "invalidScript": "Var olan ve çalıştırılabilir bir betiğin yolunu girin."
+        "invalidScript": "Var olan ve çalıştırılabilir bir betiğin yolunu girin.",
+        "piclistConnected": "PicList sunucusu çalışıyor",
+        "piclistNotConnected": "PicList sunucusuna ulaşılamıyor",
+        "piclistDetectionFailed": "PicList sunucu denetimi başarısız oldu",
+        "piclistUrl": "Sunucu URL’si",
+        "piclistUrlNote": "PicList yerleşik HTTP yükleme adresi (varsayılan: http://127.0.0.1:36677/upload).",
+        "invalidPiclistUrl": "Geçerli bir HTTP veya HTTPS PicList sunucu URL’si girin.",
+        "piclistPicbed": "Görsel Sağlayıcı (İsteğe Bağlı)",
+        "piclistPicbedNote": "Hedef yükleyici adı (picbed). PicList varsayılanını kullanmak için boş bırakın.",
+        "piclistPicbedPlaceholder": "örn. aws-s3, github, smms",
+        "piclistConfigName": "Yapılandırma Adı (İsteğe Bağlı)",
+        "piclistConfigNameNote": "PicList profil adı (configName). Varsayılan profili kullanmak için boş bırakın.",
+        "piclistConfigNamePlaceholder": "örn. Default",
+        "piclistServerKey": "Sunucu Anahtarı (İsteğe Bağlı)",
+        "piclistServerKeyNote": "Yalnızca kimlik doğrulaması açık uzak bir PicList sunucusuna yüklerken gerekir.",
+        "piclistServerKeyPlaceholder": "İsteğe bağlı sunucu anahtarı",
+        "piclistGuide": {
+          "title": "PicList Kurulum Rehberi",
+          "step1": "PicList’i kurun ve başlatın",
+          "step1Description": "PicList masaüstü uygulamasını indirip açın (veya PicList-Core içindeki picgo-server komutunu çalıştırın):",
+          "step2": "Yerleşik HTTP sunucusunu etkinleştirin",
+          "step2Description": "PicList içinde görsel barındırıcınızı yapılandırın ve yerleşik sunucuyu açık tutun (varsayılan port 36677):",
+          "step3": "İsteğe bağlı profil seçimi ve uzak erişim",
+          "step3Description": "Belirli bir profili hedeflemek için Görsel Sağlayıcı (picbed) ve Yapılandırma Adı (configName) alanlarını doldurun ya da uzak sunucu URL’si ile sunucu anahtarını girin."
+        }
       },
       "defaultBehavior": "Görseli AutumnMark+'e yapıştırdıktan veya sürükledikten sonraki varsayılan davranış"
     },
@@ -1199,6 +1296,17 @@
     "toEmbedded": "Videoyu Markdown içine göm",
     "copy": "Video dosyasını kopyala"
   },
+  "mediaConversion": {
+    "storage": "Görsel depolama",
+    "base64": "Base64 olarak göm",
+    "upload": "Çevrimiçi görseller",
+    "uploadHint": "Yerel ve gömülü görselleri {name} ile yükle. Mevcut web bağlantılarını koru.",
+    "checkUploader": "Görsel yükleyici denetleniyor…",
+    "configureUploader": "Tercihler → Görseller bölümünde PicGo, PicList veya bir yükleme betiği ayarlayın.",
+    "invalidUrl": "Yükleyici geçerli bir HTTP veya HTTPS görsel URL’si döndürmedi.",
+    "uploadConfirm": "Görselleri yükle ({count})",
+    "uploadDone": "Yüklenen görseller: {count}"
+  },
   "batchMedia": {
     "title": "Resimleri ve videoları topluca göm",
     "images": "Resimler ({count})",
@@ -1447,7 +1555,8 @@
     "unbufferedOpenLimit": "Belge sayfalara bölünmeden yüklenemeyecek kadar büyük. Dosya kodlamasını kontrol edin.",
     "clipboardLimit": "Seçilen metin {limit} kopyalama sınırını aşıyor. Daha kısa bir metin seçip tekrar deneyin.",
     "searchScanning": "Belgenin tamamı aranıyor…",
-    "searchRegexScope": "Sorguyu RegEx olarak kullan (her satır kendi içinde eşleştirilir)",
+    "searchRegexScope": "Sorguyu RegEx olarak kullan (her satır kendi içinde eşleştirilir)",    "searchMultilineRegex": "Büyük dosyalarda düzenli ifadeler satır satır uygulanır. Birden çok satırda metin aramak için düzenli ifadeleri kapatın.",
+
     "searchLongLine": "Bir satır düzenli ifadeyle arama yapmak için çok uzun. Metin araması kullanın.",
     "searchFailed": "Belgede arama tamamlanamadı.",
     "locating": "Belgedeki konum yükleniyor…",

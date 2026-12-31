@@ -68,3 +68,17 @@ it('includes auxiliary controls and searches real labels, descriptions and stabl
   expect(matchesSearch(task, 'autoCheck')).toBe(true)
   expect(matchesSearch(task, 'encoding')).toBe(false)
 })
+
+it.each([['PicList', 'imageUploader'], ['piclistUrl', 'piclistUrl']])('finds %s in uploader settings', (query, key) => {
+  const entries = getTranslatedSearchContent()
+  expect(entries.some(entry => entry.key === key && matchesSearch(entry, query))).toBe(true)
+})
+
+it('routes the split preview task toggle to the split layout control', () => {
+  const entry = getTranslatedSearchContent().find(entry => entry.key === 'splitPreviewTaskToggle')
+  expect(entry).toMatchObject({ routeCategory: 'editor', categoryEn: 'Editor' })
+  if (!entry) return
+  for (const query of ['待办', 'checkbox', 'splitPreviewTaskToggle']) {
+    expect(matchesSearch(entry, query)).toBe(true)
+  }
+})

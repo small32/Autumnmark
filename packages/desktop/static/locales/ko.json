@@ -72,7 +72,9 @@
     "css": "CSS 소스",
     "baseSource": "기본 CSS 보기 (읽기 전용)",
     "cssIssue": "CSS를 확인하세요",
-    "openFailed": "테마 편집기를 열 수 없습니다."
+    "openFailed": "테마 편집기를 열 수 없습니다.",
+    "keySaved": "저장됨 · 비워 두면 유지",
+    "clearKey": "저장된 키 삭제"
   },
   "menu": {
     "counter": {
@@ -170,6 +172,7 @@
       "zoomOut": "축소",
       "resetZoom": "줌 초기화",
       "fullScreen": "전체 화면",
+      "exitFullScreen": "전체 화면 종료",
       "bringAllToFront": "모든 창 앞으로 가져오기",
       "alwaysOnTop": "항상 위에"
     },
@@ -337,6 +340,58 @@
     "jumpCancel": "이동 취소",
     "scanCount": "전체 문서 검색 중 · {count}개 찾음"
   },
+  "versions": {
+    "versions": "문서 버전",
+    "document": "AI 편집",
+    "theme": "테마",
+    "enabled": "로컬 문서 버전 유지",
+    "note": "최대 4 MiB의 저장된 문서에 대해 최근 30일 동안 최대 30개의 버전을 유지합니다. 링크된 파일은 제외됩니다. 이 기능을 끄거나 원본을 삭제해도 기존 사본은 이 기기에 유지됩니다.",
+    "limit": "최대 저장 공간",
+    "usage": "사용된 저장 공간 · {size}",
+    "open": "기록 폴터 열기",
+    "clear": "모든 버전 지우기",
+    "clearNote": "복원 전에 저장된 사본을 포함하여 모든 로컬 문서 버전을 영구적으로 삭제할까요? 원본 파일은 변경되지 않습니다.",
+    "storage": "로컬 버전을 읽거나 저장할 수 없습니다. 기록 폴터와 디스크 여유 공간을 확인하세요.",
+    "oversize": "4 MiB를 초과하여 버전을 걸러뛰었습니다.",
+    "media": "미디어 자리 표시자가 포함된 버전은 독립적으로 저장할 수 없습니다.",
+    "encoding": "원본 텍스트를 확인할 수 없어 버전을 걸러뛰었습니다.",
+    "previous": "이전 버전과 비교",
+    "original": "버전 원문",
+    "previousLegend": "− 이전 버전   + 선택한 버전",
+    "identical": "차이 없음",
+    "matches": "현재 내용과 일치",
+    "back": "이전 변경",
+    "forward": "다음 변경",
+    "expand": "변경되지 않은 {count}줄 표시",
+    "drawing": "그림 파일은 버전을 기록하지 않습니다.",
+    "unsupported": "문서가 일부만 로드되었습니다. 저장된 버전을 비교하거나 사본을 열 수 있습니다. 현재 내용과 비교하거나 복원하려면 문서 전체를 로드하세요.",
+    "untitled": "문서를 저장하면 버전 유지가 시작됩니다.",
+    "disabled": "기록이 꺼져 있습니다. ‘파일 및 저장’ 설정에서 활성화하면 복원 전에 현재 텍스트를 보호할 수 있습니다.",
+    "empty": "이 문서에 저장된 버전이 아직 없습니다.",
+    "auto": "자동 저장",
+    "manual": "수동 저장",
+    "baseline": "첫 저장 전",
+    "protection": "복원 전",
+    "compare": "현재 텍스트와 비교",
+    "legend": "− 현재 텍스트    + 선택한 버전",
+    "fallback": "비교 대상이 너무 큽니다. 선택한 버전을 표시합니다.",
+    "confirm": "현재 텍스트를 바꾸시겠습니까? 저장하지 않은 편집 내용의 사본이 버전 기록에 유지됩니다.",
+    "autoNote": "복원된 텍스트는 디스크에 자동으로 저장됩니다.",
+    "restoreFailed": "복원이 중지되었습니다. 문서가 변경되었거나 백업을 만들 수 없습니다. 대신 사본을 열 수 있습니다.",
+    "restore": "복원",
+    "copy": "복사",
+    "openCopy": "사본 열기",
+    "copied": "복사됨",
+    "copyFailed": "이 버전을 복사할 수 없습니다."
+  },
+  "themeHistory": {
+    "title": "버전 기록",
+    "loading": "버전을 불러오는 중…",
+    "confirmRestore": "복원 확인"
+  },
+  "history": {
+    "title": "기록"
+  },
   "sideBar": {
     "resize": "사이드바 크기 조절",
     "search": {
@@ -408,6 +463,8 @@
     "maximize": "최대화",
     "restore": "이전 크기로 복원",
     "close": "닫기",
+    "fullScreenHint": "전체 화면 모드입니다. {keys} 키를 눌러 종료하세요.",
+    "fullScreenKeys": "{shortcut} 또는 Esc",
     "documentStatistics": {
       "title": "문서 통계",
       "fileInformation": "파일 정보",
@@ -727,6 +784,19 @@
         "topFormatToolbar": "상단 서식 도구 모음",
         "topFormatToolbarNote": "기본적으로 접혀 있습니다. 편집기 위의 화살표를 클릭하면 펼쳐집니다. 이 설정을 끄면 도구 모음과 화살표가 숨겨집니다.",
         "formatToolbar": {
+          "recent": "최근 사용",
+          "symbols": "이모지 및 기호",
+          "emoji": "이모지",
+          "marks": "표시",
+          "arrows": "화살표",
+          "math": "수학",
+          "customize": "도구 모음 사용자 지정",
+          "up": "위로 이동",
+          "down": "아래로 이동",
+          "reset": "기본값 복원",
+          "font": "글꼴 크기 및 글꼴",
+          "image": "이미지 삽입",
+          "done": "닫기",
           "scale": "이미지 크기 조절",
           "fontSizePresets": "글자 크기 목록",
           "fontSizeHint": "px, pt, em, rem 또는 % 단위로 양수를 입력하세요. 숫자만 입력하면 px가 적용됩니다. 기본 크기로 되돌리려면 입력란을 비우세요.",
@@ -759,6 +829,8 @@
         "wysiwyg": "위지윅",
         "split": "분할 보기",
         "sourcePosition": "패널 배치",
+        "toggleTasks": "미리 보기에서 할 일 체크 및 해제 허용",
+        "partialTaskList": "할 일 목록이 일부만 로드되었습니다. 소스 창에서 편집하세요.",
         "highlightCurrentBlock": "미리보기에서 현재 블록 강조",
         "highlightStyle": "미리보기 강조 스타일",
         "highlightEdge": "왼쪽 가장자리 막대",
@@ -816,12 +888,37 @@
         "scriptLocation": "스크립트 위치",
         "services": {
           "picgo": "PicGo-Core",
+          "piclist": "PicList",
           "cliScript": "CLI 스크립트"
         },
         "pleaseInstall": "설치하세요",
         "scriptPath": "스크립트 경로",
         "lastSuccessTime": "마지막 성공 시간",
-        "invalidScript": "실행 가능한 기존 스크립트의 경로를 입력하세요."
+        "invalidScript": "실행 가능한 기존 스크립트의 경로를 입력하세요.",
+        "piclistConnected": "PicList 서버가 실행 중입니다",
+        "piclistNotConnected": "PicList 서버에 연결할 수 없습니다",
+        "piclistDetectionFailed": "PicList 서버 확인에 실패했습니다",
+        "piclistUrl": "서버 URL",
+        "piclistUrlNote": "PicList 내장 HTTP 업로드 주소(기본값: http://127.0.0.1:36677/upload).",
+        "invalidPiclistUrl": "유효한 HTTP 또는 HTTPS PicList 서버 URL을 입력하세요.",
+        "piclistPicbed": "이미지 호스트(선택)",
+        "piclistPicbedNote": "대상 업로더 이름(picbed). 비워 두면 PicList 기본 업로더를 사용합니다.",
+        "piclistPicbedPlaceholder": "예: aws-s3, github, smms",
+        "piclistConfigName": "구성 이름(선택)",
+        "piclistConfigNameNote": "PicList 프로필 이름(configName). 비워 두면 기본 구성을 사용합니다.",
+        "piclistConfigNamePlaceholder": "예: Default",
+        "piclistServerKey": "서버 키(선택)",
+        "piclistServerKeyNote": "인증이 활성화된 원격 PicList 서버로 업로드할 때만 필요합니다.",
+        "piclistServerKeyPlaceholder": "선택 사항 서버 키",
+        "piclistGuide": {
+          "title": "PicList 설정 가이드",
+          "step1": "PicList 설치 및 실행",
+          "step1Description": "PicList 데스크톱 앱을 다운로드하여 실행하거나 PicList-Core의 picgo-server를 실행하세요:",
+          "step2": "내장 HTTP 서버 활성화",
+          "step2Description": "PicList에서 이미지 호스트를 설정하고 내장 서버를 실행 상태로 유지하세요(기본 포트 36677):",
+          "step3": "선택적 프로필 지정 및 원격 접속",
+          "step3Description": "특정 업로더나 프로필을 지정하려면 이미지 호스트(picbed)와 구성 이름(configName)을 입력하고, 원격 서버는 원격 URL과 서버 키를 입력하세요."
+        }
       },
       "defaultBehavior": "이미지를 AutumnMark+에 붙여넣거나 드래그한 후의 기본 동작"
     },
@@ -1199,6 +1296,17 @@
     "toEmbedded": "Markdown에 동영상 삽입",
     "copy": "동영상 파일 복사"
   },
+  "mediaConversion": {
+    "storage": "이미지 저장 방식",
+    "base64": "Base64로 포함",
+    "upload": "온라인 이미지",
+    "uploadHint": "{name}로 로컬 및 포함된 이미지를 업로드합니다. 기존 웹 링크는 유지합니다.",
+    "checkUploader": "이미지 업로더 확인 중…",
+    "configureUploader": "환경 설정 → 이미지에서 PicGo, PicList 또는 업로드 스크립트를 설정하세요.",
+    "invalidUrl": "업로더가 유효한 HTTP 또는 HTTPS 이미지 URL을 반환하지 않았습니다.",
+    "uploadConfirm": "이미지 업로드 ({count})",
+    "uploadDone": "업로드된 이미지: {count}"
+  },
   "batchMedia": {
     "title": "이미지와 동영상 일괄 포함",
     "images": "이미지 ({count})",
@@ -1447,7 +1555,8 @@
     "unbufferedOpenLimit": "문서가 너무 커서 페이지를 나누지 않고 불러올 수 없습니다. 파일 인코딩을 확인하세요.",
     "clipboardLimit": "선택한 텍스트가 복사 한도인 {limit}를 초과합니다. 더 작은 범위를 선택한 후 다시 시도하세요.",
     "searchScanning": "전체 문서 검색 중…",
-    "searchRegexScope": "정규식으로 쿼리 사용(줄 단위 일치)",
+    "searchRegexScope": "정규식으로 쿼리 사용(줄 단위 일치)",    "searchMultilineRegex": "대용량 파일에서는 정규식이 한 줄씩 적용됩니다. 여러 줄의 텍스트를 찾으려면 정규식을 끄세요.",
+
     "searchLongLine": "정규식으로 검색하기에 너무 긴 줄이 있습니다. 일반 텍스트 검색을 사용하세요.",
     "searchFailed": "문서 검색을 완료하지 못했습니다.",
     "locating": "문서의 이동 위치를 불러오는 중…",

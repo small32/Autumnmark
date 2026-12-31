@@ -259,6 +259,83 @@ function fakeWindow() {
   return { contents, win }
 }
 
+describe('Ctrl+Plus runtime fallback', () => {
+  function setup() {
+    const { contents, win } = fakeWindow()
+    const plus = vi.fn(() => true)
+    electronLocalshortcut.register(win, 'Ctrl+Plus', plus)
+    const preventDefault = vi.fn()
+    const press = (overrides: Partial<Input> = {}) => {
+      const key: Input = {
+        type: 'keyDown',
+        key: '=',
+        code: 'Equal',
+        control: true,
+        meta: false,
+        shift: false,
+        alt: false,
+        isAutoRepeat: false,
+        isComposing: false,
+        location: 0,
+        modifiers: [],
+        ...overrides
+      }
+      contents.emit('before-input-event', { preventDefault }, key)
+    }
+    return { win, plus, press, preventDefault }
+  }
+
+  it('dispatches once for the main key with and without Shift and the keypad plus', () => {
+    const { press, plus, preventDefault } = setup()
+    press()
+    expect(plus).toHaveBeenCalledTimes(1)
+    press({ shift: true, key: '+' })
+    expect(plus).toHaveBeenCalledTimes(2)
+    press({ code: 'NumpadAdd', key: '+', location: 3 })
+    expect(plus).toHaveBeenCalledTimes(3)
+    expect(preventDefault).toHaveBeenCalledTimes(3)
+  })
+
+  it('prefers an explicit Ctrl+= until it is unregistered', () => {
+    const { win, press, plus } = setup()
+    const equals = vi.fn(() => true)
+    electronLocalshortcut.register(win, 'Ctrl+=', equals)
+    press()
+    expect(equals).toHaveBeenCalledOnce()
+    expect(plus).not.toHaveBeenCalled()
+    electronLocalshortcut.unregister(win, 'Ctrl+=')
+    press()
+    expect(plus).toHaveBeenCalledOnce()
+  })
+
+  it('requires the active layout to pair equals with plus', () => {
+    const { press, plus } = setup()
+    try {
+      electronLocalshortcut.setKeyboardLayout(null, { Equal: { value: '=', withShift: '?' } })
+      press()
+      electronLocalshortcut.setKeyboardLayout(null, { Equal: { value: '1', withShift: '+' } })
+      press({ key: '1' })
+      press()
+      expect(plus).not.toHaveBeenCalled()
+    } finally {
+      electronLocalshortcut.setKeyboardLayout(null, null)
+    }
+    press()
+    expect(plus).toHaveBeenCalledOnce()
+  })
+
+  it('does not extend the fallback to other modifiers or composition', () => {
+    const { win, press, plus, preventDefault } = setup()
+    electronLocalshortcut.register(win, ['Ctrl+Alt+Plus', 'Ctrl+Super+Plus', 'Plus'], plus)
+    press({ alt: true })
+    press({ meta: true })
+    press({ control: false })
+    press({ isComposing: true })
+    expect(plus).not.toHaveBeenCalled()
+    expect(preventDefault).not.toHaveBeenCalled()
+  })
+})
+
 it('dispatches shifted runtime input once and cleans window listeners after unregistering', () => {
   const { contents, win } = fakeWindow()
   const primary = process.platform === 'darwin' ? 'Command' : 'Ctrl'

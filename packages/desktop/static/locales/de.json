@@ -72,7 +72,9 @@
     "css": "CSS-Quelltext",
     "baseSource": "Basis-CSS ansehen (schreibgeschützt)",
     "cssIssue": "CSS prüfen",
-    "openFailed": "Der Themeneditor konnte nicht geöffnet werden."
+    "openFailed": "Der Themeneditor konnte nicht geöffnet werden.",
+    "keySaved": "Gespeichert · leer lassen zum Beibehalten",
+    "clearKey": "Gespeicherten Schlüssel entfernen"
   },
   "menu": {
     "counter": {
@@ -170,6 +172,7 @@
       "zoomOut": "Verkleinern",
       "resetZoom": "Zoom zurücksetzen",
       "fullScreen": "Vollbild",
+      "exitFullScreen": "Vollbild beenden",
       "bringAllToFront": "Alle nach vorne bringen",
       "alwaysOnTop": "Immer im Vordergrund"
     },
@@ -337,6 +340,58 @@
     "jumpCancel": "Sprung abbrechen",
     "scanCount": "Gesamtes Dokument wird durchsucht · {count} Treffer"
   },
+  "versions": {
+    "versions": "Dokumentversionen",
+    "document": "KI-Änderungen",
+    "theme": "Designs",
+    "enabled": "Lokale Dokumentversionen behalten",
+    "note": "Behält bis zu 30 Versionen aus den letzten 30 Tagen für gespeicherte Dokumente bis 4 MiB. Verknüpfte Dateien sind ausgeschlossen. Beim Deaktivieren oder Löschen des Originals bleiben vorhandene Kopien auf diesem Gerät.",
+    "limit": "Maximaler Speicherplatz",
+    "usage": "Belegter Speicherplatz · {size}",
+    "open": "Ordner mit Verlauf öffnen",
+    "clear": "Alle Versionen löschen",
+    "clearNote": "Alle lokalen Dokumentversionen, einschließlich der vor einer Wiederherstellung gespeicherten Kopien, dauerhaft löschen? Ihre Originaldateien bleiben unverändert.",
+    "storage": "Lokale Versionen konnten nicht gelesen oder gespeichert werden. Prüfen Sie den Verlaufsordner und den verfügbaren Speicherplatz.",
+    "oversize": "Eine Version wurde übersprungen, da sie 4 MiB überschreitet.",
+    "media": "Versionen mit Platzhaltern für Medien können nicht eigenständig gespeichert werden.",
+    "encoding": "Eine Version wurde übersprungen, da der Originaltext nicht überprüft werden konnte.",
+    "previous": "Mit Vorgängerversion vergleichen",
+    "original": "Versionstext",
+    "previousLegend": "− Vorherige Version   + Gewählte Version",
+    "identical": "Keine Unterschiede",
+    "matches": "Entspricht aktuellem Text",
+    "back": "Vorherige Änderung",
+    "forward": "Nächste Änderung",
+    "expand": "{count} unveränderte Zeilen anzeigen",
+    "drawing": "Für Zeichnungen werden keine Versionen gespeichert.",
+    "unsupported": "Dokument teilweise geladen. Sie können Versionen vergleichen oder eine Kopie öffnen. Vergleich mit dem aktuellen Text und Wiederherstellung erfordern das vollständige Dokument.",
+    "untitled": "Speichern Sie das Dokument, um Versionen zu behalten.",
+    "disabled": "Die Aufzeichnung ist deaktiviert. Aktivieren Sie sie in „Dateien und Speichern“, um den aktuellen Text vor der Wiederherstellung zu schützen.",
+    "empty": "Für dieses Dokument sind noch keine Versionen gespeichert.",
+    "auto": "Automatisch gespeichert",
+    "manual": "Manuell gespeichert",
+    "baseline": "Vor dem ersten Speichern",
+    "protection": "Vor der Wiederherstellung",
+    "compare": "Mit aktuellem Text vergleichen",
+    "legend": "− Aktueller Text    + Ausgewählte Version",
+    "fallback": "Der Vergleich ist zu groß. Die ausgewählte Version wird angezeigt.",
+    "confirm": "Aktuellen Text ersetzen? Eine Kopie Ihrer nicht gespeicherten Änderungen wird im Versionsverlauf behalten.",
+    "autoNote": "Die wiederhergestellte Version wird automatisch gespeichert.",
+    "restoreFailed": "Wiederherstellung abgebrochen. Das Dokument wurde geändert oder eine Sicherungskopie konnte nicht erstellt werden. Sie können stattdessen eine Kopie öffnen.",
+    "restore": "Wiederherstellen",
+    "copy": "Kopieren",
+    "openCopy": "Kopie öffnen",
+    "copied": "Kopiert",
+    "copyFailed": "Diese Version konnte nicht kopiert werden."
+  },
+  "themeHistory": {
+    "title": "Versionsverlauf",
+    "loading": "Versionen werden geladen…",
+    "confirmRestore": "Wiederherstellung bestätigen"
+  },
+  "history": {
+    "title": "Verlauf"
+  },
   "sideBar": {
     "resize": "Breite der Seitenleiste ändern",
     "search": {
@@ -408,6 +463,8 @@
     "maximize": "Maximieren",
     "restore": "Wiederherstellen",
     "close": "Schließen",
+    "fullScreenHint": "Vollbildmodus aktiv. Zum Beenden {keys} drücken.",
+    "fullScreenKeys": "{shortcut} oder Esc",
     "documentStatistics": {
       "title": "Dokumentstatistik",
       "fileInformation": "Dateiinformationen",
@@ -727,6 +784,19 @@
         "topFormatToolbar": "Obere Formatierungsleiste",
         "topFormatToolbarNote": "Die Leiste ist zunächst eingeklappt. Klicke auf den Pfeil über dem Editor, um sie zu öffnen. Beim Deaktivieren werden Leiste und Pfeil ausgeblendet.",
         "formatToolbar": {
+          "recent": "Zuletzt verwendet",
+          "symbols": "Emojis und Symbole",
+          "emoji": "Emojis",
+          "marks": "Zeichen",
+          "arrows": "Pfeile",
+          "math": "Mathematik",
+          "customize": "Symbolleiste anpassen",
+          "up": "Nach oben",
+          "down": "Nach unten",
+          "reset": "Standard wiederherstellen",
+          "font": "Schriftgröße und -art",
+          "image": "Bild einfügen",
+          "done": "Schließen",
           "scale": "Bild skalieren",
           "fontSizePresets": "Voreingestellte Schriftgrößen",
           "fontSizeHint": "Positive Größe in px, pt, em, rem oder % eingeben. Ohne Einheit gilt px. Das Feld leeren, um den Standard wiederherzustellen.",
@@ -759,6 +829,8 @@
         "wysiwyg": "WYSIWYG",
         "split": "Geteilte Ansicht",
         "sourcePosition": "Anordnung der Ansichten",
+        "toggleTasks": "Aufgaben in der Vorschau an- und abwählen",
+        "partialTaskList": "Die Aufgabenliste ist nur teilweise geladen. Bearbeite sie im Quelltext.",
         "highlightCurrentBlock": "Aktuellen Block in der Vorschau hervorheben",
         "highlightStyle": "Hervorhebungsstil der Vorschau",
         "highlightEdge": "Schmale Leiste links",
@@ -816,12 +888,37 @@
         "scriptLocation": "Skriptort",
         "services": {
           "picgo": "PicGo-Core",
+          "piclist": "PicList",
           "cliScript": "CLI-Skript"
         },
         "pleaseInstall": "Bitte installieren",
         "scriptPath": "Skriptpfad",
         "lastSuccessTime": "Letzte erfolgreiche Zeit",
-        "invalidScript": "Gib den Pfad zu einem vorhandenen ausführbaren Skript ein."
+        "invalidScript": "Gib den Pfad zu einem vorhandenen ausführbaren Skript ein.",
+        "piclistConnected": "PicList-Server läuft",
+        "piclistNotConnected": "PicList-Server ist nicht erreichbar",
+        "piclistDetectionFailed": "Prüfung des PicList-Servers fehlgeschlagen",
+        "piclistUrl": "Server-URL",
+        "piclistUrlNote": "Integrierter PicList-HTTP-Upload-Endpunkt (Standard: http://127.0.0.1:36677/upload).",
+        "invalidPiclistUrl": "Gib eine gültige HTTP- oder HTTPS-URL für den PicList-Server ein.",
+        "piclistPicbed": "Bildhoster (optional)",
+        "piclistPicbedNote": "Ziel-Uploader-Name (picbed). Leer lassen für den PicList-Standard.",
+        "piclistPicbedPlaceholder": "z. B. aws-s3, github, smms",
+        "piclistConfigName": "Konfigurationsname (optional)",
+        "piclistConfigNameNote": "PicList-Profilname (configName). Leer lassen für das Standardprofil.",
+        "piclistConfigNamePlaceholder": "z. B. Default",
+        "piclistServerKey": "Serverschlüssel (optional)",
+        "piclistServerKeyNote": "Nur erforderlich für entfernte PicList-Server mit aktivierter Authentifizierung.",
+        "piclistServerKeyPlaceholder": "Optionaler Serverschlüssel",
+        "piclistGuide": {
+          "title": "PicList-Einrichtungsanleitung",
+          "step1": "PicList installieren und starten",
+          "step1Description": "Lade die PicList-Desktop-App herunter und starte sie (oder starte picgo-server aus PicList-Core):",
+          "step2": "Integrierten HTTP-Server aktivieren",
+          "step2Description": "Richte deinen Bildhoster in PicList ein und halte den integrierten Server aktiv (Standardport 36677):",
+          "step3": "Optionale Zielwahl und Fernzugriff",
+          "step3Description": "Trage Bildhoster (picbed) und Konfigurationsname (configName) für ein bestimmtes Profil ein, oder gib eine entfernte Server-URL samt Schlüssel an."
+        }
       },
       "defaultBehavior": "Standardverhalten nach dem Einfügen oder Ziehen eines Bildes in AutumnMark+"
     },
@@ -1199,6 +1296,17 @@
     "toEmbedded": "Video in Markdown einbetten",
     "copy": "Videodatei kopieren"
   },
+  "mediaConversion": {
+    "storage": "Bildspeicherung",
+    "base64": "Als Base64 einbetten",
+    "upload": "Bilder hochladen",
+    "uploadHint": "Lokale und eingebettete Bilder mit {name} hochladen. Weblinks bleiben erhalten.",
+    "checkUploader": "Bild-Uploader wird geprüft…",
+    "configureUploader": "Richte PicGo, PicList oder ein Upload-Skript unter Einstellungen → Bilder ein.",
+    "invalidUrl": "Der Uploader hat keine gültige HTTP- oder HTTPS-Bild-URL zurückgegeben.",
+    "uploadConfirm": "Bilder hochladen ({count})",
+    "uploadDone": "Hochgeladene Bilder: {count}"
+  },
   "batchMedia": {
     "title": "Bilder und Videos gesammelt einbetten",
     "images": "Bilder ({count})",
@@ -1447,7 +1555,8 @@
     "unbufferedOpenLimit": "Das Dokument ist für das Laden ohne Seitenaufteilung zu groß. Prüfen Sie die Dateikodierung.",
     "clipboardLimit": "Der ausgewählte Text überschreitet das Kopierlimit von {limit}. Wählen Sie einen kleineren Bereich aus und versuchen Sie es erneut.",
     "searchScanning": "Das gesamte Dokument wird durchsucht…",
-    "searchRegexScope": "Reguläre Ausdrücke verwenden (Treffer innerhalb einer Zeile)",
+    "searchRegexScope": "Reguläre Ausdrücke verwenden (Treffer innerhalb einer Zeile)",    "searchMultilineRegex": "In großen Dateien gelten reguläre Ausdrücke nur je Zeile. Deaktivieren Sie sie für die mehrzeilige Textsuche.",
+
     "searchLongLine": "Eine Zeile ist für die Suche mit regulären Ausdrücken zu lang. Verwende eine Textsuche.",
     "searchFailed": "Die Suche im Dokument konnte nicht abgeschlossen werden.",
     "locating": "Dokumentstelle wird geladen…",

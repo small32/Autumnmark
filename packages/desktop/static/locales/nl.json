@@ -72,7 +72,9 @@
     "css": "CSS-broncode",
     "baseSource": "Basis-CSS bekijken (alleen-lezen)",
     "cssIssue": "Controleer de CSS",
-    "openFailed": "De thema-editor kan niet worden geopend."
+    "openFailed": "De thema-editor kan niet worden geopend.",
+    "keySaved": "Opgeslagen · leeg laten om te behouden",
+    "clearKey": "Opgeslagen sleutel verwijderen"
   },
   "menu": {
     "counter": {
@@ -170,6 +172,7 @@
       "zoomOut": "Uitzoomen",
       "resetZoom": "Zoom herstellen",
       "fullScreen": "Volledig scherm",
+      "exitFullScreen": "Volledig scherm verlaten",
       "bringAllToFront": "Alles naar voren",
       "alwaysOnTop": "Altijd bovenaan"
     },
@@ -337,6 +340,58 @@
     "jumpCancel": "Sprong annuleren",
     "scanCount": "Het hele document wordt doorzocht · {count} resultaten"
   },
+  "versions": {
+    "versions": "Documentversies",
+    "document": "AI-bewerkingen",
+    "theme": "Thema’s",
+    "enabled": "Lokale documentversies bewaren",
+    "note": "Bewaart maximaal 30 versies van de afgelopen 30 dagen voor opgeslagen documenten tot 4 MiB. Gekoppelde bestanden zijn uitgesloten. Uitschakelen of verwijderen van het origineel laat bestaande kopieën op dit apparaat behouden.",
+    "limit": "Maximale opslag",
+    "usage": "Gebruikte opslag · {size}",
+    "open": "Geschiedenismap openen",
+    "clear": "Alle versies wissen",
+    "clearNote": "Alle lokale documentversies permanent verwijderen, inclusief kopieën die vóór een herstel zijn opgeslagen? Je oorspronkelijke bestanden blijven ongewijzigd.",
+    "storage": "Lokale versies konden niet worden gelezen of opgeslagen. Controleer de geschiedenismap en beschikbare schijfruimte.",
+    "oversize": "Een versie is overgeslagen omdat deze groter is dan 4 MiB.",
+    "media": "Versies met tijdelijke aanduidingen voor media kunnen niet afzonderlijk worden opgeslagen.",
+    "encoding": "Een versie is overgeslagen omdat de originele tekst niet kon worden gecontroleerd.",
+    "previous": "Vergelijk met vorige versie",
+    "original": "Versietekst",
+    "previousLegend": "− Vorige versie   + Gekozen versie",
+    "identical": "Geen verschillen",
+    "matches": "Gelijk aan huidige tekst",
+    "back": "Vorige wijziging",
+    "forward": "Volgende wijziging",
+    "expand": "Toon {count} ongewijzigde regels",
+    "drawing": "Tekeningen hebben geen versiegeschiedenis.",
+    "unsupported": "Document deels geladen. U kunt versies vergelijken of een kopie openen. Laad het hele document voor herstel of vergelijking met de huidige tekst.",
+    "untitled": "Sla het document op om versies te bewaren.",
+    "disabled": "Opnemen is uitgeschakeld. Schakel dit in bij ‘Bestanden en opslaan’ om de huidige tekst vóór herstel te beschermen.",
+    "empty": "Er zijn nog geen opgeslagen versies voor dit document.",
+    "auto": "Automatisch opslaan",
+    "manual": "Handmatig opslaan",
+    "baseline": "Voor eerste opslag",
+    "protection": "Voor herstel",
+    "compare": "Vergelijken met huidige tekst",
+    "legend": "− Huidige tekst    + Geselecteerde versie",
+    "fallback": "De vergelijking is te groot. De geselecteerde versie wordt weergegeven.",
+    "confirm": "De huidige tekst vervangen? Een kopie van je niet-opgeslagen wijzigingen wordt in de versiegeschiedenis bewaard.",
+    "autoNote": "De herstelde tekst wordt automatisch op schijf opgeslagen.",
+    "restoreFailed": "Herstel gestopt. Het document is gewijzigd of er kon geen back-up worden gemaakt. Je kunt in plaats daarvan een kopie openen.",
+    "restore": "Herstellen",
+    "copy": "Kopiëren",
+    "openCopy": "Kopie openen",
+    "copied": "Gekopieerd",
+    "copyFailed": "Deze versie kon niet worden gekopieerd."
+  },
+  "themeHistory": {
+    "title": "Versiegeschiedenis",
+    "loading": "Versies laden…",
+    "confirmRestore": "Herstellen bevestigen"
+  },
+  "history": {
+    "title": "Geschiedenis"
+  },
   "sideBar": {
     "resize": "Zijbalkformaat wijzigen",
     "search": {
@@ -408,6 +463,8 @@
     "maximize": "Maximaliseren",
     "restore": "Vorig formaat",
     "close": "Sluiten",
+    "fullScreenHint": "Volledig scherm actief. Druk op {keys} om terug te keren.",
+    "fullScreenKeys": "{shortcut} of Esc",
     "documentStatistics": {
       "title": "Documentstatistieken",
       "fileInformation": "Bestandsinformatie",
@@ -727,6 +784,19 @@
         "topFormatToolbar": "Bovenste opmaakbalk",
         "topFormatToolbarNote": "De balk is standaard ingeklapt. Klik op de pijl boven de editor om hem uit te klappen. Schakel deze optie uit om de balk en de pijl te verbergen.",
         "formatToolbar": {
+          "recent": "Onlangs gebruikt",
+          "symbols": "Emoji en symbolen",
+          "emoji": "Emoji",
+          "marks": "Tekens",
+          "arrows": "Pijlen",
+          "math": "Wiskunde",
+          "customize": "Werkbalk aanpassen",
+          "up": "Omhoog verplaatsen",
+          "down": "Omlaag verplaatsen",
+          "reset": "Standaardinstellingen herstellen",
+          "font": "Lettergrootte en -type",
+          "image": "Afbeelding invoegen",
+          "done": "Sluiten",
           "scale": "Afbeelding schalen",
           "fontSizePresets": "Vooraf ingestelde lettergroottes",
           "fontSizeHint": "Voer een positieve grootte in px, pt, em, rem of % in. Zonder eenheid wordt px gebruikt. Maak het veld leeg om de standaardgrootte te herstellen.",
@@ -759,6 +829,8 @@
         "wysiwyg": "WYSIWYG",
         "split": "Gesplitste weergave",
         "sourcePosition": "Volgorde van de panelen",
+        "toggleTasks": "Taken aan- en uitvinken in het voorbeeld toestaan",
+        "partialTaskList": "De takenlijst is slechts gedeeltelijk geladen. Bewerk deze in het bronvenster.",
         "highlightCurrentBlock": "Huidig blok markeren in voorbeeld",
         "highlightStyle": "Markeringsstijl in voorbeeld",
         "highlightEdge": "Smalle balk aan de linkerrand",
@@ -817,11 +889,36 @@
         "scriptLocation": "Scriptlocatie",
         "services": {
           "picgo": "PicGo-Core",
+          "piclist": "PicList",
           "cliScript": "CLI-script"
         },
         "pleaseInstall": "Installeer a.u.b.",
         "scriptPath": "Scriptpad",
-        "invalidScript": "Voer het pad naar een bestaand uitvoerbaar script in."
+        "invalidScript": "Voer het pad naar een bestaand uitvoerbaar script in.",
+        "piclistConnected": "PicList-server is actief",
+        "piclistNotConnected": "PicList-server is niet bereikbaar",
+        "piclistDetectionFailed": "Controle van PicList-server mislukt",
+        "piclistUrl": "Server-URL",
+        "piclistUrlNote": "Ingebouwd PicList HTTP-uploadeindpunt (standaard: http://127.0.0.1:36677/upload).",
+        "invalidPiclistUrl": "Voer een geldige HTTP- of HTTPS-URL voor de PicList-server in.",
+        "piclistPicbed": "Afbeeldingshost (optioneel)",
+        "piclistPicbedNote": "Doeluploader (picbed). Laat leeg om de standaard van PicList te gebruiken.",
+        "piclistPicbedPlaceholder": "bijv. aws-s3, github, smms",
+        "piclistConfigName": "Configuratienaam (optioneel)",
+        "piclistConfigNameNote": "PicList-profielnaam (configName). Laat leeg voor het standaardprofiel.",
+        "piclistConfigNamePlaceholder": "bijv. Default",
+        "piclistServerKey": "Serversleutel (optioneel)",
+        "piclistServerKeyNote": "Alleen vereist bij uploaden naar een externe PicList-server met authenticatie.",
+        "piclistServerKeyPlaceholder": "Optionele serversleutel",
+        "piclistGuide": {
+          "title": "PicList-installatiehandleiding",
+          "step1": "Installeer en start PicList",
+          "step1Description": "Download en open de PicList-desktopapp (of start picgo-server vanuit PicList-Core):",
+          "step2": "Schakel de ingebouwde HTTP-server in",
+          "step2Description": "Configureer je afbeeldingshost in PicList en laat de ingebouwde server draaien (standaardpoort 36677):",
+          "step3": "Optionele profielkeuze en externe toegang",
+          "step3Description": "Vul Afbeeldingshost (picbed) en Configuratienaam (configName) in voor een specifiek profiel, of stel een externe server-URL en serversleutel in."
+        }
       },
       "defaultBehavior": "Het standaardgedrag na plakken of slepen van een afbeelding naar AutumnMark+"
     },
@@ -1199,6 +1296,17 @@
     "toEmbedded": "Video insluiten in Markdown",
     "copy": "Videobestand kopiëren"
   },
+  "mediaConversion": {
+    "storage": "Afbeeldingen opslaan",
+    "base64": "Insluiten als Base64",
+    "upload": "Online afbeeldingen",
+    "uploadHint": "Upload lokale en ingesloten afbeeldingen met {name}. Bestaande weblinks blijven behouden.",
+    "checkUploader": "Uploader controleren…",
+    "configureUploader": "Stel PicGo, PicList of een uploadscript in via Voorkeuren → Afbeeldingen.",
+    "invalidUrl": "De uploader heeft geen geldige HTTP- of HTTPS-URL voor de afbeelding geretourneerd.",
+    "uploadConfirm": "Afbeeldingen uploaden ({count})",
+    "uploadDone": "Geüploade afbeeldingen: {count}"
+  },
   "batchMedia": {
     "title": "Afbeeldingen en video's in bulk insluiten",
     "images": "Afbeeldingen ({count})",
@@ -1447,7 +1555,8 @@
     "unbufferedOpenLimit": "Het document is te groot om zonder paginering te laden. Controleer de bestandscodering.",
     "clipboardLimit": "De geselecteerde tekst overschrijdt de kopieerlimiet van {limit}. Selecteer een kleiner bereik en probeer het opnieuw.",
     "searchScanning": "Het hele document wordt doorzocht…",
-    "searchRegexScope": "Gebruik als reguliere expressie (komt overeen binnen één regel)",
+    "searchRegexScope": "Gebruik als reguliere expressie (komt overeen binnen één regel)",    "searchMultilineRegex": "In grote bestanden werken reguliere expressies per regel. Schakel ze uit om tekst over meerdere regels te zoeken.",
+
     "searchLongLine": "Een regel is te lang voor zoeken met reguliere expressies. Zoek op tekst.",
     "searchFailed": "Het doorzoeken van het document kon niet worden voltooid.",
     "locating": "Positie in het document wordt geladen…",

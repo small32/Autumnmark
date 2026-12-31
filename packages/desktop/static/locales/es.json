@@ -72,7 +72,9 @@
     "css": "Código CSS",
     "baseSource": "Ver CSS base (solo lectura)",
     "cssIssue": "Revisa el CSS",
-    "openFailed": "No se pudo abrir el editor de temas."
+    "openFailed": "No se pudo abrir el editor de temas.",
+    "keySaved": "Guardada · deja en blanco para conservarla",
+    "clearKey": "Eliminar la clave guardada"
   },
   "menu": {
     "counter": {
@@ -170,6 +172,7 @@
       "zoomOut": "Alejar",
       "resetZoom": "Restablecer zoom",
       "fullScreen": "Pantalla Completa",
+      "exitFullScreen": "Salir de pantalla completa",
       "bringAllToFront": "Traer al Frente",
       "alwaysOnTop": "Siempre Encima"
     },
@@ -337,6 +340,58 @@
     "jumpCancel": "Cancelar el salto",
     "scanCount": "Buscando en todo el documento · {count} coincidencias"
   },
+  "versions": {
+    "versions": "Versiones del documento",
+    "document": "Ediciones de IA",
+    "theme": "Temas",
+    "enabled": "Conservar versiones locales del documento",
+    "note": "Conserva hasta 30 versiones de los últimos 30 días para documentos guardados de hasta 4 MiB. Los archivos vinculados quedan excluidos. Desactivar esta opción o eliminar el original conserva las copias existentes en este dispositivo.",
+    "limit": "Almacenamiento máximo",
+    "usage": "Almacenamiento usado · {size}",
+    "open": "Abrir carpeta del historial",
+    "clear": "Borrar todas las versiones",
+    "clearNote": "¿Eliminar permanentemente todas las versiones locales, incluidas las copias guardadas antes de una restauración? Los archivos originales permanecerán sin cambios.",
+    "storage": "No se pudieron leer o guardar las versiones locales. Comprueba la carpeta del historial y el espacio disponible en el disco.",
+    "oversize": "Se omitió una versión porque supera los 4 MiB.",
+    "media": "Las versiones con marcadores de medios no se pueden guardar de forma independiente.",
+    "encoding": "Se omitió una versión porque no se pudo verificar el texto original.",
+    "previous": "Comparar con la anterior",
+    "original": "Texto de la versión",
+    "previousLegend": "− Versión anterior   + Versión elegida",
+    "identical": "Sin diferencias",
+    "matches": "Igual al texto actual",
+    "back": "Cambio anterior",
+    "forward": "Cambio siguiente",
+    "expand": "Mostrar {count} líneas sin cambios",
+    "drawing": "Los dibujos no guardan versiones.",
+    "unsupported": "Documento cargado parcialmente. Puede comparar versiones o abrir una copia. Cargue todo el documento para comparar con el texto actual o restaurar.",
+    "untitled": "Guarda el documento para comenzar a conservar versiones.",
+    "disabled": "El registro está desactivado. Actívalo en «Archivos y guardado» para proteger el texto actual antes de restaurarlo.",
+    "empty": "Este documento aún no tiene versiones guardadas.",
+    "auto": "Guardado automático",
+    "manual": "Guardado manual",
+    "baseline": "Antes del primer guardado",
+    "protection": "Antes de restaurar",
+    "compare": "Comparar con el texto actual",
+    "legend": "− Texto actual    + Versión seleccionada",
+    "fallback": "La comparación es demasiado grande. Se muestra la versión seleccionada.",
+    "confirm": "¿Reemplazar el texto actual? Se conservará una copia de tus cambios sin guardar en el historial de versiones.",
+    "autoNote": "El texto restaurado se guardará automáticamente en el disco.",
+    "restoreFailed": "Restauración detenida. El documento cambió o no se pudo crear una copia de seguridad. En su lugar, puedes abrir una copia.",
+    "restore": "Restaurar",
+    "copy": "Copiar",
+    "openCopy": "Abrir una copia",
+    "copied": "Copiado",
+    "copyFailed": "No se pudo copiar esta versión."
+  },
+  "themeHistory": {
+    "title": "Historial de versiones",
+    "loading": "Cargando versiones…",
+    "confirmRestore": "Confirmar restauración"
+  },
+  "history": {
+    "title": "Historial"
+  },
   "sideBar": {
     "resize": "Cambiar el ancho de la barra lateral",
     "search": {
@@ -408,6 +463,8 @@
     "maximize": "Maximizar",
     "restore": "Restaurar",
     "close": "Cerrar",
+    "fullScreenHint": "Pantalla completa activada. Pulsa {keys} para salir.",
+    "fullScreenKeys": "{shortcut} o Esc",
     "documentStatistics": {
       "title": "Estadísticas del documento",
       "fileInformation": "Información del archivo",
@@ -727,6 +784,19 @@
         "topFormatToolbar": "Barra de formato superior",
         "topFormatToolbarNote": "Empieza plegada. Haz clic en la flecha sobre el editor para desplegarla. Al desactivarla se ocultan la barra y la flecha.",
         "formatToolbar": {
+          "recent": "Usados recientemente",
+          "symbols": "Emojis y símbolos",
+          "emoji": "Emojis",
+          "marks": "Marcas",
+          "arrows": "Flechas",
+          "math": "Matemáticas",
+          "customize": "Personalizar barra de herramientas",
+          "up": "Subir",
+          "down": "Bajar",
+          "reset": "Restaurar valores predeterminados",
+          "font": "Tamaño y tipo de fuente",
+          "image": "Insertar imagen",
+          "done": "Cerrar",
           "scale": "Cambiar tamaño de imagen",
           "fontSizePresets": "Tamaños de letra predefinidos",
           "fontSizeHint": "Introduce un tamaño positivo en px, pt, em, rem o %. Sin unidad se usa px. Vacía el campo para volver al tamaño predeterminado.",
@@ -759,6 +829,8 @@
         "wysiwyg": "WYSIWYG",
         "split": "Vista dividida",
         "sourcePosition": "Orden de los paneles",
+        "toggleTasks": "Permitir marcar y desmarcar tareas en la vista previa",
+        "partialTaskList": "La lista de tareas solo se ha cargado en parte. Edítala en el panel de código fuente.",
         "highlightCurrentBlock": "Resaltar el bloque actual en la vista previa",
         "highlightStyle": "Estilo de resaltado de la vista previa",
         "highlightEdge": "Barra en el borde izquierdo",
@@ -816,12 +888,37 @@
         "scriptLocation": "Ubicación del Script",
         "services": {
           "picgo": "PicGo-Core",
+          "piclist": "PicList",
           "cliScript": "Script CLI"
         },
         "pleaseInstall": "Por favor instala",
         "scriptPath": "Ruta del script",
         "lastSuccessTime": "Última vez exitosa",
-        "invalidScript": "Introduce la ruta de un script existente y ejecutable."
+        "invalidScript": "Introduce la ruta de un script existente y ejecutable.",
+        "piclistConnected": "El servidor PicList está en ejecución",
+        "piclistNotConnected": "No se puede conectar con el servidor PicList",
+        "piclistDetectionFailed": "Error al comprobar el servidor PicList",
+        "piclistUrl": "URL del servidor",
+        "piclistUrlNote": "Punto de subida HTTP integrado de PicList (predeterminado: http://127.0.0.1:36677/upload).",
+        "invalidPiclistUrl": "Introduce una URL HTTP o HTTPS válida para el servidor PicList.",
+        "piclistPicbed": "Proveedor de imágenes (opcional)",
+        "piclistPicbedNote": "Nombre del proveedor de destino (picbed). Déjalo vacío para usar el predeterminado de PicList.",
+        "piclistPicbedPlaceholder": "p. ej. aws-s3, github, smms",
+        "piclistConfigName": "Nombre de configuración (opcional)",
+        "piclistConfigNameNote": "Nombre del perfil de PicList (configName). Déjalo vacío para usar el perfil predeterminado.",
+        "piclistConfigNamePlaceholder": "p. ej. Default",
+        "piclistServerKey": "Clave del servidor (opcional)",
+        "piclistServerKeyNote": "Solo es necesaria al subir a un servidor PicList remoto con autenticación activada.",
+        "piclistServerKeyPlaceholder": "Clave opcional del servidor",
+        "piclistGuide": {
+          "title": "Guía de configuración de PicList",
+          "step1": "Instala e inicia PicList",
+          "step1Description": "Descarga y abre la aplicación de escritorio PicList (o ejecuta picgo-server desde PicList-Core):",
+          "step2": "Mantén activo el servidor HTTP integrado",
+          "step2Description": "Configura tu servicio de alojamiento de imágenes en PicList y mantén su servidor integrado en marcha (puerto predeterminado 36677):",
+          "step3": "Enrutamiento opcional y acceso remoto",
+          "step3Description": "Rellena Proveedor de imágenes (picbed) y Nombre de configuración (configName) para elegir un perfil concreto, o usa una URL remota y una clave de servidor."
+        }
       },
       "defaultBehavior": "El comportamiento predeterminado después de pegar o arrastrar la imagen a AutumnMark+"
     },
@@ -1199,6 +1296,17 @@
     "toEmbedded": "Incrustar vídeo en Markdown",
     "copy": "Copiar archivo de vídeo"
   },
+  "mediaConversion": {
+    "storage": "Almacenamiento de imágenes",
+    "base64": "Incrustar en Base64",
+    "upload": "Imágenes en línea",
+    "uploadHint": "Sube las imágenes locales e incrustadas con {name}. Conserva los enlaces web existentes.",
+    "checkUploader": "Comprobando el servicio de subida…",
+    "configureUploader": "Configura PicGo, PicList o un script de subida en Preferencias → Imágenes.",
+    "invalidUrl": "El servicio no devolvió una URL de imagen HTTP o HTTPS válida.",
+    "uploadConfirm": "Subir imágenes ({count})",
+    "uploadDone": "Imágenes subidas: {count}"
+  },
   "batchMedia": {
     "title": "Incrustar imágenes y vídeos en lote",
     "images": "Imágenes ({count})",
@@ -1447,7 +1555,8 @@
     "unbufferedOpenLimit": "El documento es demasiado grande para cargarlo sin paginación. Comprueba la codificación del archivo.",
     "clipboardLimit": "El texto seleccionado supera el límite de copia de {limit}. Selecciona un fragmento más pequeño e inténtalo de nuevo.",
     "searchScanning": "Buscando en todo el documento…",
-    "searchRegexScope": "Usar consulta como RegEx (coincidencias dentro de cada línea)",
+    "searchRegexScope": "Usar consulta como RegEx (coincidencias dentro de cada línea)",    "searchMultilineRegex": "En archivos grandes, las expresiones regulares se aplican línea por línea. Desactívalas para buscar texto de varias líneas.",
+
     "searchLongLine": "Una línea es demasiado larga para la búsqueda con expresiones regulares. Usa una búsqueda de texto.",
     "searchFailed": "No se pudo completar la búsqueda en el documento.",
     "locating": "Cargando la posición del documento…",

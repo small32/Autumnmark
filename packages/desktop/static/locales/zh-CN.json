@@ -72,7 +72,9 @@
     "css": "CSS 源码",
     "baseSource": "查看基础主题 CSS（只读）",
     "cssIssue": "请检查 CSS",
-    "openFailed": "无法打开主题编辑器。"
+    "openFailed": "无法打开主题编辑器。",
+    "keySaved": "已保存，留空沿用",
+    "clearKey": "清除已保存的密钥"
   },
   "menu": {
     "counter": {
@@ -170,6 +172,7 @@
       "zoomOut": "缩小",
       "resetZoom": "重置缩放",
       "fullScreen": "全屏",
+      "exitFullScreen": "退出全屏",
       "bringAllToFront": "将所有窗口置于前台",
       "alwaysOnTop": "总是在最前面"
     },
@@ -337,6 +340,58 @@
     "jumpCancel": "取消跳转",
     "scanCount": "正在搜索全文 · 已找到 {count} 处"
   },
+  "versions": {
+    "versions": "文档版本",
+    "document": "AI 修改",
+    "theme": "主题",
+    "enabled": "在本机保留文档版本",
+    "note": "为不超过 4 MiB 的已保存文档保留最近 30 天内的 30 个版本，不含外链文件。关闭记录或删除原文件后，本机仍会保留已有副本。",
+    "limit": "最大占用空间",
+    "usage": "已用空间 · {size}",
+    "open": "打开历史版本目录",
+    "clear": "清空所有文档版本",
+    "clearNote": "永久删除本机所有文档的历史版本，包括恢复前的保护副本？原文件将保持不变。",
+    "storage": "无法读取或保存文档版本，请检查历史版本目录和磁盘空间。",
+    "oversize": "已跳过超过 4 MiB 的版本。",
+    "media": "正文包含依赖原文件的媒体占位符，无法独立保存版本。",
+    "encoding": "无法确认原文内容，已跳过该版本。",
+    "previous": "与上一版本对比",
+    "original": "版本原文",
+    "previousLegend": "− 上一版本   + 所选版本",
+    "identical": "两者内容一致，无差异",
+    "matches": "与当前内容一致",
+    "back": "上一处变更",
+    "forward": "下一处变更",
+    "expand": "展开 {count} 行未改动内容",
+    "drawing": "绘图文件不记录版本。",
+    "unsupported": "文档尚未完整加载。可对比历史版本或打开副本，完整加载后才能与当前内容对比或直接恢复。",
+    "untitled": "保存文档后即可开始记录版本。",
+    "disabled": "版本记录已关闭。请先在“文件与保存”设置中开启，以便恢复前保护当前内容。",
+    "empty": "当前文档暂无历史版本。",
+    "auto": "自动保存",
+    "manual": "手动保存",
+    "baseline": "首次保存前",
+    "protection": "恢复前保护版",
+    "compare": "与当前内容对比",
+    "legend": "− 当前内容    + 所选版本",
+    "fallback": "对比内容过大，已显示所选版本原文。",
+    "confirm": "确定替换当前内容吗？恢复前会保留当前内容，包括未保存的修改。",
+    "autoNote": "已开启自动保存，恢复后的内容会自动写入原文件。",
+    "restoreFailed": "当前文档已变化或无法保存保护副本，恢复已停止。你仍可打开副本。",
+    "restore": "恢复",
+    "copy": "复制",
+    "openCopy": "在新标签打开副本",
+    "copied": "已复制",
+    "copyFailed": "无法复制此版本。"
+  },
+  "themeHistory": {
+    "title": "版本历史",
+    "loading": "正在读取版本…",
+    "confirmRestore": "确认恢复"
+  },
+  "history": {
+    "title": "历史记录"
+  },
   "sideBar": {
     "resize": "调整侧边栏宽度",
     "search": {
@@ -408,6 +463,8 @@
     "maximize": "最大化",
     "restore": "向下还原",
     "close": "关闭",
+    "fullScreenHint": "已进入全屏模式，按 {keys} 退出全屏",
+    "fullScreenKeys": "{shortcut} 或 Esc",
     "documentStatistics": {
       "title": "文档统计",
       "fileInformation": "文件信息",
@@ -727,6 +784,19 @@
         "topFormatToolbar": "顶部格式工具栏",
         "topFormatToolbarNote": "默认收起，点击编辑器顶部的小箭头展开。关闭后会隐藏工具栏和箭头。",
         "formatToolbar": {
+          "recent": "最近使用",
+          "symbols": "表情与符号",
+          "emoji": "表情",
+          "marks": "标记",
+          "arrows": "箭头",
+          "math": "数学",
+          "customize": "自定义工具栏",
+          "up": "上移",
+          "down": "下移",
+          "reset": "恢复默认",
+          "font": "字号和字体",
+          "image": "插入图片",
+          "done": "关闭",
           "scale": "缩放图片",
           "fontSizePresets": "常用字号",
           "fontSizeHint": "输入正数字号，可用 px、pt、em、rem 或 %。只填数字时使用 px，清空可恢复默认字号。",
@@ -759,6 +829,8 @@
         "wysiwyg": "所见即所得",
         "split": "双栏",
         "sourcePosition": "双栏排列",
+        "toggleTasks": "允许在预览中勾选或取消勾选待办事项",
+        "partialTaskList": "待办列表尚未完整加载，请在源码栏中修改。",
         "highlightCurrentBlock": "高亮预览中的当前块",
         "highlightStyle": "预览高亮样式",
         "highlightEdge": "左侧细竖条",
@@ -817,11 +889,36 @@
         "scriptLocation": "脚本位置",
         "services": {
           "picgo": "PicGo-Core",
+          "piclist": "PicList",
           "cliScript": "CLI 脚本"
         },
         "pleaseInstall": "请安装",
         "scriptPath": "脚本路径",
-        "invalidScript": "请输入存在且可执行的脚本路径。"
+        "invalidScript": "请输入存在且可执行的脚本路径。",
+        "piclistConnected": "PicList 服务运行中",
+        "piclistNotConnected": "未检测到 PicList 服务",
+        "piclistDetectionFailed": "PicList 服务检测失败",
+        "piclistUrl": "服务器地址",
+        "piclistUrlNote": "PicList 内置 HTTP 上传接口地址（默认：http://127.0.0.1:36677/upload）。",
+        "invalidPiclistUrl": "请输入有效的 HTTP 或 HTTPS PicList 服务器地址。",
+        "piclistPicbed": "指定图床（可选）",
+        "piclistPicbedNote": "目标图床标识（picbed），留空则使用 PicList 当前默认图床。",
+        "piclistPicbedPlaceholder": "例如 aws-s3、github、smms",
+        "piclistConfigName": "配置文件名（可选）",
+        "piclistConfigNameNote": "PicList 多配置名称（configName），留空则使用默认配置。",
+        "piclistConfigNamePlaceholder": "例如 Default",
+        "piclistServerKey": "服务器密钥（可选）",
+        "piclistServerKeyNote": "仅在访问启用了密钥鉴权的远程 PicList 服务时需要填写。",
+        "piclistServerKeyPlaceholder": "可选的服务器密钥",
+        "piclistGuide": {
+          "title": "PicList 使用说明",
+          "step1": "安装并启动 PicList",
+          "step1Description": "下载并运行 PicList 桌面应用（或运行 PicList-Core 提供的 picgo-server）：",
+          "step2": "保持内置 HTTP 服务开启",
+          "step2Description": "在 PicList 中配置好图床，并确保内置服务器已开启（默认端口 36677）：",
+          "step3": "可选的多配置与远程访问",
+          "step3Description": "如需指定图床或配置，可填写指定图床（picbed）与配置文件名（configName）；远程部署时可填写远程地址与服务器密钥。"
+        }
       },
       "defaultBehavior": "粘贴或拖拽图片到 AutumnMark+ 后的默认行为"
     },
@@ -1199,6 +1296,17 @@
     "toEmbedded": "转换为内嵌视频",
     "copy": "复制视频文件"
   },
+  "mediaConversion": {
+    "storage": "图片保存方式",
+    "base64": "Base64 内嵌",
+    "upload": "网络图片（图床）",
+    "uploadHint": "用 {name} 上传本地和内嵌图片，保留已有的网络链接。",
+    "checkUploader": "正在检测图片上传器…",
+    "configureUploader": "前往偏好设置，配置 PicGo、PicList 或自定义上传脚本",
+    "invalidUrl": "上传器没有返回有效的 HTTP 或 HTTPS 图片地址。",
+    "uploadConfirm": "上传 {count} 张图片",
+    "uploadDone": "已上传图片：{count}"
+  },
   "batchMedia": {
     "title": "批量内嵌图片和视频",
     "images": "图片（{count}）",
@@ -1448,7 +1556,8 @@
     "clipboardLimit": "所选文本超过 {limit} 的复制上限。请缩小选区后重试。",
     "locating": "正在定位文档…",
     "searchScanning": "正在搜索全文…",
-    "searchRegexScope": "使用正则表达式（逐行匹配）",
+    "searchRegexScope": "使用正则表达式（逐行匹配）",    "searchMultilineRegex": "大文件中的正则表达式只能逐行匹配。要查找多行文本，请关闭正则表达式。",
+
     "searchLongLine": "文档中有一行过长，无法完成正则搜索。请改用文本查询。",
     "searchFailed": "无法完成全文搜索。",
     "replacementScan": "正在扫描全文… {percent}%",

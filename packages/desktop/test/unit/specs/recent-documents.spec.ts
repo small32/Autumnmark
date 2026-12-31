@@ -34,6 +34,22 @@ describe('RecentDocumentsStore', () => {
     fs.rmSync(tempDir, { recursive: true, force: true })
   })
 
+  it('validates paths asynchronously without restoring stale entries after clear or add', async() => {
+    const first = makeFile('first.md')
+    const second = makeFile('second.md')
+    const store = new RecentDocumentsStore(storagePath)
+    fs.writeFileSync(storagePath, JSON.stringify([first, first, second + '.missing', tempDir]))
+    expect(await store.readAsync()).toEqual([
+      { pathname: first, isDirectory: false }, { pathname: tempDir, isDirectory: true }
+    ])
+    expect(JSON.parse(fs.readFileSync(storagePath, 'utf8'))).toEqual([first, tempDir])
+    const pending = store.readAsync()
+    store.clear()
+    store.record(second)
+    expect(await pending).toEqual([{ pathname: second, isDirectory: false }])
+    expect(store.read()).toEqual([{ pathname: second, isDirectory: false }])
+  })
+
   it('keeps every entry without a fixed limit', () => {
     const store = new RecentDocumentsStore(storagePath)
     const files = Array.from({ length: 20 }, (_, i) => makeFile(`file-${i}.md`))

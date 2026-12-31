@@ -221,6 +221,10 @@ test('split layout previews source edits and preserves them across pane swaps an
     await settings.locator('#setting-splitSourcePosition .el-select__wrapper').click({ timeout: 5000 })
     await settings.getByRole('option', { name: 'Preview left, source right', exact: true }).click({ timeout: 5000 })
     await expect.poll(paneOrder).toBe('right')
+    const toggleTasks = settings.locator('#setting-splitPreviewTaskToggle')
+    await expect(toggleTasks.getByRole('switch')).toBeChecked()
+    await toggleTasks.locator('.el-switch__core').click()
+    await expect.poll(async() => (await preferences(app)).splitPreviewTaskToggle).toBe(false)
     await expect.poll(() => preferences(app)).toMatchObject({ editorLayout: 'split', splitSourcePosition: 'right' })
     await closeSettings(app, settings)
 
@@ -241,6 +245,7 @@ test('split layout previews source edits and preserves them across pane swaps an
     await expect(source).toHaveCount(0)
     await expect(page.locator('.editor-component').getByRole('heading', { name: 'Edited' })).toBeVisible()
     await expect(reopened.locator('#setting-splitSourcePosition')).toBeHidden()
+    await expect(reopened.locator('#setting-splitPreviewTaskToggle')).toBeHidden()
     await expect(reopened.locator('#setting-splitPreviewHighlight')).toBeHidden()
     await expect(reopened.locator('#setting-splitPreviewHighlightStyle')).toBeHidden()
     await closeSettings(app, reopened)

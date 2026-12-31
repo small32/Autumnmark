@@ -85,6 +85,23 @@ describe('multi-root renderer state (#2222)', () => {
     expect(store.roots[1].tree.files[0].pathname).toBe('/b/doc.md')
   })
 
+  it('merges sorted sibling batches once and handles removals before re-adding', () => {
+    const store = useProjectStore()
+    store.APPLY_ROOTS(snapshot(1, [root('/a')]))
+    store.LISTEN_FOR_UPDATE_PROJECT()
+    const event = listeners.get('mt::update-object-tree')!
+    const add = (name: string) => ({
+      rootKey: '/a', watchToken: '/a', type: 'add',
+      change: { pathname: '/a/sub/' + name, name, isFile: true, isDirectory: false, isMarkdown: true }
+    })
+    event({}, add('3.md'))
+    const version = store.treeVersion
+    event({}, [add('10.md'), add('2.md'), add('2.md'), { ...add('3.md'), type: 'unlink' },
+      add('1.md'), { ...add('4.md'), watchToken: 'old' }, add('3.md')])
+    expect(store.treeVersion).toBe(version + 1)
+    expect(store.roots[0].tree.folders[0].files.map(file => file.name)).toEqual(['1.md', '2.md', '3.md', '10.md'])
+  })
+
   it('uses explicit selection or a unique usable root for default IO paths', () => {
     const store = useProjectStore()
     store.APPLY_ROOTS(snapshot(1, [root('/a'), root('/b')]))

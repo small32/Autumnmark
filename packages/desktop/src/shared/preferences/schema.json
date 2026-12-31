@@ -4,6 +4,17 @@
     "type": "string",
     "default": ""
   },
+  "documentHistoryEnabled": {
+    "description": "General--Keep local versions of saved documents.",
+    "type": "boolean",
+    "default": true
+  },
+  "documentHistoryMaxSizeMb": {
+    "description": "General--Maximum compressed document history size in MiB.",
+    "type": "number",
+    "enum": [100, 200, 500, 1024],
+    "default": 200
+  },
   "autoSave": {
     "description": "General--Automatically save the content being edited.",
     "type": "boolean",
@@ -165,6 +176,12 @@
     "type": "boolean",
     "default": true
   },
+  "topFormatToolbarItems": {
+    "description": "Editor--Visible formatting commands in display order.",
+    "type": "array",
+    "items": { "type": "string" },
+    "default": ["blockType", "strong", "em", "del", "link", "symbols", "color", "font"]
+  },
   "centerContent": {
     "description": "Editor--Center the document content with margins on both sides.",
     "type": "boolean",
@@ -174,6 +191,11 @@
     "description": "Editor--Side of the Markdown source pane in split view.",
     "enum": ["left", "right"],
     "default": "left"
+  },
+  "splitPreviewTaskToggle": {
+    "description": "Editor--Allow checking and unchecking tasks in the split preview.",
+    "type": "boolean",
+    "default": true
   },
   "splitPreviewHighlight": {
     "description": "Editor--Highlight the block at the source caret in split preview.",

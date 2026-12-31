@@ -72,7 +72,9 @@
     "css": "CSS ソース",
     "baseSource": "ベース CSS を表示（読み取り専用）",
     "cssIssue": "CSS を確認してください",
-    "openFailed": "テーマエディターを開けませんでした。"
+    "openFailed": "テーマエディターを開けませんでした。",
+    "keySaved": "保存済み。空欄で維持",
+    "clearKey": "保存したキーを削除"
   },
   "menu": {
     "counter": {
@@ -170,6 +172,7 @@
       "zoomOut": "縮小",
       "resetZoom": "ズームをリセット",
       "fullScreen": "フルスクリーン",
+      "exitFullScreen": "フルスクリーンを解除",
       "bringAllToFront": "すべてを前面に移動",
       "alwaysOnTop": "常に手前に表示"
     },
@@ -337,6 +340,58 @@
     "jumpCancel": "移動を取り消す",
     "scanCount": "文書全体を検索中 · {count} 件見つかりました"
   },
+  "versions": {
+    "versions": "ドキュメントのバージョン",
+    "document": "AI の編集",
+    "theme": "テーマ",
+    "enabled": "ドキュメントのローカルバージョンを保持",
+    "note": "4 MiB までの保存済みドキュメントについて、過去 30 日間のバージョンを最大 30 件保持します。リンクされたファイルは対象外です。機能を無効にしたり元のファイルを削除したりしても、既存のコピーはこのデバイスに残ります。",
+    "limit": "最大ストレージ容量",
+    "usage": "使用容量 · {size}",
+    "open": "履歴フォルダーを開く",
+    "clear": "すべてのバージョンを消去",
+    "clearNote": "復元前に保存したコピーを含む、すべてのローカルドキュメントバージョンを完全に削除しますか？元のファイルは変更されません。",
+    "storage": "ローカルバージョンを読み込めないか保存できません。履歴フォルダーとディスクの空き容量を確認してください。",
+    "oversize": "4 MiB を超えるため、バージョンをスキップしました。",
+    "media": "メディアプレースホルダーを含むバージョンは、独立して保存できません。",
+    "encoding": "元のテキストを確認できないため、バージョンをスキップしました。",
+    "previous": "前の版と比較",
+    "original": "版の原文",
+    "previousLegend": "− 前の版   + 選択した版",
+    "identical": "差分はありません",
+    "matches": "現在の内容と一致",
+    "back": "前の変更",
+    "forward": "次の変更",
+    "expand": "変更のない {count} 行を表示",
+    "drawing": "描画ファイルの履歴は記録されません。",
+    "unsupported": "一部のみ読み込まれています。保存済みの版の比較やコピーを開くことはできます。現在の内容との比較や復元には全文の読み込みが必要です。",
+    "untitled": "ドキュメントを保存すると、バージョンの保持が始まります。",
+    "disabled": "記録がオフです。「ファイルと保存」で有効にすると、復元前に現在のテキストを保護できます。",
+    "empty": "このドキュメントには保存済みのバージョンがありません。",
+    "auto": "自動保存",
+    "manual": "手動保存",
+    "baseline": "最初の保存前",
+    "protection": "復元前",
+    "compare": "現在のテキストと比較",
+    "legend": "− 現在のテキスト    + 選択したバージョン",
+    "fallback": "比較対象が大きすぎます。選択したバージョンを表示しています。",
+    "confirm": "現在のテキストを置き換えますか？未保存の編集内容のコピーがバージョン履歴に保持されます。",
+    "autoNote": "復元したテキストは自動的にディスクに保存されます。",
+    "restoreFailed": "復元を中止しました。ドキュメントが変更されたか、バックアップを作成できませんでした。代わりにコピーを開けます。",
+    "restore": "復元",
+    "copy": "コピー",
+    "openCopy": "コピーを開く",
+    "copied": "コピーしました",
+    "copyFailed": "このバージョンをコピーできませんでした。"
+  },
+  "themeHistory": {
+    "title": "バージョン履歴",
+    "loading": "バージョンを読み込み中…",
+    "confirmRestore": "復元を確定"
+  },
+  "history": {
+    "title": "履歴"
+  },
   "sideBar": {
     "resize": "サイドバーの幅を調整",
     "search": {
@@ -408,6 +463,8 @@
     "maximize": "最大化",
     "restore": "元に戻す (縮小)",
     "close": "閉じる",
+    "fullScreenHint": "フルスクリーンになりました。{keys} で解除できます。",
+    "fullScreenKeys": "{shortcut} または Esc",
     "documentStatistics": {
       "title": "文書の統計",
       "fileInformation": "ファイル情報",
@@ -727,6 +784,19 @@
         "topFormatToolbar": "上部の書式ツールバー",
         "topFormatToolbarNote": "初期状態では折りたたまれています。エディター上部の矢印をクリックすると展開できます。この設定をオフにするとツールバーと矢印が非表示になります。",
         "formatToolbar": {
+          "recent": "最近使用した記号",
+          "symbols": "絵文字と記号",
+          "emoji": "絵文字",
+          "marks": "記号",
+          "arrows": "矢印",
+          "math": "数学",
+          "customize": "ツールバーをカスタマイズ",
+          "up": "上へ移動",
+          "down": "下へ移動",
+          "reset": "デフォルトに戻す",
+          "font": "フォントサイズとフォント",
+          "image": "画像を挿入",
+          "done": "閉じる",
           "scale": "画像の拡大・縮小",
           "fontSizePresets": "定型の文字サイズ",
           "fontSizeHint": "正の数を入力してください。単位は px、pt、em、rem、% が使えます。単位を省くと px になり、空欄にすると既定のサイズに戻ります。",
@@ -759,6 +829,8 @@
         "wysiwyg": "WYSIWYG",
         "split": "分割表示",
         "sourcePosition": "ペインの配置",
+        "toggleTasks": "プレビューでタスクのチェックをオン・オフできるようにする",
+        "partialTaskList": "タスクリストの一部しか読み込まれていません。ソース側で編集してください。",
         "highlightCurrentBlock": "プレビューで現在のブロックを強調表示",
         "highlightStyle": "プレビューの強調表示スタイル",
         "highlightEdge": "左端の細いバー",
@@ -816,12 +888,37 @@
         "scriptLocation": "スクリプトの場所",
         "services": {
           "picgo": "PicGo-Core",
+          "piclist": "PicList",
           "cliScript": "CLI スクリプト"
         },
         "pleaseInstall": "インストールしてください",
         "scriptPath": "スクリプトパス",
         "lastSuccessTime": "最後の成功時刻",
-        "invalidScript": "存在する実行可能なスクリプトのパスを入力してください。"
+        "invalidScript": "存在する実行可能なスクリプトのパスを入力してください。",
+        "piclistConnected": "PicList サーバーが稼働中です",
+        "piclistNotConnected": "PicList サーバーに接続できません",
+        "piclistDetectionFailed": "PicList サーバーの確認に失敗しました",
+        "piclistUrl": "サーバー URL",
+        "piclistUrlNote": "PicList 内蔵 HTTP アップロード先 URL（既定: http://127.0.0.1:36677/upload）。",
+        "invalidPiclistUrl": "有効な HTTP または HTTPS の PicList サーバー URL を入力してください。",
+        "piclistPicbed": "画像ホスト（任意）",
+        "piclistPicbedNote": "アップロード先ホスト名（picbed）。空欄の場合は PicList の既定を使用します。",
+        "piclistPicbedPlaceholder": "例: aws-s3, github, smms",
+        "piclistConfigName": "設定名（任意）",
+        "piclistConfigNameNote": "PicList のプロファイル名（configName）。空欄の場合は既定の設定を使用します。",
+        "piclistConfigNamePlaceholder": "例: Default",
+        "piclistServerKey": "サーバーキー（任意）",
+        "piclistServerKeyNote": "認証を有効にしたリモート PicList サーバーへアップロードする場合のみ必要です。",
+        "piclistServerKeyPlaceholder": "任意のサーバーキー",
+        "piclistGuide": {
+          "title": "PicList セットアップガイド",
+          "step1": "PicList をインストールして起動",
+          "step1Description": "PicList デスクトップアプリをダウンロードして起動します（または PicList-Core の picgo-server を起動します）：",
+          "step2": "内蔵 HTTP サーバーを有効にする",
+          "step2Description": "PicList で画像ホストを設定し、内蔵サーバーを稼働させたままにします（既定ポート 36677）：",
+          "step3": "プロファイル指定とリモート利用（任意）",
+          "step3Description": "特定のアップロード先を使う場合は画像ホスト（picbed）と設定名（configName）を入力します。リモートサーバーの場合は URL とサーバーキーを設定してください。"
+        }
       },
       "defaultBehavior": "AutumnMark+ に画像を貼り付けまたはドラッグした後のデフォルト動作"
     },
@@ -1199,6 +1296,17 @@
     "toEmbedded": "Markdown に動画を埋め込む",
     "copy": "動画ファイルをコピー"
   },
+  "mediaConversion": {
+    "storage": "画像の保存方法",
+    "base64": "Base64 で埋め込む",
+    "upload": "画像ホスティング",
+    "uploadHint": "{name} でローカル画像と埋め込み画像をアップロードし、既存の Web リンクは保持します。",
+    "checkUploader": "画像アップローダーを確認中…",
+    "configureUploader": "環境設定 → 画像で PicGo、PicList、またはアップロードスクリプトを設定してください。",
+    "invalidUrl": "アップローダーから有効な HTTP または HTTPS の画像 URL が返されませんでした。",
+    "uploadConfirm": "画像をアップロード（{count}）",
+    "uploadDone": "アップロードした画像：{count}"
+  },
   "batchMedia": {
     "title": "画像と動画を一括で埋め込む",
     "images": "画像（{count}）",
@@ -1447,7 +1555,8 @@
     "unbufferedOpenLimit": "文書が大きすぎるため、ページ分割せずに読み込めません。ファイルの文字コードを確認してください。",
     "clipboardLimit": "選択したテキストがコピーの上限（{limit}）を超えています。選択範囲を小さくして、もう一度お試しください。",
     "searchScanning": "文書全体を検索中…",
-    "searchRegexScope": "正規表現を使用（行単位で照合）",
+    "searchRegexScope": "正規表現を使用（行単位で照合）",    "searchMultilineRegex": "大きなファイルでは正規表現は行単位で処理されます。複数行のテキストを検索するには正規表現をオフにしてください。",
+
     "searchLongLine": "正規表現で検索するには長すぎる行があります。通常のテキスト検索を使用してください。",
     "searchFailed": "文書の検索を完了できませんでした。",
     "locating": "文書内の移動先を読み込み中…",

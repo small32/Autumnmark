@@ -70,12 +70,50 @@ describe('project watcher lifecycle (#2222)', () => {
       onStatus
     })
     mocks.instances[0].emit('addDir', '/project/child')
+    mocks.instances[0].emit('ready')
     expect(send).toHaveBeenCalledWith(
       'mt::update-object-tree',
       expect.objectContaining({ rootKey: 'root', watchToken: 'current', type: 'addDir' })
     )
     mocks.instances[0].emit('unlinkDir', '/project')
     expect(onStatus).toHaveBeenCalledWith('unavailable')
+  })
+
+  it('uses supplied stats and drains bounded batches before ready', () => {
+    const stat = vi.spyOn(fs, 'stat')
+    const send = vi.fn()
+    const onStatus = vi.fn()
+    const watcher = new Watcher({ getItem: () => [] } as never)
+    watcher.watch({ id: 1, webContents: { send } } as never, '/project', 'dir', {
+      rootKey: 'root', watchToken: 'current', onStatus
+    })
+    for (let i = 0; i < 403; i++) {
+      mocks.instances[0].emit('add', '/project/' + i + '.md', { birthtime: new Date(), mtimeMs: i })
+    }
+    mocks.instances[0].emit('ready')
+    expect(stat).not.toHaveBeenCalled()
+    expect(send.mock.calls.map(call => call[1].length)).toEqual([200, 200, 3])
+    expect(send.mock.calls[2][1][2].change.mtimeMs).toBe(402)
+    expect(send.mock.invocationCallOrder[2]).toBeLessThan(onStatus.mock.invocationCallOrder[0])
+  })
+
+  it('keeps delayed adds before unlinks and discards queued events on close', async() => {
+    vi.spyOn(fs, 'stat').mockResolvedValue({ birthtime: new Date(), mtimeMs: 1 } as never)
+    const send = vi.fn()
+    const onStatus = vi.fn()
+    const watcher = new Watcher({ getItem: () => [] } as never)
+    const win = { id: 1, webContents: { send } } as never
+    watcher.watch(win, '/project', 'dir', { rootKey: 'root', watchToken: 'current', onStatus })
+    const events = mocks.instances[0]
+    events.emit('add', '/project/a.md')
+    events.emit('unlink', '/project/a.md')
+    events.emit('ready')
+    await vi.waitFor(() => expect(onStatus).toHaveBeenCalledWith('ready'))
+    expect(send.mock.calls[0][1].map((entry: { type: string }) => entry.type)).toEqual(['add', 'unlink'])
+    events.emit('addDir', '/project/child')
+    watcher.unwatch(win, '/project', 'dir')
+    await new Promise(resolve => setTimeout(resolve, 30))
+    expect(send).toHaveBeenCalledTimes(1)
   })
 
   it('ignores only affected open-file deletions while a move is in progress', async() => {

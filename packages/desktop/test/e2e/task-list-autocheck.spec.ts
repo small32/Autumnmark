@@ -131,6 +131,15 @@ test.describe('Task-list checkbox preserves the viewport', () => {
 
     try {
       const checkbox = page.locator('.editor-component input[type=checkbox]')
+      // The last block may be outside the mounted viewport until the reader scrolls.
+      const viewport = page.locator('.editor-component')
+      await viewport.hover()
+      const step = await viewport.evaluate(el => el.clientHeight / 2)
+      await expect.poll(async() => {
+        const mounted = await checkbox.count()
+        if (!mounted) await page.mouse.wheel(0, step)
+        return mounted
+      }, { intervals: [100], timeout: 10000 }).toBe(1)
       await checkbox.scrollIntoViewIfNeeded()
 
       const before = await page.evaluate(() => {

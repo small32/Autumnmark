@@ -72,7 +72,9 @@
     "css": "CSS 原始碼",
     "baseSource": "檢視基礎主題 CSS（唯讀）",
     "cssIssue": "請檢查 CSS",
-    "openFailed": "無法開啟主題編輯器。"
+    "openFailed": "無法開啟主題編輯器。",
+    "keySaved": "已儲存，留白以沿用",
+    "clearKey": "清除已儲存的金鑰"
   },
   "menu": {
     "counter": {
@@ -170,6 +172,7 @@
       "zoomOut": "縮小",
       "resetZoom": "重置縮放",
       "fullScreen": "全螢幕",
+      "exitFullScreen": "退出全螢幕",
       "bringAllToFront": "將全部移到前面",
       "alwaysOnTop": "總是在最上層"
     },
@@ -337,6 +340,58 @@
     "jumpCancel": "取消跳轉",
     "scanCount": "正在搜尋全文 · 已找到 {count} 處"
   },
+  "versions": {
+    "versions": "文件版本",
+    "document": "AI 修改",
+    "theme": "主題",
+    "enabled": "在本機保留文件版本",
+    "note": "為不超過 4 MiB 的已儲存文件保留最近 30 天內的 30 個版本，不含連結檔案。關閉記錄或刪除原始檔案後，本機仍會保留現有副本。",
+    "limit": "最大儲存空間",
+    "usage": "已用空間 · {size}",
+    "open": "開啟歷史版本資料夾",
+    "clear": "清空所有文件版本",
+    "clearNote": "永久刪除本機所有文件的歷史版本，包括還原前的保護副本？原始檔案將保持不變。",
+    "storage": "無法讀取或儲存文件版本，請檢查歷史版本資料夾與磁碟空間。",
+    "oversize": "已略過超過 4 MiB 的版本。",
+    "media": "內容包含依賴原始檔案的媒體預留位置，無法獨立儲存版本。",
+    "encoding": "無法確認原始內容，已略過此版本。",
+    "previous": "與上一版本比較",
+    "original": "版本原文",
+    "previousLegend": "− 上一版本   + 所選版本",
+    "identical": "兩者內容相同，沒有差異",
+    "matches": "與目前內容相同",
+    "back": "上一處變更",
+    "forward": "下一處變更",
+    "expand": "展開 {count} 行未變更內容",
+    "drawing": "繪圖檔案不記錄版本。",
+    "unsupported": "文件尚未完整載入。可比較歷史版本或開啟副本，完整載入後才能與目前內容比較或直接還原。",
+    "untitled": "儲存文件後即可開始記錄版本。",
+    "disabled": "版本記錄已關閉。請先在「檔案與儲存」設定中開啟，以便還原前保護目前內容。",
+    "empty": "目前文件尚無歷史版本。",
+    "auto": "自動儲存",
+    "manual": "手動儲存",
+    "baseline": "首次儲存前",
+    "protection": "還原前保護版",
+    "compare": "與目前內容比較",
+    "legend": "− 目前內容    + 所選版本",
+    "fallback": "比較內容過大，已顯示所選版本原文。",
+    "confirm": "確定取代目前內容嗎？還原前會保留目前內容，包括未儲存的修改。",
+    "autoNote": "已開啟自動儲存，還原後的內容會自動寫入原始檔案。",
+    "restoreFailed": "目前文件已變更或無法儲存保護副本，還原已停止。您仍可開啟副本。",
+    "restore": "還原",
+    "copy": "複製",
+    "openCopy": "開啟副本",
+    "copied": "已複製",
+    "copyFailed": "無法複製此版本。"
+  },
+  "themeHistory": {
+    "title": "版本記錄",
+    "loading": "正在讀取版本…",
+    "confirmRestore": "確認還原"
+  },
+  "history": {
+    "title": "歷史紀錄"
+  },
   "sideBar": {
     "resize": "調整側邊欄寬度",
     "search": {
@@ -408,6 +463,8 @@
     "maximize": "最大化",
     "restore": "向下還原",
     "close": "關閉",
+    "fullScreenHint": "已進入全螢幕模式，按 {keys} 退出全螢幕",
+    "fullScreenKeys": "{shortcut} 或 Esc",
     "documentStatistics": {
       "title": "文件統計",
       "fileInformation": "檔案資訊",
@@ -727,6 +784,19 @@
         "topFormatToolbar": "頂部格式工具列",
         "topFormatToolbarNote": "預設收合，點按編輯器頂部的小箭頭即可展開。關閉後會隱藏工具列和箭頭。",
         "formatToolbar": {
+          "recent": "最近使用",
+          "symbols": "表情與符號",
+          "emoji": "表情",
+          "marks": "標記",
+          "arrows": "箭頭",
+          "math": "數學",
+          "customize": "自訂工具列",
+          "up": "上移",
+          "down": "下移",
+          "reset": "還原預設值",
+          "font": "字級和字型",
+          "image": "插入圖片",
+          "done": "關閉",
           "scale": "縮放圖片",
           "fontSizePresets": "常用字級",
           "fontSizeHint": "輸入正數字級，可用 px、pt、em、rem 或 %。只填數字時使用 px，清空可恢復預設字級。",
@@ -759,6 +829,8 @@
         "wysiwyg": "所見即所得",
         "split": "雙欄",
         "sourcePosition": "雙欄排列",
+        "toggleTasks": "允許在預覽中勾選或取消勾選待辦事項",
+        "partialTaskList": "待辦清單尚未完整載入，請在原始碼欄中修改。",
         "highlightCurrentBlock": "醒目標示預覽中的目前區塊",
         "highlightStyle": "預覽醒目樣式",
         "highlightEdge": "左側細直條",
@@ -816,12 +888,37 @@
         "scriptLocation": "腳本位置",
         "services": {
           "picgo": "PicGo-Core",
+          "piclist": "PicList",
           "cliScript": "CLI 腳本"
         },
         "pleaseInstall": "請安裝",
         "scriptPath": "腳本路徑",
         "lastSuccessTime": "上次成功時間",
-        "invalidScript": "請輸入存在且可執行的指令碼路徑。"
+        "invalidScript": "請輸入存在且可執行的指令碼路徑。",
+        "piclistConnected": "PicList 服務執行中",
+        "piclistNotConnected": "無法連線至 PicList 服務",
+        "piclistDetectionFailed": "PicList 服務偵測失敗",
+        "piclistUrl": "伺服器網址",
+        "piclistUrlNote": "PicList 內建 HTTP 上傳服務網址（預設：http://127.0.0.1:36677/upload）。",
+        "invalidPiclistUrl": "請輸入有效的 HTTP 或 HTTPS PicList 伺服器網址。",
+        "piclistPicbed": "指定圖床（選填）",
+        "piclistPicbedNote": "目標圖床名稱（picbed），留空則使用 PicList 目前預設圖床。",
+        "piclistPicbedPlaceholder": "例如 aws-s3、github、smms",
+        "piclistConfigName": "設定檔名稱（選填）",
+        "piclistConfigNameNote": "PicList 設定檔名稱（configName），留空則使用預設設定檔。",
+        "piclistConfigNamePlaceholder": "例如 Default",
+        "piclistServerKey": "伺服器金鑰（選填）",
+        "piclistServerKeyNote": "僅在連線至已啟用驗證的遠端 PicList 伺服器時需要填寫。",
+        "piclistServerKeyPlaceholder": "選填的伺服器金鑰",
+        "piclistGuide": {
+          "title": "PicList 使用指南",
+          "step1": "安裝並啟動 PicList",
+          "step1Description": "下載並開啟 PicList 桌面應用程式（或執行 PicList-Core 提供的 picgo-server）：",
+          "step2": "保持內建 HTTP 伺服器開啟",
+          "step2Description": "在 PicList 中完成圖床設定，並確認內建伺服器正在執行（預設連接埠 36677）：",
+          "step3": "選填的多重設定與遠端連線",
+          "step3Description": "可填寫指定圖床（picbed）與設定檔名稱（configName）以指定上傳目標，或輸入遠端伺服器網址與金鑰。"
+        }
       },
       "defaultBehavior": "貼上或拖曳圖片到 AutumnMark+ 後的預設行為"
     },
@@ -1199,6 +1296,17 @@
     "toEmbedded": "轉換為內嵌影片",
     "copy": "複製影片檔案"
   },
+  "mediaConversion": {
+    "storage": "圖片儲存方式",
+    "base64": "Base64 內嵌",
+    "upload": "網路圖片（圖床）",
+    "uploadHint": "用 {name} 上傳本機和內嵌圖片，保留現有的網路連結。",
+    "checkUploader": "正在偵測圖片上傳器…",
+    "configureUploader": "前往偏好設定，設定 PicGo、PicList 或自訂上傳指令碼",
+    "invalidUrl": "上傳器未傳回有效的 HTTP 或 HTTPS 圖片網址。",
+    "uploadConfirm": "上傳 {count} 張圖片",
+    "uploadDone": "已上傳圖片：{count}"
+  },
   "batchMedia": {
     "title": "批次內嵌圖片和影片",
     "images": "圖片（{count}）",
@@ -1447,7 +1555,8 @@
     "unbufferedOpenLimit": "文件過大，無法一次載入。請檢查檔案編碼。",
     "clipboardLimit": "所選文字超過 {limit} 的複製上限。請縮小選取範圍後重試。",
     "searchScanning": "正在搜尋全文…",
-    "searchRegexScope": "使用正規表示式（逐行比對）",
+    "searchRegexScope": "使用正規表示式（逐行比對）",    "searchMultilineRegex": "大型檔案中的規則運算式只能逐行比對。若要搜尋多行文字，請關閉規則運算式。",
+
     "searchLongLine": "有一行太長，無法使用正規表示式搜尋。請改用文字搜尋。",
     "searchFailed": "無法完成文件搜尋。",
     "locating": "正在定位文件…",

@@ -69,6 +69,8 @@ export interface LaunchOptions {
   // Opt in to startup release-notice tabs; disabled by default so unrelated
   // specs that seed preferences or dataCenter.json stay deterministic.
   enableReleaseNotice?: boolean
+  // Extra CLI flags forwarded to Electron (e.g. `--use-mock-keychain` on macOS).
+  extraArgs?: string[]
 }
 
 export const launchElectron = async(
@@ -95,7 +97,7 @@ export const launchElectron = async(
       fs.writeFileSync(path.join(userDataDir, fileName), content, 'utf-8')
     }
   }
-  const args = [projectRoot, '--user-data-dir', userDataDir].concat(userArgs)
+  const args = [projectRoot, '--user-data-dir', userDataDir].concat(options.extraArgs ?? [], userArgs)
   const env: Record<string, string> = {}
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v
   if (options.suppressErrorDialog) env.MARKTEXT_ERROR_INTERACTION = '1'

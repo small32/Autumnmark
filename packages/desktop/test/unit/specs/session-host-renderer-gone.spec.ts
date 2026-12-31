@@ -108,6 +108,7 @@ describe('SessionHost autosave', () => {
         _accessor: {
           preferences: {
             getAll: () => ({ autoGuessEncoding: false, trimTrailingNewline: 2, autoNormalizeLineEndings: false }),
+            getItem: () => undefined,
             getPreferredEol: () => 'lf'
           },
           menu: { addRecentlyUsedDocument: vi.fn() }

@@ -72,7 +72,9 @@
     "css": "Source CSS",
     "baseSource": "Afficher le CSS de base (lecture seule)",
     "cssIssue": "Vérifiez le CSS",
-    "openFailed": "Impossible d’ouvrir l’éditeur de thèmes."
+    "openFailed": "Impossible d’ouvrir l’éditeur de thèmes.",
+    "keySaved": "Enregistrée · laisser vide pour la conserver",
+    "clearKey": "Effacer la clé enregistrée"
   },
   "menu": {
     "counter": {
@@ -170,6 +172,7 @@
       "zoomOut": "Réduire",
       "resetZoom": "Réinitialiser le zoom",
       "fullScreen": "Plein écran",
+      "exitFullScreen": "Quitter le plein écran",
       "bringAllToFront": "Tout amener au premier plan",
       "alwaysOnTop": "Toujours au premier plan"
     },
@@ -337,6 +340,58 @@
     "jumpCancel": "Annuler le déplacement",
     "scanCount": "Recherche dans tout le document · {count} résultats"
   },
+  "versions": {
+    "versions": "Versions du document",
+    "document": "Modifications de l’IA",
+    "theme": "Thèmes",
+    "enabled": "Conserver les versions locales du document",
+    "note": "Conserve jusqu’à 30 versions des 30 derniers jours pour les documents enregistrés de 4 MiB maximum. Les fichiers liés sont exclus. La désactivation ou la suppression de l’original conserve les copies existantes sur cet appareil.",
+    "limit": "Stockage maximal",
+    "usage": "Stockage utilisé · {size}",
+    "open": "Ouvrir le dossier de l’historique",
+    "clear": "Effacer toutes les versions",
+    "clearNote": "Supprimer définitivement toutes les versions locales du document, y compris les copies enregistrées avant une restauration ? Vos fichiers d’origine resteront inchangés.",
+    "storage": "Impossible de lire ou d’enregistrer les versions locales. Vérifiez le dossier de l’historique et l’espace disque disponible.",
+    "oversize": "Une version a été ignorée car elle dépasse 4 MiB.",
+    "media": "Les versions contenant des espaces réservés multimédias ne peuvent pas être enregistrées indépendamment.",
+    "encoding": "Une version a été ignorée car le texte d’origine n’a pas pu être vérifié.",
+    "previous": "Comparer à la version précédente",
+    "original": "Texte de la version",
+    "previousLegend": "− Version précédente   + Version choisie",
+    "identical": "Aucune différence",
+    "matches": "Identique au texte actuel",
+    "back": "Modification précédente",
+    "forward": "Modification suivante",
+    "expand": "Afficher {count} lignes inchangées",
+    "drawing": "Les dessins ne sont pas versionnés.",
+    "unsupported": "Document partiellement chargé. Vous pouvez comparer les versions ou ouvrir une copie. Chargez tout le document pour comparer au texte actuel ou restaurer une version.",
+    "untitled": "Enregistrez le document pour commencer à conserver des versions.",
+    "disabled": "L’enregistrement est désactivé. Activez-le dans « Fichiers et enregistrement » pour protéger le texte actuel avant la restauration.",
+    "empty": "Aucune version enregistrée pour ce document.",
+    "auto": "Enregistrement automatique",
+    "manual": "Enregistrement manuel",
+    "baseline": "Avant le premier enregistrement",
+    "protection": "Avant la restauration",
+    "compare": "Comparer avec le texte actuel",
+    "legend": "− Texte actuel    + Version sélectionnée",
+    "fallback": "La comparaison est trop volumineuse. La version sélectionnée est affichée.",
+    "confirm": "Remplacer le texte actuel ? Une copie de vos modifications non enregistrées sera conservée dans l’historique des versions.",
+    "autoNote": "Le texte restauré sera enregistré automatiquement sur le disque.",
+    "restoreFailed": "Restauration interrompue. Le document a changé ou la copie de sauvegarde n’a pas pu être créée. Vous pouvez plutôt ouvrir une copie.",
+    "restore": "Restaurer",
+    "copy": "Copier",
+    "openCopy": "Ouvrir une copie",
+    "copied": "Copié",
+    "copyFailed": "Impossible de copier cette version."
+  },
+  "themeHistory": {
+    "title": "Historique des versions",
+    "loading": "Chargement des versions…",
+    "confirmRestore": "Confirmer la restauration"
+  },
+  "history": {
+    "title": "Historique"
+  },
   "sideBar": {
     "resize": "Redimensionner la barre latérale",
     "search": {
@@ -408,6 +463,8 @@
     "maximize": "Agrandir",
     "restore": "Restaurer",
     "close": "Fermer",
+    "fullScreenHint": "Mode plein écran activé. Appuyez sur {keys} pour quitter ce mode.",
+    "fullScreenKeys": "{shortcut} ou Échap",
     "documentStatistics": {
       "title": "Statistiques du document",
       "fileInformation": "Informations sur le fichier",
@@ -727,6 +784,19 @@
         "topFormatToolbar": "Barre de mise en forme supérieure",
         "topFormatToolbarNote": "Elle est repliée par défaut. Cliquez sur la flèche au-dessus de l’éditeur pour la déployer. Désactivez cette option pour masquer la barre et la flèche.",
         "formatToolbar": {
+          "recent": "Utilisés récemment",
+          "symbols": "Émojis et symboles",
+          "emoji": "Émojis",
+          "marks": "Signes",
+          "arrows": "Flèches",
+          "math": "Maths",
+          "customize": "Personnaliser la barre d’outils",
+          "up": "Monter",
+          "down": "Descendre",
+          "reset": "Rétablir les valeurs par défaut",
+          "font": "Taille et police",
+          "image": "Insérer une image",
+          "done": "Fermer",
           "scale": "Redimensionner l’image",
           "fontSizePresets": "Tailles de police prédéfinies",
           "fontSizeHint": "Saisissez une taille positive en px, pt, em, rem ou %. Sans unité, la taille est en px. Videz le champ pour rétablir la taille par défaut.",
@@ -759,6 +829,8 @@
         "wysiwyg": "WYSIWYG",
         "split": "Vue scindée",
         "sourcePosition": "Ordre des volets",
+        "toggleTasks": "Permettre de cocher et décocher les tâches dans l’aperçu",
+        "partialTaskList": "La liste des tâches est partiellement chargée. Modifiez-la dans le volet source.",
         "highlightCurrentBlock": "Surligner le bloc actif dans l’aperçu",
         "highlightStyle": "Style de surlignage dans l’aperçu",
         "highlightEdge": "Barre sur le bord gauche",
@@ -816,12 +888,37 @@
         "scriptLocation": "Emplacement du script",
         "services": {
           "picgo": "PicGo-Core",
+          "piclist": "PicList",
           "cliScript": "Script CLI"
         },
         "pleaseInstall": "Veuillez installer",
         "scriptPath": "Chemin du script",
         "lastSuccessTime": "Dernière heure de succès",
-        "invalidScript": "Saisissez le chemin d’un script existant et exécutable."
+        "invalidScript": "Saisissez le chemin d’un script existant et exécutable.",
+        "piclistConnected": "Le serveur PicList est actif",
+        "piclistNotConnected": "Le serveur PicList est inaccessible",
+        "piclistDetectionFailed": "Échec de la vérification du serveur PicList",
+        "piclistUrl": "URL du serveur",
+        "piclistUrlNote": "Point de terminaison HTTP intégré de PicList (par défaut : http://127.0.0.1:36677/upload).",
+        "invalidPiclistUrl": "Saisissez une URL HTTP ou HTTPS valide pour le serveur PicList.",
+        "piclistPicbed": "Hébergeur d’images (facultatif)",
+        "piclistPicbedNote": "Nom du service cible (picbed). Laissez vide pour utiliser celui par défaut dans PicList.",
+        "piclistPicbedPlaceholder": "ex. aws-s3, github, smms",
+        "piclistConfigName": "Nom de configuration (facultatif)",
+        "piclistConfigNameNote": "Nom du profil PicList (configName). Laissez vide pour utiliser le profil par défaut.",
+        "piclistConfigNamePlaceholder": "ex. Default",
+        "piclistServerKey": "Clé du serveur (facultatif)",
+        "piclistServerKeyNote": "Requis uniquement pour un serveur PicList distant avec authentification activée.",
+        "piclistServerKeyPlaceholder": "Clé de serveur facultative",
+        "piclistGuide": {
+          "title": "Guide de configuration de PicList",
+          "step1": "Installer et lancer PicList",
+          "step1Description": "Téléchargez et ouvrez l’application de bureau PicList (ou lancez picgo-server depuis PicList-Core) :",
+          "step2": "Activer le serveur HTTP intégré",
+          "step2Description": "Configurez votre hébergeur d’images dans PicList et laissez le serveur intégré actif (port par défaut 36677) :",
+          "step3": "Routage facultatif et accès distant",
+          "step3Description": "Indiquez Hébergeur d’images (picbed) et Nom de configuration (configName) pour cibler un profil précis, ou saisissez une URL distante et une clé de serveur."
+        }
       },
       "defaultBehavior": "Comportement par défaut après avoir collé ou glissé une image dans AutumnMark+"
     },
@@ -1199,6 +1296,17 @@
     "toEmbedded": "Intégrer la vidéo au Markdown",
     "copy": "Copier le fichier vidéo"
   },
+  "mediaConversion": {
+    "storage": "Stockage des images",
+    "base64": "Intégrer en Base64",
+    "upload": "Images en ligne",
+    "uploadHint": "Envoyer les images locales et intégrées via {name}. Les liens web existants sont conservés.",
+    "checkUploader": "Vérification de l’outil d’envoi…",
+    "configureUploader": "Configurez PicGo, PicList ou un script d’envoi dans Préférences → Images.",
+    "invalidUrl": "L’outil d’envoi n’a renvoyé aucune URL d’image HTTP ou HTTPS valide.",
+    "uploadConfirm": "Envoyer les images ({count})",
+    "uploadDone": "Images envoyées : {count}"
+  },
   "batchMedia": {
     "title": "Incorporer des images et vidéos par lot",
     "images": "Images ({count})",
@@ -1447,7 +1555,8 @@
     "unbufferedOpenLimit": "Le document est trop volumineux pour être chargé sans pagination. Vérifiez son encodage.",
     "clipboardLimit": "Le texte sélectionné dépasse la limite de copie de {limit}. Sélectionnez une portion de texte plus courte et réessayez.",
     "searchScanning": "Recherche dans tout le document…",
-    "searchRegexScope": "Utiliser les expressions régulières (correspondances sur une seule ligne)",
+    "searchRegexScope": "Utiliser les expressions régulières (correspondances sur une seule ligne)",    "searchMultilineRegex": "Dans les gros fichiers, les expressions régulières sont évaluées ligne par ligne. Désactivez-les pour rechercher du texte sur plusieurs lignes.",
+
     "searchLongLine": "Une ligne est trop longue pour la recherche par expression régulière. Utilisez une recherche textuelle.",
     "searchFailed": "Impossible de terminer la recherche dans le document.",
     "locating": "Chargement de cet emplacement…",

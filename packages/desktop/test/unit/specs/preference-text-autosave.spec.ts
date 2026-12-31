@@ -30,6 +30,20 @@ const mount = (props: Record<string, unknown>) => {
   return { root, input, type }
 }
 
+it('does not save a partial password during a typing pause', async() => {
+  vi.useFakeTimers()
+  const onChange = vi.fn()
+  const { type, input } = mount({ password: true, onChange })
+  expect(input.type).toBe('password')
+  await type('partial')
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(onChange).not.toHaveBeenCalled()
+  await type('complete')
+  input.dispatchEvent(new Event('change', { bubbles: true }))
+  await nextTick()
+  expect(onChange).toHaveBeenCalledExactlyOnceWith('complete')
+})
+
 it('cancels a pending valid edit when later input is invalid', async() => {
   vi.useFakeTimers()
   const onChange = vi.fn()

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { ipcMain } from 'electron'
 
 const { emit, on, environment } = vi.hoisted(() => ({ emit: vi.fn(), on: vi.fn(), environment: { directory: '' } }))
 vi.mock('electron', () => ({
@@ -138,5 +139,74 @@ describe('DataCenter startup isolation', () => {
       currentUploader: 'picgo'
     })
     expect(emit).toHaveBeenCalledWith('broadcast-user-data-changed', { currentUploader: 'picgo' })
+  })
+
+  it('encrypts PicList server keys outside dataCenter.json, migrates legacy plaintext keys, and never broadcasts raw secrets', async() => {
+    const directory = profile()
+    const pathname = join(directory, 'dataCenter.json')
+    const secretPath = join(directory, 'piclist-secret.json')
+    writeFileSync(
+      pathname,
+      JSON.stringify({ currentUploader: 'piclist', piclistServerKey: 'legacy-plain-key' })
+    )
+    const cipher = {
+      canEncrypt: async() => true,
+      encrypt: async(plain: string) => Buffer.from(`enc:${plain}`).toString('base64'),
+      decrypt: async(ciphertext: string) => Buffer.from(ciphertext, 'base64').toString('utf8').replace(/^enc:/, '')
+    }
+    const dataCenter = new DataCenter({ dataCenterPath: directory, userDataPath: directory, secretCipher: cipher })
+
+    const all = await dataCenter.getAll()
+    expect(all.piclistHasServerKey).toBe(true)
+    expect(all).not.toHaveProperty('piclistServerKey')
+    expect(readFileSync(pathname, 'utf8')).not.toContain('legacy-plain-key')
+    expect(readFileSync(secretPath, 'utf8')).not.toContain('legacy-plain-key')
+    expect(await dataCenter.getPiclistServerKey()).toBe('legacy-plain-key')
+
+    emit.mockClear()
+    const handler = on.mock.calls.find(([channel]) => channel === 'mt::set-user-data')?.[1]
+    if (!handler) throw new Error('mt::set-user-data handler was not registered')
+    handler({}, {
+      piclistUrl: 'http://127.0.0.1:36678/upload', piclistPicbed: 's3', piclistConfigName: 'Docs',
+      piclistServerKey: 'rotated-secret', piclistKeyRevision: '99', piclistHasServerKey: 'false'
+    })
+    await vi.waitFor(async() => expect(await dataCenter.getPiclistServerKey()).toBe('rotated-secret'))
+    expect(await dataCenter.getAll()).toMatchObject({
+      piclistUrl: 'http://127.0.0.1:36678/upload', piclistPicbed: 's3', piclistConfigName: 'Docs',
+      piclistKeyRevision: 1, piclistHasServerKey: true
+    })
+    expect(readFileSync(pathname, 'utf8')).not.toContain('rotated-secret')
+    expect(readFileSync(secretPath, 'utf8')).not.toContain('rotated-secret')
+    expect(await dataCenter.getPiclistServerKey()).toBe('rotated-secret')
+    expect(emit).toHaveBeenCalledWith('broadcast-user-data-changed', {
+      piclistHasServerKey: true,
+      piclistKeyRevision: 1
+    })
+
+    emit.mockClear()
+    await dataCenter.setItem('piclistServerKey', '')
+    expect(await dataCenter.getPiclistServerKey()).toBe('')
+    expect((await dataCenter.getAll()).piclistHasServerKey).toBe(false)
+    expect(emit).toHaveBeenCalledWith('broadcast-user-data-changed', {
+      piclistHasServerKey: false,
+      piclistKeyRevision: 2
+    })
+  })
+
+  it('registers mt::user-data::get and ignores renderer writes to derived piclist key flags', async() => {
+    const directory = profile()
+    const dataCenter = new DataCenter({ dataCenterPath: directory, userDataPath: directory })
+    await dataCenter.setItem('piclistHasServerKey', true)
+    await dataCenter.setItem('piclistKeyRevision', 99)
+    expect(await dataCenter.getItem('piclistHasServerKey')).toBe(false)
+    expect(await dataCenter.getItem('piclistKeyRevision')).toBe(0)
+    expect(emit).not.toHaveBeenCalled()
+
+    const handle = vi.mocked(ipcMain.handle)
+    const registered = handle.mock.calls.find(([channel]) => channel === 'mt::user-data::get')?.[1]
+    if (typeof registered !== 'function') throw new Error('mt::user-data::get handler was not registered')
+    const data = await (registered as () => Promise<Record<string, unknown>>)()
+    expect(data).not.toHaveProperty('piclistServerKey')
+    expect(data.piclistHasServerKey).toBe(false)
   })
 })

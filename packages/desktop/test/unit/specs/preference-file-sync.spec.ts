@@ -22,7 +22,8 @@ const typeOf = (value: unknown): string => {
 // Only the keys added since are held to the sync rules: the file and the schema have
 // drifted on their own for a while, and repairing that is not this change's business.
 describe.each([
-  'onlineUpdateEnabled', 'showPandocConvert', 'fancyLists', 'splitPreviewHighlight', 'splitPreviewHighlightStyle', 'splitPreviewHighlightEdgeColor'
+  'documentHistoryEnabled', 'documentHistoryMaxSizeMb',
+  'onlineUpdateEnabled', 'showPandocConvert', 'fancyLists', 'splitPreviewTaskToggle', 'splitPreviewHighlight', 'splitPreviewHighlightStyle', 'splitPreviewHighlightEdgeColor'
 ])('static/preference.json stays in sync with the preference schema for %s', (KEY) => {
   it('lists the switch, so it is not dropped on restart', () => {
     expect(defaults, `add ${KEY} to static/preference.json`).toHaveProperty(KEY)

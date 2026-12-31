@@ -72,7 +72,9 @@
     "css": "CSS source",
     "baseSource": "View base CSS (read-only)",
     "cssIssue": "Check the CSS",
-    "openFailed": "Could not open the theme editor."
+    "openFailed": "Could not open the theme editor.",
+    "keySaved": "Saved · leave blank to keep",
+    "clearKey": "Remove saved key"
   },
   "menu": {
     "counter": {
@@ -170,6 +172,7 @@
       "zoomOut": "Zoom Out",
       "resetZoom": "Reset Zoom",
       "fullScreen": "Full Screen",
+      "exitFullScreen": "Exit Full Screen",
       "bringAllToFront": "Bring All to Front",
       "alwaysOnTop": "Always on Top"
     },
@@ -337,6 +340,58 @@
     "jumpCancel": "Cancel jump",
     "scanCount": "Searching the entire document · {count} found"
   },
+  "versions": {
+    "versions": "Document versions",
+    "document": "AI edits",
+    "theme": "Themes",
+    "enabled": "Keep local document versions",
+    "note": "Keep up to 30 versions for 30 days for saved documents up to 4 MiB. Linked files are excluded. Turning this off or deleting the original leaves existing copies on this device.",
+    "limit": "Maximum storage",
+    "usage": "Storage used · {size}",
+    "open": "Open history folder",
+    "clear": "Clear all versions",
+    "clearNote": "Permanently delete all local document versions, including copies saved before a restore? Your original files will stay unchanged.",
+    "storage": "Could not read or save local versions. Check the history folder and available disk space.",
+    "oversize": "A version was skipped because it exceeds 4 MiB.",
+    "media": "Versions containing media placeholders cannot be saved independently.",
+    "encoding": "A version was skipped because the original text could not be verified.",
+    "previous": "Compare with previous",
+    "original": "Version text",
+    "previousLegend": "− Previous version   + Selected version",
+    "identical": "No differences",
+    "matches": "Matches current text",
+    "back": "Previous change",
+    "forward": "Next change",
+    "expand": "Show {count} unchanged lines",
+    "drawing": "Drawings have no version history.",
+    "unsupported": "Only part of the document is loaded. You can compare saved versions or open a copy. Comparing with the current text and restoring require the full document.",
+    "untitled": "Save the document to start keeping versions.",
+    "disabled": "Recording is off. Enable it in “Files & saving” to protect the current text before restoring.",
+    "empty": "No saved versions for this document yet.",
+    "auto": "Autosave",
+    "manual": "Manual save",
+    "baseline": "Before first save",
+    "protection": "Before restore",
+    "compare": "Compare with current text",
+    "legend": "− Current text    + Selected version",
+    "fallback": "Comparison is too large. Showing the selected version.",
+    "confirm": "Replace the current text? A copy of your unsaved edits will be kept in version history.",
+    "autoNote": "Autosave will write the restored text to disk.",
+    "restoreFailed": "Restore stopped. The document changed or a backup could not be created. You can open a copy instead.",
+    "restore": "Restore",
+    "copy": "Copy",
+    "openCopy": "Open a copy",
+    "copied": "Copied",
+    "copyFailed": "Could not copy this version."
+  },
+  "themeHistory": {
+    "title": "Version history",
+    "loading": "Loading versions…",
+    "confirmRestore": "Confirm restore"
+  },
+  "history": {
+    "title": "History"
+  },
   "sideBar": {
     "resize": "Resize sidebar",
     "search": {
@@ -408,6 +463,8 @@
     "maximize": "Maximize",
     "restore": "Restore",
     "close": "Close",
+    "fullScreenHint": "Full screen. Press {keys} to exit.",
+    "fullScreenKeys": "{shortcut} or Esc",
     "documentStatistics": {
       "title": "Document statistics",
       "fileInformation": "File information",
@@ -727,6 +784,19 @@
         "topFormatToolbar": "Top formatting toolbar",
         "topFormatToolbarNote": "Starts collapsed. Click the arrow above the editor to expand it. Turning this off hides the toolbar and the arrow.",
         "formatToolbar": {
+          "recent": "Recently used",
+          "symbols": "Emoji and symbols",
+          "emoji": "Emoji",
+          "marks": "Marks",
+          "arrows": "Arrows",
+          "math": "Math",
+          "customize": "Customize toolbar",
+          "up": "Move up",
+          "down": "Move down",
+          "reset": "Restore defaults",
+          "font": "Font size and family",
+          "image": "Insert image",
+          "done": "Close",
           "scale": "Scale image",
           "fontSizePresets": "Font size presets",
           "fontSizeHint": "Enter a positive size in px, pt, em, rem or %. A number alone uses px. Clear the field to restore the default.",
@@ -759,6 +829,8 @@
         "wysiwyg": "WYSIWYG",
         "split": "Split view",
         "sourcePosition": "Split view order",
+        "toggleTasks": "Allow checking and unchecking tasks in the preview",
+        "partialTaskList": "This task list is only partly loaded. Edit it in the source pane.",
         "highlightCurrentBlock": "Highlight current block in preview",
         "highlightStyle": "Preview highlight style",
         "highlightEdge": "Left edge bar",
@@ -817,11 +889,36 @@
         "scriptLocation": "Script Location",
         "services": {
           "picgo": "PicGo-Core",
+          "piclist": "PicList",
           "cliScript": "CLI Script"
         },
         "pleaseInstall": "Please install",
         "scriptPath": "Script path",
-        "invalidScript": "Enter the path to an existing executable script."
+        "invalidScript": "Enter the path to an existing executable script.",
+        "piclistConnected": "PicList server is running",
+        "piclistNotConnected": "PicList server is not reachable",
+        "piclistDetectionFailed": "PicList server check failed",
+        "piclistUrl": "Server URL",
+        "piclistUrlNote": "PicList built-in HTTP upload endpoint (default: http://127.0.0.1:36677/upload).",
+        "invalidPiclistUrl": "Enter a valid HTTP or HTTPS PicList server URL.",
+        "piclistPicbed": "Image Bed (Optional)",
+        "piclistPicbedNote": "Target uploader name (picbed). Leave empty to use PicList default.",
+        "piclistPicbedPlaceholder": "e.g. aws-s3, github, smms",
+        "piclistConfigName": "Config Name (Optional)",
+        "piclistConfigNameNote": "PicList profile name (configName). Leave empty to use the default profile.",
+        "piclistConfigNamePlaceholder": "e.g. Default",
+        "piclistServerKey": "Server Key (Optional)",
+        "piclistServerKeyNote": "Only required when uploading to a remote PicList server with authentication enabled.",
+        "piclistServerKeyPlaceholder": "Optional server key",
+        "piclistGuide": {
+          "title": "PicList Setup Guide",
+          "step1": "Install and launch PicList",
+          "step1Description": "Download and open the PicList desktop app (or run picgo-server from PicList-Core):",
+          "step2": "Enable the built-in HTTP server",
+          "step2Description": "Configure your image host in PicList and keep its built-in server running (default port 36677):",
+          "step3": "Optional routing and remote access",
+          "step3Description": "Fill in Image Bed (picbed) and Config Name (configName) to target a specific profile, or set a remote server URL and Server Key."
+        }
       },
       "defaultBehavior": "The default behavior after pasting or dragging the image to AutumnMark+"
     },
@@ -1199,6 +1296,17 @@
     "toEmbedded": "Embed video in Markdown",
     "copy": "Copy video file"
   },
+  "mediaConversion": {
+    "storage": "Image storage",
+    "base64": "Embed as Base64",
+    "upload": "Hosted images",
+    "uploadHint": "Upload local and embedded images with {name}. Keep existing web links.",
+    "checkUploader": "Checking the image uploader…",
+    "configureUploader": "Set up PicGo, PicList, or an upload script in Preferences → Images.",
+    "invalidUrl": "The uploader did not return a valid HTTP or HTTPS image URL.",
+    "uploadConfirm": "Upload images ({count})",
+    "uploadDone": "Images uploaded: {count}"
+  },
   "batchMedia": {
     "title": "Batch embed images and videos",
     "images": "Images ({count})",
@@ -1448,7 +1556,8 @@
     "clipboardLimit": "The selected text exceeds the {limit} clipboard limit. Select a smaller range and try again.",
     "locating": "Locating in document…",
     "searchScanning": "Searching the entire document…",
-    "searchRegexScope": "Use query as RegEx (matches within each line)",
+    "searchRegexScope": "Use query as RegEx (matches within each line)",    "searchMultilineRegex": "Large files support regular expressions one line at a time. Turn off regular expressions to find multiline text.",
+
     "searchLongLine": "A line is too long for regular expression search. Use a text query.",
     "searchFailed": "Could not finish searching the document.",
     "replacementScan": "Scanning document… {percent}%",

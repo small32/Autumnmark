@@ -122,7 +122,12 @@ test('a local title edit reuses the indexed suffix and keeps distant headings na
     await expect(labels).toHaveText(['Start', 'Nearby', 'Distant'])
     const root = page.getByRole('treeitem', { name: 'Start', exact: true })
     const originalRow = await root.evaluateHandle(element => element)
-    await root.locator('.virtual-outline-toggle').click()
+    const toggle = root.locator('.virtual-outline-toggle')
+    const arrow = toggle.locator('svg')
+    await expect(arrow).toHaveCSS('width', '12px')
+    await expect(arrow).toHaveCSS('height', '12px')
+    await toggle.click({ position: { x: 2, y: 2 } })
+    await expect(arrow).toHaveCSS('width', '12px')
     await expect(labels).toHaveText(['Start', 'Distant'])
     await app.evaluate(({ ipcMain }) => {
       const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => Promise<unknown>> })._invokeHandlers

@@ -1,6 +1,8 @@
 {
   "autoSave": false,
   "autoSaveDelay": 5000,
+  "documentHistoryEnabled": true,
+  "documentHistoryMaxSizeMb": 200,
   "titleBarStyle": "custom",
   "openFilesInNewWindow": false,
   "openFolderInNewWindow": false,
@@ -36,7 +38,9 @@
   "compactCodeMaxLines": 12,
   "wrapCodeBlocks": true,
   "editorLayout": "wysiwyg",
+  "topFormatToolbarItems": ["blockType", "strong", "em", "del", "link", "symbols", "color", "font"],
   "splitSourcePosition": "left",
+  "splitPreviewTaskToggle": true,
   "splitPreviewHighlight": true,
   "splitPreviewHighlightStyle": "edge",
   "splitPreviewHighlightEdgeColor": "#f49d1b",
