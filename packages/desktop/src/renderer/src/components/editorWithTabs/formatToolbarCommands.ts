@@ -19,6 +19,7 @@ type BlockType = typeof toolbarBlockTypes[number][0]
 type InlineFormat = 'strong' | 'em' | 'del' | 'link'
 
 export type ToolbarAction =
+  | { kind: 'symbol'; value: string }
   | { kind: 'block'; type: BlockType }
   | { kind: 'format'; type: InlineFormat }
   | { kind: 'style'; property: InlineStyleProperty; value: string | null }
@@ -28,6 +29,7 @@ export interface ToolbarState {
   blockTypes: readonly BlockType[]
   formats: readonly string[]
   inline: boolean
+  symbols?: boolean
   link: boolean
   styles: TInlineStyleSelection | null
 }
@@ -79,6 +81,7 @@ function readToolbarContext(muya: Muya) {
     blockTypes: availableTypes,
     formats: (isCollapsed ? inlineBlock?.formats ?? [] : formats).map(token => token.type),
     inline: canFormatInline,
+    symbols: inline && isSelectionInSameBlock,
     link: canFormatInline && isSelectionInSameBlock,
     styles: isCollapsed ? inlineBlock?.styles ?? null : inline ? muya.getInlineStyleSelection() : null
   }
@@ -93,6 +96,19 @@ export function applyToolbarAction(muya: Muya, action: ToolbarAction): void {
   const target = readToolbarContext(muya)
   if (!target) return
   const { selection, inlineBlock, state } = target
+
+  if (action.kind === 'symbol') {
+    if (!state.symbols) return
+    const block = selection.context.anchorBlock
+    const start = Math.min(selection.anchor.offset, selection.focus.offset)
+    const end = Math.max(selection.anchor.offset, selection.focus.offset)
+    const caret = start + action.value.length
+    muya.transact(() => {
+      block.text = block.text.slice(0, start) + action.value + block.text.slice(end)
+      block.setCursor(caret, caret, true)
+    })
+    return
+  }
 
   if (action.kind === 'block') {
     if (action.type === state.block || !state.blockTypes.includes(action.type)) return

@@ -26,8 +26,12 @@
       :aria-label="t('preferences.editor.layout.topFormatToolbar')"
     >
       <div class="top-format-commands">
-        <div class="top-format-main">
+        <template
+          v-for="item in commands"
+          :key="item.id"
+        >
           <select
+            v-if="item.id === 'blockType'"
             class="top-format-type"
             :aria-label="label('paragraphType')"
             :title="label('paragraphType')"
@@ -50,32 +54,57 @@
               {{ t('menu.paragraph.' + name) }}
             </option>
           </select>
-          <div class="top-format-buttons">
-            <button
-              v-for="mark in marks"
-              :key="mark.type"
-              type="button"
-              :class="'mark-' + mark.type"
-              :aria-label="t(mark.label)"
-              :title="t(mark.label)"
-              :aria-pressed="mark.type === 'link' ? undefined : !!state?.formats.includes(mark.type)"
-              :disabled="mark.type === 'link' ? !state?.link : !state?.inline"
-              @mousedown.prevent
-              @click="emit('action', { kind: 'format', type: mark.type })"
-            >
-              <Link
-                v-if="mark.type === 'link'"
-                aria-hidden="true"
-              />
-              <span
-                v-else
-                aria-hidden="true"
-              >{{ mark.symbol }}</span>
-            </button>
-          </div>
-        </div>
-        <div class="top-format-styles">
           <button
+            v-else-if="item.mark"
+            type="button"
+            :class="'mark-' + item.mark.type"
+            :aria-label="t(item.mark.label)"
+            :title="t(item.mark.label)"
+            :aria-pressed="item.mark.type === 'link' ? undefined : !!state?.formats.includes(item.mark.type)"
+            :disabled="item.mark.type === 'link' ? !state?.link : !state?.inline"
+            @mousedown.prevent
+            @click="emit('action', { kind: 'format', type: item.mark.type })"
+          >
+            <Link
+              v-if="item.mark.type === 'link'"
+              aria-hidden="true"
+            />
+            <span
+              v-else
+              aria-hidden="true"
+            >{{ item.mark.symbol }}</span>
+          </button>
+          <button
+            v-else-if="item.id === 'symbols'"
+            type="button"
+            class="mark-symbols"
+            :aria-label="label('symbols')"
+            :aria-expanded="symbolsOpen"
+            :aria-controls="symbolsOpen ? paletteId : undefined"
+            :disabled="!state?.symbols"
+            @mousedown.prevent
+            @click="toggleSymbolsPalette"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.4"
+            >
+              <circle
+                cx="8"
+                cy="8"
+                r="7"
+              />
+              <path
+                stroke-linecap="round"
+                d="M5.5 6.25v.5m5-.5v.5M5 9.5a3.5 3.5 0 0 0 6 0"
+              />
+            </svg>
+          </button>
+          <button
+            v-else-if="item.id === 'color'"
             ref="paletteButton"
             class="top-format-color"
             type="button"
@@ -85,7 +114,7 @@
             :aria-controls="paletteOpen ? paletteId : undefined"
             :disabled="!htmlEnabled || !state?.styles"
             @mousedown.prevent
-            @click="paletteOpen = !paletteOpen"
+            @click="toggleColorPalette"
           >
             <span
               aria-hidden="true"
@@ -94,26 +123,37 @@
             <ArrowDown aria-hidden="true" />
           </button>
           <toolbar-font-controls
-            v-if="expanded"
+            v-else-if="item.id === 'font' && expanded"
             :styles="state?.styles"
             :html-enabled="htmlEnabled"
             @close-family="restoreFontSelection"
             @change="(property, value) => emit('action', { kind: 'style', property, value })"
           />
           <button
+            v-else-if="item.block"
             type="button"
-            class="top-format-center"
-            :aria-label="centerContent ? t('editor.tabs.disableCenteredContent') : t('editor.tabs.enableCenteredContent')"
-            :title="centerContent ? t('editor.tabs.disableCenteredContent') : t('editor.tabs.enableCenteredContent')"
-            :aria-pressed="centerContent"
+            :disabled="!state?.blockTypes.includes(item.block[0])"
+            :aria-pressed="state?.block === item.block[0]"
             @mousedown.prevent
-            @click="toggleCenterContent"
+            @click="emit('action', { kind: 'block', type: item.block[0] })"
           >
-            <Rank aria-hidden="true" />
+            {{ t('menu.paragraph.' + item.block[1]) }}
           </button>
-        </div>
+        </template>
+        <button
+          type="button"
+          class="top-format-center"
+          :aria-label="centerContent ? t('editor.tabs.disableCenteredContent') : t('editor.tabs.enableCenteredContent')"
+          :title="centerContent ? t('editor.tabs.disableCenteredContent') : t('editor.tabs.enableCenteredContent')"
+          :aria-pressed="centerContent"
+          @mousedown.prevent
+          @click="toggleCenterContent"
+        >
+          <Rank aria-hidden="true" />
+        </button>
       </div>
       <div class="top-format-actions">
+        <toolbar-customizer compact />
         <button
           ref="collapseButton"
           type="button"
@@ -161,6 +201,12 @@
         </div>
       </div>
     </div>
+    <symbol-palette
+      v-if="expanded && symbolsOpen && state?.symbols"
+      :id="paletteId"
+      class="top-format-palette"
+      @choose="chooseSymbol"
+    />
   </div>
 </template>
 
@@ -170,7 +216,10 @@ import { ArrowDown, ArrowUp, Link, Rank } from '@element-plus/icons-vue'
 import { COLOR_SECTIONS, type InlineStyleProperty } from '@muyajs/core'
 import { t } from '@/i18n'
 import { usePreferencesStore } from '@/store/preferences'
+import { normalizeToolbarItems } from '@shared/preferences/toolbar'
 import { toolbarBlockTypes, type ToolbarAction, type ToolbarState } from './formatToolbarCommands'
+import SymbolPalette from './symbolPalette.vue'
+import ToolbarCustomizer from './toolbarCustomizer.vue'
 import ToolbarFontControls from './toolbarFontControls.vue'
 
 const props = defineProps<{
@@ -190,6 +239,7 @@ const foldButton = ref<HTMLButtonElement | null>(null)
 const collapseButton = ref<HTMLButtonElement | null>(null)
 const paletteButton = ref<HTMLButtonElement | null>(null)
 const paletteOpen = ref(false)
+const symbolsOpen = ref(false)
 const selectionHighlight = 'format-toolbar-selection'
 let editorSelection: { editor: HTMLElement; range?: Range; backward: boolean } | undefined
 const preferencesStore = usePreferencesStore()
@@ -204,6 +254,15 @@ const marks = [
   { type: 'del', symbol: 'S', label: 'menu.format.strikethrough' },
   { type: 'link', label: 'menu.format.hyperlink' }
 ] as const
+const commands = computed(() => normalizeToolbarItems(preferencesStore.topFormatToolbarItems).map(id => ({
+  id,
+  mark: marks.find(mark => mark.type === id),
+  block: toolbarBlockTypes.find(([type]) => type === id)
+})))
+watch(commands, () => {
+  paletteOpen.value = false
+  symbolsOpen.value = false
+})
 const readValue = (event: Event) => (event.target as HTMLSelectElement).value
 const colorProperty = (type: 'color' | 'bg_color') => type === 'color' ? 'color' : 'background-color'
 
@@ -222,6 +281,23 @@ function setBlock(event: Event) {
   if (choice) emit('action', { kind: 'block', type: choice[0] })
 }
 
+function toggleColorPalette() {
+  const open = !paletteOpen.value
+  symbolsOpen.value = false
+  paletteOpen.value = open
+}
+
+function toggleSymbolsPalette() {
+  const open = !symbolsOpen.value
+  paletteOpen.value = false
+  symbolsOpen.value = open
+}
+
+function chooseSymbol(value: string) {
+  symbolsOpen.value = false
+  emit('action', { kind: 'symbol', value })
+}
+
 function chooseColor(property: InlineStyleProperty, value: string | null) {
   paletteOpen.value = false
   emit('action', { kind: 'style', property, value })
@@ -237,9 +313,10 @@ function swatchLabel(name: string, value: string | null) {
 }
 
 function closePaletteWithKeyboard(event: KeyboardEvent) {
-  if (!paletteOpen.value) return
+  if (!paletteOpen.value && !symbolsOpen.value) return
   event.stopPropagation()
   paletteOpen.value = false
+  symbolsOpen.value = false
   paletteButton.value?.focus()
 }
 
@@ -283,12 +360,14 @@ function closeOutside(event: Event) {
   if (!(target instanceof Element) || root.value?.contains(target)) return
   if (!target.closest('.toolbar-font-family-menu')) clearEditorSelection()
   paletteOpen.value = false
+  symbolsOpen.value = false
 }
 
 watch(() => props.expanded && props.htmlEnabled && !!props.state?.styles, canSetStyle => {
   if (!canSetStyle) {
     clearEditorSelection()
     paletteOpen.value = false
+    symbolsOpen.value = false
   }
 })
 onMounted(() => {
@@ -351,7 +430,7 @@ onBeforeUnmount(() => {
 }
 .top-format-controls {
   --action-size: 26px;
-  --action-group-width: calc(var(--action-size) + 6px);
+  --action-group-width: calc(2 * var(--action-size) + 9px);
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(var(--action-group-width), 1fr);
   align-items: center;
@@ -360,27 +439,14 @@ onBeforeUnmount(() => {
   background: var(--editorBgColor);
   font-size: 13px;
 }
-.top-format-commands,
-.top-format-main,
-.top-format-styles,
-.top-format-buttons {
+.top-format-commands {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: 4px;
-}
-.top-format-commands {
+  gap: 3px;
   grid-column: 2;
   min-width: 0;
-}
-.top-format-main,
-.top-format-styles {
-  min-width: 0;
-  max-width: 100%;
-}
-.top-format-buttons {
-  gap: 1px;
 }
 .top-format-controls button,
 .top-format-controls select,
@@ -535,13 +601,7 @@ onBeforeUnmount(() => {
     row-gap: 4px;
   }
   .top-format-commands {
-    display: contents;
-  }
-  .top-format-main {
     grid-area: 1 / 1;
-  }
-  .top-format-styles {
-    grid-area: 2 / 1 / 3 / -1;
   }
   .top-format-actions {
     grid-area: 1 / 2;
