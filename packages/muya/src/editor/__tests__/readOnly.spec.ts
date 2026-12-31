@@ -150,6 +150,24 @@ describe('reading mode', () => {
         expect(muya.getState()).toEqual(before);
     });
 
+    it('only requests a host edit for opted-in read-only checkboxes', () => {
+        const muya = boot('- [ ] a\n  - [x] b', true);
+        const callback = vi.fn();
+        muya.on('task-list-checkbox-toggle', callback);
+        const input = muya.domNode.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[1]!;
+        const original = muya.getMarkdown();
+        input.click();
+        expect(callback).not.toHaveBeenCalled();
+        muya.setOptions({ interactiveReadOnlyTaskList: true });
+        input.click();
+        expect(callback).toHaveBeenCalledWith({ path: [0, 0, 1, 0], checked: true });
+        muya.setOptions({ interactiveReadOnlyTaskList: false });
+        input.click();
+        expect(callback).toHaveBeenCalledTimes(1);
+        expect(muya.getMarkdown()).toBe(original);
+        expect(muya.isReadOnly).toBe(true);
+    });
+
     it('rejects setting the same language on a locked indented block without promoting it', () => {
         const muya = boot('    const value = 1', true);
         const block = muya.editor.scrollPage!.firstChild;

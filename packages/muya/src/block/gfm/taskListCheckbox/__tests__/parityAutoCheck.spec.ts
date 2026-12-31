@@ -82,6 +82,18 @@ function checkedFlags(muya: Muya): boolean[] {
 }
 
 describe('parity PG3: autoCheck task-list cascade', () => {
+    it('preserves the viewport baseline when a checkbox is the first edit', () => {
+        const muya = bootMuya('');
+        muya.updateViewportContent(muya.editor.jsonState.markdownToState('- [ ] station\n'), { previous: 0, next: 0 });
+        const before = muya.editor.jsonState.captureMarkdown();
+        const [item] = taskItems(muya);
+        checkboxOf(item).update(true, ChangeSource.User);
+        muya.flush();
+
+        expect(before()).toBe('- [ ] station\n');
+        expect(muya.getMarkdown()).toBe('- [x] station\n');
+    });
+
     it(
         'PG3: autoCheck cascades the toggle to descendant task items',
         async () => {

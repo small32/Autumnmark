@@ -19,7 +19,7 @@ vi.mock('../../utils/prism/index', () => ({
     loadedLanguages: new Set(),
     transformAliasToOrigin: (s: string) => s,
     languageTitle: (s: string) => s,
-    loadLanguage: () => null,
+    loadLanguage: async () => [],
     search: () => [],
 }));
 
@@ -119,6 +119,41 @@ describe('paste — paragraph merges inline into a non-empty text block (A3)', (
     });
 });
 
+describe('paste — standalone blocks keep the original paragraph tail separate', () => {
+    it.each([
+        ['```\n<span>text</span>\n```', ''],
+        ['<span>text</span>', '<pre><code>&lt;span&gt;text&lt;/span&gt;</code></pre>'],
+    ])('preserves prose after replacing a selection with %s', async (text, html) => {
+        const muya = bootMuya('beforeSELECTafter\nnext line\n');
+        stubSelection(muya, contentBlocks(muya)[0], 6, 12);
+        await muya.editor.clipboard.pasteHandler(pasteEvent(text), text, html);
+        expect(muya.getMarkdown()).toBe('before\n\n```\n<span>text</span>\n```\n\nafter\nnext line\n');
+    });
+
+    it.each([
+        '---',
+        '$$\nx\n$$',
+        '```mermaid\ngraph TD\n```',
+        '> ```\n> code\n> ```',
+    ])('keeps prose outside %s', async (text) => {
+        const muya = bootMuya('beforeafter\n');
+        const md = await paste(muya, contentBlocks(muya)[0], 6, 6, text);
+        expect(md).toBe(`before\n\n${text}\n\nafter\n`);
+    });
+
+    it('preserves the first paragraph after pasted frontmatter', async () => {
+        const muya = bootMuya('after\n');
+        const md = await paste(muya, contentBlocks(muya)[0], 0, 0, '---\na: b\n---\n');
+        expect(md).toBe('---\na: b\n---\n\nafter\n');
+    });
+
+    it('does not add an empty paragraph when the caret is at the end', async () => {
+        const muya = bootMuya('before\n');
+        await paste(muya, contentBlocks(muya)[0], 6, 6, '```\ncode\n```');
+        expect(muya.editor.scrollPage!.length()).toBe(2);
+    });
+});
+
 describe('paste — same-line display math (#4904)', () => {
     it('renders pasted double-dollar math without rewriting its markdown', async () => {
         const source = '$$ E=MC^2 $$';
@@ -175,13 +210,17 @@ describe('paste — multi-line paragraph into a heading keeps only the first lin
 });
 
 describe('paste — NEWLINE into an emptied non-paragraph wrapper (muyajs removeBlock parity)', () => {
-    it('removes the emptied heading wrapper instead of leaving a stray empty block', async () => {
+    it('keeps the entire heading text after a separator pasted at offset zero', async () => {
         const muya = bootMuya('# heading\n');
         const block = contentBlocks(muya)[0];
-        // cursor before the heading text (offset 0); paste a non-mergeable block.
-        await paste(muya, block, 0, 0, '---');
-        // muyajs's NEWLINE branch removes the now-empty wrapper unconditionally;
-        // the heading must not linger as a stray empty block.
+        expect(await paste(muya, block, 0, 0, '---')).toBe('---\n\n# heading\n');
+        expect(muya.editor.scrollPage!.length()).toBe(2);
+    });
+
+    it('removes an entirely replaced heading without leaving an empty block', async () => {
+        const muya = bootMuya('# heading\n');
+        const block = contentBlocks(muya)[0];
+        expect(await paste(muya, block, 0, block.text.length, '---')).toBe('---\n');
         expect(muya.editor.scrollPage!.length()).toBe(1);
     });
 });

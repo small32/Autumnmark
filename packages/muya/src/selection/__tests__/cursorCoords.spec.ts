@@ -53,4 +53,22 @@ describe('caret coordinates at a soft wrap (#3510)', () => {
     it('returns null when no selection exists', () => {
         expect(getCursorCoords()).toBeNull();
     });
+
+    it('uses the hidden marker box when a caret lands in its wrapped highlight', () => {
+        const marker = document.createElement('span');
+        marker.className = 'mu-hide';
+        marker.innerHTML = '<span class="mu-highlight">source</span>';
+        document.body.appendChild(marker);
+        const box = new DOMRect(40, 100, 0, 0);
+        vi.spyOn(marker, 'getBoundingClientRect').mockReturnValue(box);
+        const wrapped = new DOMRect(40, 800, 0, 20);
+        mockRects([wrapped]);
+        const range = document.createRange();
+        range.setStart(marker.firstChild!.firstChild!, 6);
+        range.collapse(true);
+        document.getSelection()!.addRange(range);
+        expect(getCursorCoords()).toBe(box);
+        marker.classList.remove('mu-hide');
+        expect(getCursorCoords()).toBe(wrapped);
+    });
 });

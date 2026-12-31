@@ -36,6 +36,8 @@ export type { IExportHeading, IHtmlExport, IHtmlExportOptions } from './state/ma
 export { parseMarkdownWithSourceOffsets } from './state/markdownToState';
 export { renderToStaticHTML } from './state/renderToStaticHTML';
 export type { IRenderToStaticHTMLOptions } from './state/renderToStaticHTML';
+export { taskMarkerEdits } from './state/taskMarkerEdits';
+export type { ITaskToggle } from './state/taskMarkerEdits';
 export type { TState } from './state/types';
 export { ChangeSource } from './types';
 export type { IDocumentContext, IMuyaOptions } from './types';

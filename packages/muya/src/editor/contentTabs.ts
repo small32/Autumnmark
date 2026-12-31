@@ -99,6 +99,10 @@ export class ContentTabs {
         });
     }
 
+    get hasGroups(): boolean {
+        return this._groups.size > 0;
+    }
+
     refresh(): void {
         const root = this._muya.editor.scrollPage;
         if (!root)

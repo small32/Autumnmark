@@ -64,7 +64,7 @@ type BlockConversion
     = | { kind: 'math' }
         | { kind: 'code'; info: string; fenceChar: '`' | '~'; fenceLength: number }
         | { kind: 'table' }
-        | { kind: 'html'; tagName: string }
+        | { kind: 'html'; tagName: string; openingTag: string }
         | { kind: 'multiline-blockquote' }
         | { kind: 'github-alert'; type: GithubAlertType };
 
@@ -97,8 +97,8 @@ function matchBlockConversion(
 
     const htmlMatch = HTML_BLOCK_REG.exec(text);
     const tagName = htmlMatch && htmlMatch[1] && HTML_TAGS.find(t => t === htmlMatch[1]);
-    if (tagName && VOID_HTML_TAGS.every(tag => tag !== tagName))
-        return { kind: 'html', tagName };
+    if (htmlMatch && tagName && VOID_HTML_TAGS.every(tag => tag !== tagName))
+        return { kind: 'html', tagName, openingTag: htmlMatch[0] };
 
     return null;
 }
@@ -200,7 +200,7 @@ function parseTableHeader(text: string) {
         if (/^[^|]$/.test(char))
             rowHeader[rowHeader.length - 1] += char;
 
-        if (/\\/.test(char))
+        if (/\\/.test(char) && i + 1 < len)
             rowHeader[rowHeader.length - 1] += text[++i];
 
         if (/\|/.test(char) && i !== len - 1)
@@ -364,17 +364,17 @@ class ParagraphContent extends Format {
             }
 
             case 'html': {
-                const { tagName } = match;
+                const { tagName, openingTag } = match;
                 const state = {
                     name: 'html-block',
-                    text: `<${tagName}>\n\n</${tagName}>`,
+                    text: `${openingTag}\n\n</${tagName}>`,
                 };
                 const htmlBlock = ScrollPage.loadBlock('html-block').create(
                     this.muya,
                     state,
                 );
                 this.parent!.replaceWith(htmlBlock);
-                const offset = tagName.length + 3;
+                const offset = openingTag.length + 1;
                 htmlBlock.firstContentInDescendant().setCursor(offset, offset);
                 break;
             }

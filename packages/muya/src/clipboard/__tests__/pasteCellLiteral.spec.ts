@@ -6,10 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Muya as MuyaClass } from '../../muya';
 import { SelectionDirection } from '../../selection/types';
 
-// muyajs trims pasted table-cell text and normalizes CRLF to LF before folding
-// newlines into `<br/>`. A table cell takes the paste literally, so a stray
-// `\r` would otherwise survive verbatim — the ideal place to pin both fixes.
-
 vi.mock('../../utils/prism/index', () => ({
     default: {},
     walkTokens: () => null,
@@ -89,11 +85,19 @@ async function pasteInto(muya: Muya, block: Content, start: number, end: number,
 }
 
 describe('paste — table cell takes text literally (muyajs parity)', () => {
-    it('trims surrounding whitespace from a normal cell paste', async () => {
+    it.each([' ', '  hi  '])('preserves spaces when replacing a cell with %j', async (text) => {
         const muya = bootMuya('| a1 | b1 |\n| --- | --- |\n| a2 | b2 |\n');
         const cell = firstCellContent(muya); // header cell 'a1'
-        await pasteInto(muya, cell, 0, cell.text.length, '  hi  ');
-        expect(cell.text).toBe('hi');
+        await pasteInto(muya, cell, 0, cell.text.length, text);
+        expect(cell.text).toBe(text);
+    });
+
+    it('replaces selected code with literal HTML inside the code block', async () => {
+        const muya = bootMuya('```\nabc\n```\n');
+        const code = muya.editor.scrollPage!.lastContentInDescendant()!;
+        await pasteInto(muya, code, 1, 2, '<p>ok</p>');
+        expect(code.text).toBe('a<p>ok</p>c');
+        expect(muya.getState()).toHaveLength(1);
     });
 
     it('normalizes CRLF to LF so no stray carriage return survives', async () => {

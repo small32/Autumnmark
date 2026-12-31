@@ -7,6 +7,14 @@ export function getCursorCoords(preferEnd = false): DOMRect | null {
 
     if (sel?.rangeCount) {
         range = sel.getRangeAt(0).cloneRange();
+        if (range.collapsed) {
+            const node = range.startContainer;
+            const element = isElement(node) ? node : node.parentElement;
+            const hidden = element?.closest('.mu-hide');
+            if (hidden)
+                return hidden.getBoundingClientRect();
+        }
+
         if (range.getClientRects) {
             let rects: DOMRectList | null = range.getClientRects();
             if (rects.length === 0) {

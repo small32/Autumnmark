@@ -94,3 +94,27 @@ test.describe('inline html tags', () => {
         await expect(page.locator(`${editor.htmlTagMarker} br`)).toBeAttached();
     });
 });
+
+for (const size of [12, 24]) {
+    for (const reverse of [false, true]) {
+        test(`dragging ${size}px text ${reverse ? 'backward' : 'forward'} excludes hidden tags`, async ({ page }) => {
+            await page.evaluate(size => window.muya!.setContent(`前面文字<span style="font-size: ${size}px">中间文字</span>后面文字`), size);
+            const box = (await page.locator('span.mu-raw-html').boundingBox())!;
+            const y = box.y + box.height / 2;
+            const left = box.x + 1;
+            const right = box.x + box.width + 1;
+            await page.mouse.move(reverse ? right : left, y);
+            await page.mouse.down();
+            await page.mouse.move(reverse ? left : right, y, { steps: 8 });
+            expect(await page.evaluate(() => window.muya!.getSelectedText())).toBe('中间文字');
+            await page.mouse.up();
+            await expect.poll(() => page.evaluate(() => [document.getSelection()?.toString(), window.muya!.getSelectedText()])).toEqual(['中间文字', '中间文字']);
+            expect(await page.evaluate(() => {
+                const selection = document.getSelection()!;
+                return selection.anchorNode === selection.focusNode
+                    ? selection.anchorOffset > selection.focusOffset
+                    : Boolean(selection.anchorNode!.compareDocumentPosition(selection.focusNode!) & Node.DOCUMENT_POSITION_PRECEDING);
+            })).toBe(reverse);
+        });
+    }
+}

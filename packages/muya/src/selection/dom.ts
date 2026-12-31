@@ -248,6 +248,39 @@ export function getOffsetOfParagraph(node: Node, paragraph: HTMLElement): number
         : offset + getOffsetOfParagraph(node.parentNode!, paragraph);
 }
 
+export function clampHtmlDrag(paragraph: HTMLElement, anchor: number, focus: number, range: Range) {
+    let start = Math.min(anchor, focus);
+    let end = Math.max(anchor, focus);
+    const marker = '.mu-hide.mu-output-remove';
+
+    // A zero-width tag and the adjacent text share a hit point. Only trim
+    // paired markers enclosing the entire drag, outermost first.
+    for (const element of paragraph.querySelectorAll('.mu-raw-html')) {
+        if (!range.intersectsNode(element))
+            continue;
+        const open = element.previousSibling;
+        const close = element.nextSibling;
+        if (!(open instanceof Element && close instanceof Element && open.matches(marker) && close.matches(marker)))
+            continue;
+
+        const tokenStart = getOffsetOfParagraph(open, paragraph);
+        if (tokenStart > start)
+            break;
+        const contentStart = tokenStart + getTextContent(open).length;
+        const contentEnd = contentStart + getTextContent(element, [CLASS_NAMES.MU_MATH_RENDER, CLASS_NAMES.MU_RUBY_RENDER]).length;
+        if (end > contentEnd + getTextContent(close).length)
+            continue;
+
+        const from = Math.max(start, contentStart);
+        const to = Math.min(end, contentEnd);
+        if (from < to) {
+            start = from;
+            end = to;
+        }
+    }
+    return anchor < focus ? { anchor: start, focus: end } : { anchor: end, focus: start };
+}
+
 export function getNodeAndOffset(
     node: Node,
     offset: number,

@@ -115,22 +115,22 @@ function markeredOffset(dis: number, len: number, open: number, close: number) {
     return -open - close;
 }
 
-function linkOffset(dis: number, anchorLen: number) {
+function linkOffset(dis: number, len: number, anchorLen: number) {
     if (dis < 1)
         return 0;
     if (dis <= 1 + anchorLen)
         return -1;
-    return anchorLen - dis;
+    return anchorLen - Math.min(dis, len);
 }
 
-function imageOffset(dis: number, altLen: number) {
+function imageOffset(dis: number, len: number, altLen: number) {
     if (dis < 1)
         return 0;
     if (dis < 2)
         return -1;
     if (dis <= 2 + altLen)
         return -2;
-    return altLen - dis;
+    return altLen - Math.min(dis, len);
 }
 
 function getOffset(offset: number, token: Token) {
@@ -173,10 +173,10 @@ function getOffset(offset: number, token: Token) {
         }
 
         case 'link':
-            return linkOffset(dis, token.anchor.length);
+            return linkOffset(dis, len, token.anchor.length);
 
         case 'image':
-            return imageOffset(dis, token.alt.length);
+            return imageOffset(dis, len, token.alt.length);
     }
 }
 
@@ -1748,7 +1748,7 @@ class Format extends Content {
         const { start, end } = this.getCursor()!;
         this.text
             = `${oldText.substring(0, start.offset)}\n${oldText.substring(end.offset)}`;
-        this.setCursor(start.offset + 1, end.offset + 1, true);
+        this.setCursor(start.offset + 1, start.offset + 1, true);
     }
 
     // Markdown ends a paragraph at a blank line, so Shift+Enter must not leave an

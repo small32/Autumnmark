@@ -12,6 +12,7 @@ import { isHTMLElement, isMouseEvent } from '../utils';
 import logger from '../utils/logger';
 import {
     caretAt,
+    clampHtmlDrag,
     compareParagraphsOrder,
     findHtmlPreviewFigure,
     getLegalOffset,
@@ -78,6 +79,7 @@ class TextSelection {
     private _doc: Document = document;
 
     private _htmlPreviewDrag: IHtmlPreviewDrag | null = null;
+    private _textDrag = false;
 
     private _selectInfo: {
         isSelect: boolean;
@@ -154,6 +156,27 @@ class TextSelection {
     }
 
     getSelection(): IResolvedTextSelection | null {
+        const selection = this._readSelection();
+        if (selection && this._textDrag)
+            this._clampDrag(selection);
+        return selection;
+    }
+
+    private _clampDrag(selection: IResolvedTextSelection) {
+        const { anchor, focus, isCollapsed, isSelectionInSameBlock } = selection;
+        const paragraph = anchor.block.domNode;
+        if (isCollapsed || !isSelectionInSameBlock || !(paragraph instanceof HTMLElement))
+            return;
+
+        const native = this._doc.getSelection();
+        if (!native?.rangeCount)
+            return;
+        const offsets = clampHtmlDrag(paragraph, anchor.offset, focus.offset, native.getRangeAt(0));
+        anchor.offset = offsets.anchor;
+        focus.offset = offsets.focus;
+    }
+
+    private _readSelection(): IResolvedTextSelection | null {
         const selection = this._doc.getSelection();
 
         if (!selection)
@@ -264,6 +287,7 @@ class TextSelection {
         const { eventCenter, domNode } = this._muya;
 
         const handleMousedown = (event: Event) => {
+            this._textDrag = false;
             this._htmlPreviewDrag = null;
             if (this._muya.isReadOnly)
                 return;
@@ -275,8 +299,10 @@ class TextSelection {
             if (!isMouseEvent(event) || event.button !== 0)
                 return;
             if (event.detail < 3) {
-                if (event.detail === 1 && !event.shiftKey && !event.defaultPrevented)
+                if (event.detail === 1 && !event.shiftKey && !event.defaultPrevented) {
                     this._startHtmlPreviewDrag(event);
+                    this._textDrag = !this._htmlPreviewDrag;
+                }
                 return;
             }
 
@@ -355,6 +381,27 @@ class TextSelection {
             }
         };
 
+        // A drag can leave and re-enter the editor before the button is released.
+        eventCenter.attachDOMEvent(this._doc, 'mouseup', () => {
+            if (!this._textDrag)
+                return;
+            this._textDrag = false;
+            const selection = this._readSelection();
+            if (!selection || this._selection.table.hasSelection)
+                return;
+            const { anchor, focus } = selection;
+            const start = anchor.offset;
+            const end = focus.offset;
+            this._clampDrag(selection);
+            if (anchor.offset !== start || focus.offset !== end)
+                this.setSelection(anchor, focus);
+        }, true);
+        const cancelDrag = () => {
+            this._textDrag = false;
+        };
+        eventCenter.attachDOMEvent(this._doc, 'keydown', cancelDrag, true);
+        eventCenter.attachDOMEvent(this._doc, 'dragstart', cancelDrag, true);
+        eventCenter.attachDOMEvent(domNode, 'blur', cancelDrag);
         eventCenter.attachDOMEvent(domNode, 'mousedown', handleMousedown);
         eventCenter.attachDOMEvent(domNode, 'mousemove', handleMousemoveOrClick);
         eventCenter.attachDOMEvent(domNode, 'mouseup', handleMouseupOrLeave);

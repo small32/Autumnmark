@@ -664,6 +664,10 @@ li.mu-task-list-item > span.mu-task-list-checkbox {
     inset-inline-start: -23px;
 }
 
+.mu-read-only:not(.mu-interactive-tasks) li.mu-task-list-item > .mu-task-list-checkbox {
+    cursor: default;
+}
+
 li.mu-task-list-item > input.mu-checkbox-checked ~ *,
 li.mu-task-list-item > span.mu-checkbox-checked ~ * {
     color: var(--editor-color-50);

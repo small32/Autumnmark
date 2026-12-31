@@ -9,7 +9,7 @@ import { isHTMLElement, sanitize, unescapeHTML } from '../utils';
 import loadRenderer from '../utils/diagram';
 import { renderMermaid } from '../utils/diagram/mermaid';
 
-import { getHighlightHtml } from '../utils/marked';
+import { getHighlightHtmlAsync } from '../utils/marked/getHighlightHtml';
 import { sanitizeExportHtml } from '../utils/sanitizeExportHtml';
 import { uniqueHeadingSlug } from '../utils/slug';
 import { transformFootnotes } from './transformFootnotes';
@@ -191,7 +191,7 @@ export class MarkdownToHtml {
         const options: Partial<IMuyaOptions> = this._muya?.options ?? {};
         const footnote = options.footnote ?? false;
         const frontMatterEnabled = frontMatter ?? options.frontMatter ?? true;
-        let html = getHighlightHtml(this.markdown, {
+        let html = await getHighlightHtmlAsync(this.markdown, {
             frontMatter: frontMatterEnabled,
             cjkEmphasis: options.cjkEmphasis ?? true,
             superSubScript: options.superSubScript ?? true,

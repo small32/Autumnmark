@@ -421,7 +421,13 @@ export class Editor {
                 this._handlePreviewClick(previewTarget, event);
                 return;
             }
-            const selectionResult = this.selection.getTextSelection();
+            let selectionResult = this.selection.getTextSelection();
+            // Blink can remove whole paragraphs before the first non-cancelable IME input.
+            if (event.type === 'compositionstart' && selectionResult?.isSelectionInSameBlock === false) {
+                this.clipboard.cutHandler();
+                selectionResult = this.selection.getTextSelection();
+                this._inputSelection = this.selection.getSelectionState();
+            }
             const anchorBlock = selectionResult?.anchor.block;
             const isSelectionInSameBlock = selectionResult?.isSelectionInSameBlock;
             // Fix issue that language input can not get focus when it's empty(Firefox only)
@@ -668,10 +674,11 @@ export class Editor {
         try {
             const commit = () => {
                 this.jsonState.apply(operation);
-                this._updateBlocks(blockOperation, view, selection, () => this.jsonState.getState(), preserveFocus);
+                this._updateBlocks(blockOperation, view, selection, () => this.jsonState.getState(), preserveFocus, operation);
                 if (replay && !selection)
                     this.selection.clear();
-                debug.log(JSON.stringify(operation));
+                if (logger.enabled('log'))
+                    debug.log(JSON.stringify(operation));
                 this._muya.eventCenter.emit(
                     'json-change',
                     createChangePayload(
@@ -705,9 +712,26 @@ export class Editor {
         this.selection.notify(operation !== null);
     }
 
-    refreshBlockViews(rebuilt = false): void {
+    private _plainParagraphEdit(operation: JSONOp): boolean {
+        if (!operation || operation.length !== 3 || typeof operation[0] !== 'number' || operation[1] !== 'text')
+            return false;
+        const edit = operation[2];
+        const state = this.jsonState.rawState;
+        const block = state[operation[0]];
+        // A bold paragraph immediately after an opener can complete a previously invalid fold.
+        if (state[operation[0] - 1]?.name === 'html-block')
+            return false;
+        return typeof edit === 'object' && 'es' in edit && Object.keys(edit).length === 1
+            && block?.name === 'paragraph';
+    }
+
+    refreshBlockViews(rebuilt = false, operation: JSONOp = null): void {
         this.inlineEngine.refreshReferenceLinks(rebuilt);
         this.compactBlocks.prune();
+        if (this.scrollPage && !this.foldBlocks.hasGroups && !this.contentTabs.hasGroups
+            && this._plainParagraphEdit(operation)) {
+            return;
+        }
         this.foldBlocks.refresh();
         this.contentTabs.refresh();
     }
@@ -718,6 +742,7 @@ export class Editor {
         selection: Nullable<TSelectionState>,
         recover: () => TState[],
         preserveFocus = false,
+        committed: JSONOp = null,
     ) {
         if (view === 'rebuild') {
             this.scrollPage!.updateState(recover());
@@ -725,14 +750,14 @@ export class Editor {
             return;
         }
         if (operation === null) {
-            this.refreshBlockViews();
+            this.refreshBlockViews(false, committed);
             return;
         }
         try {
             let completed: TState[] | undefined;
             const snapshot = pick(this.scrollPage as BlockNode, operation);
             drop(snapshot, operation, this._muya, () => completed ??= recover());
-            this.refreshBlockViews();
+            this.refreshBlockViews(false, committed);
             this._restoreSelection(selection, preserveFocus);
         }
         catch (error) {

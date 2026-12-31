@@ -32,8 +32,8 @@ function checkAutoIndent(text: string, offset: number) {
 }
 
 function getIndentSpace(text: string, offset: number) {
-    const [lineStart, lineEnd] = lineBounds(text, offset);
-    const match = /^(\s*)\S/.exec(text.slice(lineStart, lineEnd));
+    const [lineStart] = lineBounds(text, offset);
+    const match = /^(\s*)/.exec(text.slice(lineStart, offset));
 
     return match ? match[1] : '';
 }
@@ -353,7 +353,7 @@ class CodeBlockContent extends Content {
         const indentation = tabText(this.muya.options.tabSize);
         const { start, end } = this.getCursor()!;
         const { text } = this;
-        const autoIndent = checkAutoIndent(text, start.offset);
+        const autoIndent = start.offset === end.offset && checkAutoIndent(text, start.offset);
         const indent = getIndentSpace(text, start.offset);
 
         // The selected range is replaced by the newline, matching the input-box

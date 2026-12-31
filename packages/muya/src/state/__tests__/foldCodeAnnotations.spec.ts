@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { codeFenceLanguage, parseCodeFenceAnnotations, replaceCodeFenceLanguage, replaceCodeFenceMaxLines } from '../../utils/codeFenceAnnotations';
 import { getClipBoardHtml } from '../../utils/marked';
+import { MarkdownToHtml } from '../markdownToHtml';
 import { MarkdownToState } from '../markdownToState';
 import { renderToStaticHTML } from '../renderToStaticHTML';
 import ExportMarkdown from '../stateToMarkdown';
@@ -148,6 +149,24 @@ describe('code fence annotations', () => {
         expect([...html.querySelectorAll('.mu-export-code-highlight')].map(node => node.textContent))
             .toEqual(['more */\n', 'const x = 1\n', 'console.log(x)\n']);
         expect(html.querySelector('.mu-export-code-highlight .token.comment')?.textContent).toBe('more */');
+    });
+
+    it('loads export grammars for annotated and nested fences without an editor', async () => {
+        const markdown = [
+            '~~~TS title="value.ts" {1}\nconst value: number = 1\n~~~',
+            '> ~~~typescript\n> const other = 2\n> ~~~',
+            '```c++\nint main() { return 0; }\n```',
+            '~~~unknown-language\n<x> & y\n~~~',
+        ].join('\n\n');
+        const html = await new MarkdownToHtml(markdown).renderHtml();
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        expect(doc.querySelector('figcaption')?.textContent).toBe('value.ts');
+        expect(doc.querySelector('.mu-export-code-highlight .token.builtin')?.textContent).toBe('number');
+        expect(doc.querySelector('blockquote .token.keyword')?.textContent).toBe('const');
+        expect(doc.querySelector('code[class="language-c++"] .token.keyword')?.textContent).toBe('int');
+        const unknown = doc.querySelector('code.language-unknown-language');
+        expect(unknown?.textContent).toBe('<x> & y\n');
+        expect(unknown?.childElementCount).toBe(0);
     });
 
     it('keeps unrelated plain fences on the existing render path', () => {

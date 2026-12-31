@@ -34,6 +34,10 @@ function namespace(ns: string): Ilogger {
     }, {} as Ilogger);
 }
 
+namespace.enabled = (method: TLogLevel) =>
+    // eslint-disable-next-line node/prefer-global/process
+    levels.indexOf(method) <= levels.indexOf(level) && (!!sink || process.env.NODE_ENV !== 'production');
+
 namespace.level = (newLevel: TLogLevel) => {
     level = newLevel;
 };

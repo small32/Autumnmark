@@ -316,6 +316,7 @@ export const BACK_HASH: Record<string, string> = {
 };
 
 export const MUYA_DEFAULT_OPTIONS = {
+    interactiveReadOnlyTaskList: false,
     readOnly: false,
     fontSize: 16,
     lineHeight: 1.6,

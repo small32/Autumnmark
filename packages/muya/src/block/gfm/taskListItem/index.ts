@@ -70,7 +70,8 @@ class TaskListItem extends Parent {
     constructor(muya: Muya, { meta }: ITaskListItemState) {
         super(muya);
         this.tagName = 'li';
-        this.meta = meta;
+        // The viewport retains the original metadata until it serializes the first edit's baseline.
+        this.meta = { ...meta };
         this.classList = [CLASS_NAMES.MU_TASK_LIST_ITEM];
         this.createDomNode();
     }

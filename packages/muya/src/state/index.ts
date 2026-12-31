@@ -154,16 +154,25 @@ class JSONState {
         return this.getMarkdownFromState(this._state);
     }
 
+    private _markdownOptions() {
+        const { listIndentation, fancyLists } = this._muya.options;
+        return { listIndentation, fancyLists };
+    }
+
+    /** The host needs the previous Markdown and its serialization settings even after the first edit commits. */
+    captureMarkdown(): () => string {
+        const state = this._state;
+        const options = this._markdownOptions();
+        return () => new StateToMarkdown(options).generate(state);
+    }
+
     getTOC() {
         return getTOC(this._muya);
     }
 
     // Serialize supplied state without changing the live document.
     getMarkdownFromState(state: TState[]): string {
-        const mdGenerator = new StateToMarkdown({
-            listIndentation: this._muya.options.listIndentation,
-            fancyLists: this._muya.options.fancyLists,
-        });
+        const mdGenerator = new StateToMarkdown(this._markdownOptions());
 
         return mdGenerator.generate(state);
     }

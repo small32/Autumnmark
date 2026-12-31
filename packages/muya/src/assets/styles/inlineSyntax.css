@@ -68,10 +68,15 @@
 /* Hide syntax markers as zero-size `inline` text, not `inline-block` — atomic
    boxes create a wrap opportunity that breaks punctuation after a link onto its
    own line (#2258 / #3025). `nowrap` stops the hidden URL's `/`,`.` from
-   wrapping. Scoped to `.mu-remove` so math/ruby/emoji previews keep inline-block. */
+   wrapping. Wrapping hidden URLs or HTML tags also puts the native caret below
+   the line. Scoped to `.mu-remove`/`.mu-output-remove` so math/ruby/emoji
+   previews keep inline-block. */
 .mu-hide.mu-remove,
 .mu-hide.mu-remove .mu-highlight,
-.mu-hide.mu-remove .mu-selection {
+.mu-hide.mu-remove .mu-selection,
+.mu-hide.mu-output-remove,
+.mu-hide.mu-output-remove .mu-highlight,
+.mu-hide.mu-output-remove .mu-selection {
     display: inline;
     width: auto;
     height: auto;

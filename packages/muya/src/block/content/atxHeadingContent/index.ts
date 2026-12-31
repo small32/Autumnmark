@@ -123,15 +123,30 @@ class AtxHeadingContent extends Format {
     }
 
     override backspaceHandler(event: Event) {
-        const { start, end } = this.getCursor()!;
+        const cursor = this.getCursor();
+        if (!cursor)
+            return;
+
+        const { start, end } = cursor;
         if (start.offset === 0 && end.offset === 0) {
             event.preventDefault();
             this.text = atxHeadingBody(this.text);
             this.convertToParagraph();
+            return;
         }
-        else {
-            super.backspaceHandler(event);
+
+        const modified = isKeyboardEvent(event) && (event.ctrlKey || event.altKey || event.metaKey);
+        if (!modified && start.offset === end.offset
+            && start.offset === atxHeadingPrefixLength(this.text)
+            && atxHeadingBody(this.text) === '') {
+            event.preventDefault();
+            event.stopPropagation();
+            this.text = '';
+            this.convertToParagraph();
+            return;
         }
+
+        super.backspaceHandler(event);
     }
 }
 
