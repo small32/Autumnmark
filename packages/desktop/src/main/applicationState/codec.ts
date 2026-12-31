@@ -98,12 +98,16 @@ const baseline = (value: unknown): DiskBaseline | null => {
     nonnegative(value.mtimeMs)
   ) {
     const info = { exists: true as const, sizeBytes: value.sizeBytes, mtimeMs: value.mtimeMs }
-    if (hash(value.rawSha256)) return { ...info, rawSha256: value.rawSha256 }
+    const format = value.rawEncoding
+    const rawEncoding = object(format) && typeof format.encoding === 'string' && typeof format.isBom === 'boolean'
+      ? { encoding: format.encoding, isBom: format.isBom } : undefined
+    if (hash(value.rawSha256)) return { ...info, rawSha256: value.rawSha256, rawEncoding }
     if (hash(value.fileVersion)) {
       const saved = value.savedContent
       return {
         ...info,
         fileVersion: value.fileVersion,
+        rawEncoding,
         ...(hash(value.diskVersion) ? { diskVersion: value.diskVersion } : {}),
         ...(object(saved) && hash(saved.identity) && hash(saved.sha256)
           ? { savedContent: { identity: saved.identity, sha256: saved.sha256 } }

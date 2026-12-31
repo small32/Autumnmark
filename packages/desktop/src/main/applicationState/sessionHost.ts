@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, screen, type WebContents } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, screen, shell, type WebContents } from 'electron'
 import { appendFile, mkdir, stat, rename, readdir, rm, rmdir, writeFile } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
 import { createInterface } from 'node:readline'
@@ -15,7 +15,7 @@ import { loadMarkdownFile, loadCliMarkdownFile, writeMarkdownFile } from '../fil
 import { DocumentFileError } from '../filesystem'
 import type { BufferedPdfSource } from '../filesystem/pdfExport'
 import {
-  BufferedMarkdownSyntax, bufferedFileIdentity, findInLargeFile, largeFileBaseline, matchesLargeFileBaseline, probeLargeMarkdown, readBufferedExportSnapshot,
+  BufferedMarkdownSyntax, captureOriginalBytes, bufferedFileIdentity, findInLargeFile, largeFileBaseline, matchesLargeFileBaseline, probeLargeMarkdown, readBufferedExportSnapshot,
   readLargeFilePages, readLargeFileWindow, writeLargeFile, prepareLargeFileEdit, copyLargeFileRange, streamBufferedMarkdown, bufferedOffset,
   archiveBufferedRangeEdit, archiveBufferedSourceEdits, bufferedDraftSnapshot, readArchivedBuffer
 } from '../filesystem/largeFile'
@@ -27,7 +27,7 @@ import { bufferedMarkdownEncoding, isBufferedSnapshotId, LARGE_FILE_PAGE_BYTES, 
 import type { MarkdownEdit } from '@shared/markdownEdits'
 import { createDefaultLayout, emptyDocumentBody } from '@shared/applicationState/defaults'
 import { RecoveryStatus, SessionLifecycle } from '@shared/types/applicationState'
-import { StartupAction } from '@shared/types/preferences'
+import { StartupAction, type UserPreferences } from '@shared/types/preferences'
 import { activateSessionWindow } from '@shared/applicationState/session'
 import {
   buildWorkspacePlan,
@@ -53,6 +53,10 @@ import type {
 } from '@shared/types/applicationState'
 import type { DiskBaseline, SaveFormatState } from '@shared/types/files'
 import { ApplicationStateStore, RecoveryStore } from './storage'
+import { WindowType } from '../windows/base'
+import { onInternalChannel } from '../utils/internalIpc'
+import { BaselineCapture, DocumentVersions, encodedBaseline } from './documentVersions'
+import { versionByteLimit, type SaveSource, type VersionTarget } from '@shared/documentVersions'
 import { CheckpointService } from './checkpointService'
 import { CloseCoordinator, WindowCloseCanceled } from './closeCoordinator'
 import { createStateId, createFileLocation, createWorkspaceDescriptor } from './identity'
@@ -89,6 +93,7 @@ const isBlankMarkdownTab = (document: DocumentSnapshot): boolean =>
 
 /** Owns native editor lifetimes and checkpoints within the current application session. */
 export class SessionHost {
+  private readonly _versions: DocumentVersions
   private readonly _metadata: ApplicationStateStore
   private readonly _recovery: RecoveryStore
   private readonly _loaded: Promise<ApplicationState>
@@ -130,8 +135,15 @@ export class SessionHost {
   constructor(private readonly _accessor: {
     preferences: Preference
     menu: Pick<AppMenu, 'removeWindowMenu' | 'addRecentlyUsedDocument' | 'relocateRecentlyUsedDocuments'>
-    windowManager: Pick<WindowManager, 'withIgnoredFileDeletions'>
+    windowManager: Pick<WindowManager, 'withIgnoredFileDeletions' | 'getWindowsByType'>
   }) {
+    this._versions = new DocumentVersions(path.join(app.getPath('userData'), 'document-history'),
+      () => this._accessor.preferences.getItem<number>('documentHistoryMaxSizeMb') * 1024 * 1024)
+    const maintain = () => this._versions.maintain().catch(error => log.warn('Document history unavailable', error))
+    void maintain()
+    onInternalChannel('broadcast-preferences-changed', (patch: Partial<UserPreferences>) => {
+      if (patch.documentHistoryMaxSizeMb !== undefined) void maintain()
+    })
     this._metadata = new ApplicationStateStore(app.getPath('userData'))
     this._recovery = new RecoveryStore(app.getPath('userData'))
     this._loaded = this._metadata.load().then((result) => result.value)
@@ -178,6 +190,7 @@ export class SessionHost {
         if (!closed || this._owner().getState().session.lifecycle !== SessionLifecycle.CLOSED ||
             this._editors.size > 0) return false
       }
+      await this._versions.flush()
       if (beforeExit) await beforeExit()
       this._quitAllowed = true
       app.quit()
@@ -253,7 +266,7 @@ export class SessionHost {
           id,
           title: path.basename(pathname),
           resource: { kind: 'file', location: createFileLocation(pathname), pendingCreation: false },
-          content: { kind: 'disk', baseline: large.baseline },
+          content: { kind: 'disk', baseline: encodedBaseline(large.baseline, encoding) },
           readOnly: options.readOnly ?? preferences.defaultOpenMode === 'read',
           saveFormat: {
             encoding,
@@ -295,7 +308,7 @@ export class SessionHost {
       },
       content: raw.isPendingCreation
         ? { kind: 'empty' }
-        : { kind: 'disk', baseline: raw.rawBaseline },
+        : { kind: 'disk', baseline: encodedBaseline(raw.rawBaseline, raw.encoding) },
       readOnly:
         options.readOnly ?? (!raw.isPendingCreation && preferences.defaultOpenMode === 'read'),
       saveFormat: {
@@ -774,7 +787,7 @@ export class SessionHost {
     }
     let geometry = prepared.restoreGeometry ? prepared.snapshot.geometry : undefined
     const updateGeometry = (): void => {
-      if (native.isDestroyed() || !this._owner().getWindow(id)) return
+      if (native.isDestroyed() || native.isFullScreen() || !this._owner().getWindow(id)) return
       const captured = captureWindowGeometry(native, displays(), primary(), geometry)
       geometry = captured
       void this._owner()
@@ -797,6 +810,7 @@ export class SessionHost {
     native.on('resized', updateGeometry)
     native.on('maximize', scheduleGeometry)
     native.on('unmaximize', scheduleGeometry)
+    native.on('leave-full-screen', scheduleGeometry)
     native.on('focus', () => {
       if (this._quitting || !this._owner().getWindow(id)) return
       void this._owner()
@@ -1157,12 +1171,13 @@ export class SessionHost {
     return 'cancel'
   }
 
-  private async _diskBaseline(pathname: string): Promise<DiskBaseline> {
+  private async _diskBaseline(pathname: string, capture?: BaselineCapture): Promise<DiskBaseline> {
     try {
       const hash = createHash('sha256')
       let sizeBytes = 0
       for await (const bytes of createReadStream(pathname, { highWaterMark: 1024 * 1024 })) {
         hash.update(bytes)
+        capture?.append(bytes)
         sizeBytes += bytes.length
       }
       const info = await stat(pathname)
@@ -1236,7 +1251,8 @@ export class SessionHost {
     documentId: string,
     saveAs = false,
     allowReadOnly = false,
-    preserveDiskChanges = false
+    preserveDiskChanges = false,
+    saveSource: SaveSource = 'manual'
   ): Promise<ManagedSaveResult> {
     const document = this._owner()
       .getWindow(windowId)
@@ -1265,6 +1281,10 @@ export class SessionHost {
         // A preceding queued Save As may have rebound the resource since the request arrived.
         previousPath = resource.kind === 'file' ? resource.location.path : ''
         let destination = resource.kind === 'file' ? resource.location.path : ''
+        let output: BaselineCapture | undefined
+        let confirmOnly = false
+        const record = this._accessor.preferences.getItem<boolean>('documentHistoryEnabled')
+        let previous: BaselineCapture | undefined
         let verifyDestination: (() => Promise<void>) | undefined
         const diskChanged = new Error('Document changed during save')
         if (saveAs || !destination) {
@@ -1296,7 +1316,8 @@ export class SessionHost {
           }
         } else if (!capture.snapshot.largeFile) {
           const baseline = capture.baseline
-          let current = await this._diskBaseline(destination)
+          if (record && capture.baseline?.exists && resource.kind === 'file' && this._versions.needsOriginal(resource.location.canonicalPath)) previous = new BaselineCapture()
+          let current = await this._diskBaseline(destination, previous)
           let location = createFileLocation(destination)
           if (!current.exists && baseline?.exists && preserveDiskChanges) {
             conflictPath = destination
@@ -1350,19 +1371,32 @@ export class SessionHost {
             if (capture.markdown || destination !== previousPath || requestedLineEnding || encodingChanged || applyNewlinePolicy) {
               const snapshot = bufferedDraftSnapshot(capture.markdown)
               const input = await readArchivedBuffer(source, this._archiveDirectory(documentId), snapshot)
+              if (record) {
+                output = new BaselineCapture()
+                if (!saveAs && resource.kind === 'file' && this._versions.needsOriginal(resource.location.canonicalPath)) {
+                  const bytes = await captureOriginalBytes(source, versionByteLimit).catch(() => undefined)
+                  previous = BaselineCapture.fromRead(bytes)
+                }
+              }
               const verifyTarget = snapshot ? async() => {
                 await verifyDestination?.()
                 const matches = await matchesLargeFileBaseline(source.pathname, source.baseline)
                 if (!matches)
                   throw new Error('The file changed on disk. The edited copy was not written.')
               } : verifyDestination
-              const saved = await writeLargeFile(input, destination, capture.markdown, requestedLineEnding, verifyTarget, format)
+              const saved = await writeLargeFile(input, destination, capture.markdown, requestedLineEnding, verifyTarget, format, output?.append.bind(output))
               bufferProjection = saved.projection
               bufferBaseline = saved.baseline
             } else {
               const matches = await matchesLargeFileBaseline(source.pathname, source.baseline)
               if (!matches)
                 throw new Error('The file changed on disk. Reopen it before continuing.')
+              confirmOnly = true
+              if (record && saveSource === 'manual' && resource.kind === 'file' &&
+                this._versions.canConfirm(resource.location.canonicalPath)) {
+                const bytes = await captureOriginalBytes(source, versionByteLimit).catch(() => undefined)
+                output = BaselineCapture.fromRead(bytes)
+              }
               bufferBaseline = source.baseline
             }
           } else {
@@ -1379,7 +1413,18 @@ export class SessionHost {
         if (conflictPath) return null
         savedMarkdown = capture.snapshot.largeFile ? '' : capture.markdown
         savedFormat = capture.snapshot.saveFormat
-        const baseline = bufferBaseline ?? await this._diskBaseline(destination)
+        const disk = bufferBaseline ?? await this._diskBaseline(destination)
+        const baseline = encodedBaseline(disk, confirmOnly ? undefined : savedFormat.encoding)
+        const location = createFileLocation(destination)
+        if (record && this._accessor.preferences.getItem<boolean>('documentHistoryEnabled')) {
+          if (!capture.snapshot.largeFile) {
+            this._versions.record(location.canonicalPath, savedMarkdown, saveSource, previous, capture.baseline)
+          } else if (output) {
+            this._versions.record(location.canonicalPath, output, saveSource, previous, capture.baseline, baseline, confirmOnly)
+          } else if (!confirmOnly) {
+            this._versions.skip(location.canonicalPath, 'media')
+          }
+        }
         if (baseline.exists) savedDiskSha256 = baseline.rawSha256
         const snapshot: DocumentSnapshot = {
           ...capture.snapshot,
@@ -1388,7 +1433,7 @@ export class SessionHost {
           title: path.basename(destination),
           resource: {
             kind: 'file',
-            location: createFileLocation(destination),
+            location,
             pendingCreation: false
           },
           content: { kind: 'disk', baseline }
@@ -1552,8 +1597,10 @@ export class SessionHost {
           const destination = relocateResourcePath(document.resource.location.canonicalPath, relocation)
           return destination === null ? [] : [{ document, destination }]
         }) ?? []
+    const migrate = () => this._versions.move(relocation).catch(error => log.warn('Document history move failed', error))
     if (!affected.length) {
       await move()
+      void migrate()
       this._accessor.menu.relocateRecentlyUsedDocuments(relocation)
       return
     }
@@ -1588,6 +1635,7 @@ export class SessionHost {
           }
           checkAvailable()
           await move()
+          void migrate()
           await this._owner().settlePendingSaves(affected.map(({ document }) => document.id))
           for (const { document, destination } of affected) {
             const previous = document.resource.kind === 'file' ? document.resource.location.path : ''
@@ -1780,7 +1828,7 @@ export class SessionHost {
       }
       const next: DocumentSnapshot = {
         ...current,
-        content: { kind: 'disk', baseline: buffer.baseline },
+        content: { kind: 'disk', baseline: encodedBaseline(buffer.baseline, { encoding: buffer.encoding, isBom: buffer.bom }) },
         bufferedSourceEncoding: { encoding: buffer.encoding, isBom: buffer.bom },
         saveFormat: {
           ...current.saveFormat,
@@ -1818,7 +1866,7 @@ export class SessionHost {
           location: createFileLocation(raw.pathname),
           pendingCreation: false
         },
-        content: { kind: 'disk', baseline: raw.rawBaseline },
+        content: { kind: 'disk', baseline: encodedBaseline(raw.rawBaseline, raw.encoding) },
         saveFormat: {
           encoding: { encoding: raw.encoding.encoding, isBom: !!raw.encoding.isBom },
           lineEnding: raw.lineEnding,
@@ -1920,6 +1968,49 @@ export class SessionHost {
       if (!editor) throw new Error('Unrecognized editor window')
       return editor
     }
+    const versionFile = (sender: WebContents, target: VersionTarget) => {
+      const windowId = editorFor(sender).sessionStateId
+      const document = this._owner().getWindow(windowId)?.documents.find(item => item.id === target.id)
+      if (!document || document.resource.kind !== 'file' || document.resource.pendingCreation ||
+        document.resource.location.path !== target.pathname) throw new Error('Document unavailable')
+      return { document, pathname: document.resource.location.canonicalPath }
+    }
+    ipcMain.handle('mt::versions::list', (event, target: VersionTarget) => {
+      const { pathname } = versionFile(event.sender, target)
+      return this._versions.list(pathname)
+    })
+    ipcMain.handle('mt::versions::read', (event, target: VersionTarget, hash: string) => {
+      const { pathname } = versionFile(event.sender, target)
+      return this._versions.read(pathname, hash)
+    })
+    ipcMain.handle('mt::versions::protect', async(event, target: VersionTarget, text: string) => {
+      const { document, pathname } = versionFile(event.sender, target)
+      const baseline = this._owner().getDocumentBaseline(target.id)
+      if (document.readOnly ||
+        !this._accessor.preferences.getItem('documentHistoryEnabled') || typeof text !== 'string' ||
+        text.length > versionByteLimit || !baseline?.exists ||
+        this._owner().hasPendingSave(target.id)) throw new Error('Cannot protect this document')
+      await this._versions.protect(pathname, text)
+      const matches = baseline.fileVersion !== undefined
+        ? await matchesLargeFileBaseline(target.pathname, baseline)
+        : await this._diskBaseline(target.pathname).then(disk => disk.exists && disk.rawSha256 === baseline.rawSha256)
+      const current = versionFile(event.sender, target)
+      if (current.pathname !== pathname || current.document.readOnly || !matches ||
+        this._owner().hasPendingSave(target.id) ||
+        !this._accessor.preferences.getItem('documentHistoryEnabled')) throw new Error('Document changed')
+    })
+    ipcMain.handle('mt::versions::manage', async(event, operation: string) => {
+      const settings = this._accessor.windowManager.getWindowsByType(WindowType.SETTINGS)
+      if (!settings.some(({ win }) => win.browserWindow?.webContents === event.sender))
+        throw new Error('Unrecognized settings window')
+      if (operation === 'clear') await this._versions.clear()
+      if (operation === 'open') {
+        await mkdir(this._versions.root, { recursive: true, mode: 0o700 })
+        const error = await shell.openPath(this._versions.root)
+        if (error) throw new Error(error)
+      }
+      return this._versions.maintain()
+    })
     const physicalFileFor = (sender: WebContents, documentId: string) => {
       const windowId = editorFor(sender).sessionStateId
       const document = this._owner().getWindow(windowId)?.documents.find(item => item.id === documentId)
@@ -2079,7 +2170,7 @@ export class SessionHost {
       if (!buffer || (buffer.baseline.diskVersion ?? buffer.baseline.fileVersion) !== version) return null
       const next: DocumentSnapshot = {
         ...current,
-        content: { kind: 'disk', baseline: buffer.baseline },
+        content: { kind: 'disk', baseline: encodedBaseline(buffer.baseline, { encoding: buffer.encoding, isBom: buffer.bom }) },
         bufferedSourceEncoding: { encoding: buffer.encoding, isBom: buffer.bom },
         saveFormat: {
           ...current.saveFormat,
@@ -2206,10 +2297,10 @@ export class SessionHost {
     )
     ipcMain.handle(
       'mt::state::save-document',
-      async(event, token: string, id: string, saveAs: boolean, preserveDiskChanges?: boolean) => {
+      async(event, token: string, id: string, saveAs: boolean, preserveDiskChanges?: boolean, source?: SaveSource) => {
         const windowId = editorFor(event.sender).sessionStateId
         if (!windowId || !this._contextMatches(windowId, token)) return { status: 'failed' }
-        return this.saveDocument(windowId, id, saveAs, false, preserveDiskChanges === true)
+        return this.saveDocument(windowId, id, saveAs, false, preserveDiskChanges === true, source === 'auto' ? 'auto' : 'manual')
       }
     )
     ipcMain.handle('mt::state::close-documents', (event, token: string, ids: string[]) => {
