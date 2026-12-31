@@ -328,7 +328,7 @@ export function synchronizeSplitScroll(
     capturePosition(): SplitPreviewPosition {
       return { top: preview.scrollTop, spaceBefore: caretSpaceBefore, spaceAfter: caretSpaceAfter }
     },
-    setBlocks(root: HTMLElement, sourceOffsets: ReadonlyArray<number | null>, lines?: readonly number[]) {
+    setBlocks(root: HTMLElement, sourceOffsets: ReadonlyArray<number | null>, lines?: readonly number[], keepPosition = false) {
       if (page !== root) {
         if (page) resize.unobserve(page)
         mutations.disconnect()
@@ -339,7 +339,11 @@ export function synchronizeSplitScroll(
       offsets = sourceOffsets
       sourceLines = lines
       rebuildAnchors = true
-      if (leader !== 'caret') leader = 'source'
+      if (keepPosition) {
+        leader = undefined
+        pendingCaret = false
+        followSourceEnd = false
+      } else if (leader !== 'caret') leader = 'source'
       if (onPositioned && preview.clientHeight > 0) {
         if (frame !== undefined) cancelAnimationFrame(frame)
         sync()

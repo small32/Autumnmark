@@ -2,9 +2,13 @@
   <header
     class="title-bar-editor-bg"
     :class="{
-      'tabs-visible': showTabBar && !!filename,
-      'mica-title-bar': micaTitleBar && showCustomTitleBar && active
+      'tabs-visible': showTabBar && !!filename && !isFullScreen,
+      'mica-title-bar': micaTitleBar && showCustomTitleBar && active && !isFullScreen,
+      'full-screen': isFullScreen,
+      'pointer-revealed': pointerRevealed
     }"
+    @pointermove="revealTitleBar"
+    @pointerleave="pointerRevealed = false"
   >
     <div
       class="title-bar"
@@ -67,6 +71,30 @@
               <Download v-else />
             </el-icon>
             <span>{{ updates.percent === null ? t('updates.title') : `${updates.percent}%` }}</span>
+          </button>
+          <button
+            v-if="isFullScreen"
+            type="button"
+            class="plain-button exit-full-screen title-no-drag"
+            :aria-label="t('menu.window.exitFullScreen')"
+            :title="t('menu.window.exitFullScreen')"
+            @mousedown.prevent
+            @click="exitFullScreen"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 7h4V3m6 0v4h4M3 13h4v4m6 0v-4h4" />
+            </svg>
+            <span>{{ t('menu.window.exitFullScreen') }}</span>
           </button>
         </div>
         <div
@@ -138,12 +166,22 @@
         </div>
       </div>
     </div>
+    <div
+      v-if="showFullScreenHint"
+      class="full-screen-hint"
+      role="status"
+    >
+      {{ t('titleBar.fullScreenHint', { keys: fullScreenKeys }) }}
+    </div>
   </header>
 </template>
 
 <script setup lang="ts">
 import { usePreferencesStore } from '@/store/preferences.js'
 import { useLayoutStore } from '@/store/layout.js'
+import { useCommandCenterStore } from '@/store/commandCenter'
+import { acceleratorToLabel } from '@/util/accelerator'
+import { listenForFullScreenEscape } from './fullScreenEscape'
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { storeToRefs } from 'pinia'
 import { minimizePath, restorePath, maximizePath, closePath } from '../../assets/window-controls.js'
@@ -168,6 +206,7 @@ const props = defineProps<{
 const preferencesStore = usePreferencesStore()
 const layoutStore = useLayoutStore()
 const editorStore = useEditorStore()
+const commandCenter = useCommandCenterStore()
 const updates = useAutoUpdatesStore()
 const { t } = useI18n()
 
@@ -180,6 +219,35 @@ const windowIconClose = closePath
 
 const isFullScreen = ref(false)
 const isMaximized = ref(false)
+const pointerRevealed = ref(false)
+const revealTitleBar = (event: PointerEvent): void => {
+  if (isFullScreen.value && !event.buttons) pointerRevealed.value = true
+}
+
+const showFullScreenHint = ref(false)
+const fullScreenKeys = computed(() => {
+  const accelerator = commandCenter.getAccelerator('window.toggle-full-screen')
+  if (!accelerator) return 'Esc'
+  const shortcut = acceleratorToLabel(accelerator, isOsx)
+  return t('titleBar.fullScreenKeys', { shortcut })
+})
+
+const exitFullScreen = (): void => {
+  window.electron.windowControl.setFullScreen(false)
+}
+
+watch(isFullScreen, (active, _, onCleanup) => {
+  if (!active) return
+  showFullScreenHint.value = true
+  const timer = window.setTimeout(() => { showFullScreenHint.value = false }, 3000)
+  const stopListening = listenForFullScreenEscape(exitFullScreen)
+  onCleanup(() => {
+    window.clearTimeout(timer)
+    showFullScreenHint.value = false
+    pointerRevealed.value = false
+    stopListening()
+  })
+})
 
 onMounted(async () => {
   try {
@@ -215,9 +283,9 @@ const handleCloseClick = () => {
   window.electron.windowControl.close()
 }
 
-const handleMaximizeClick = async () => {
+const handleMaximizeClick = () => {
   if (isFullScreen.value) {
-    window.electron.windowControl.setFullScreen(false)
+    exitFullScreen()
     return
   }
   if (isMaximized.value) window.electron.windowControl.unmaximize()
@@ -276,6 +344,72 @@ onBeforeUnmount(() => {
 .title-bar-editor-bg {
   flex: none;
   background: var(--editorBgColor);
+}
+.full-screen {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  z-index: 1000;
+  background: transparent;
+}
+.full-screen .title-bar {
+  -webkit-app-region: no-drag;
+  background: var(--floatBgColor);
+  transform: translateY(-100%);
+  transition: transform 140ms ease-in 120ms;
+}
+.full-screen:is(.pointer-revealed, :focus-within, :has([aria-expanded="true"])) {
+  height: var(--titleBarHeight);
+}
+.full-screen:is(.pointer-revealed, :focus-within, :has([aria-expanded="true"])) .title-bar {
+  transform: translateY(0);
+  box-shadow: 0 2px 8px var(--floatBorderColor);
+  transition: transform 140ms ease-out;
+}
+/* Keyboard-opened native menus read their anchor bounds immediately. */
+.full-screen:focus-within .title-bar {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .full-screen .title-bar {
+    transition-duration: 0s !important;
+  }
+}
+.exit-full-screen {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline: 4px 8px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--editorColor);
+  background: var(--editorColor10);
+}
+.exit-full-screen:is(:hover, :focus-visible) {
+  color: var(--themeColor);
+  background: var(--themeColor10);
+}
+@media (max-width: 900px) {
+  .exit-full-screen > span { display: none; }
+}
+.full-screen-hint {
+  position: absolute;
+  top: calc(var(--titleBarHeight) + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 85%;
+  padding: 9px 16px;
+  border: 1px solid var(--floatBorderColor);
+  border-radius: 8px;
+  color: var(--editorColor);
+  background: var(--floatBgColor);
+  box-shadow: 0 4px 14px var(--floatBorderColor);
+  font-size: 14px;
+  pointer-events: none;
+  user-select: none;
 }
 .title-bar {
   -webkit-app-region: drag;

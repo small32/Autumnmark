@@ -260,7 +260,7 @@ input.el-input__inner {
   box-shadow: 0 0 0 1px var(--themeColor) inset;
 }
 
-.input-focus-border:has(> input:focus):not(.error) {
+.input-focus-border:has(> :is(input, textarea):focus):not(.error) {
   border-color: var(--themeColor);
 }
 

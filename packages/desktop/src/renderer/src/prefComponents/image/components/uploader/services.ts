@@ -9,7 +9,7 @@ export interface UploaderService {
   agreedToLegalNotices: boolean
 }
 
-export type UploaderServiceId = 'picgo' | 'cliScript'
+export type UploaderServiceId = 'picgo' | 'piclist' | 'cliScript'
 
 const getServices = (): Record<UploaderServiceId, UploaderService> => ({
   picgo: {
@@ -17,6 +17,14 @@ const getServices = (): Record<UploaderServiceId, UploaderService> => ({
     isGdprCompliant: false,
     privacyUrl: '',
     tosUrl: 'https://github.com/PicGo/PicGo-Core',
+    agreedToLegalNotices: true
+  },
+
+  piclist: {
+    name: t('preferences.image.uploader.services.piclist'),
+    isGdprCompliant: false,
+    privacyUrl: '',
+    tosUrl: 'https://github.com/Kuingsmile/PicList',
     agreedToLegalNotices: true
   },
 

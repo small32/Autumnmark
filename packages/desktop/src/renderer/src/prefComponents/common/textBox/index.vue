@@ -17,6 +17,7 @@
         class="input"
         :class="{ error: invalidInput }"
         :placeholder="defaultValue"
+        :show-password="password"
         clearable
         @input="handleInput"
         @change="flushPending"
@@ -44,7 +45,9 @@ interface TextBoxProps extends PrefControlBaseProps {
   emitTime?: number
   regexValidator?: RegExp
   validate?: (value: string) => boolean | Promise<boolean>
+  onValidityChange?: (valid: boolean, value: string) => void
   errorMessage?: string
+  password?: boolean
 }
 
 const props = withDefaults(defineProps<TextBoxProps>(), {
@@ -55,6 +58,7 @@ const props = withDefaults(defineProps<TextBoxProps>(), {
   disable: false,
   defaultValue: '',
   emitTime: 800,
+  password: false,
   regexValidator: () => /(.*?)/
 })
 
@@ -75,6 +79,7 @@ watch(() => props.input, value => {
   pending = null
   inputText.value = value
   invalidInput.value = false
+  props.onValidityChange?.(true, value)
 })
 
 const validateAndEmit = async(edit: { value: string; revision: number }): Promise<void> => {
@@ -88,6 +93,7 @@ const validateAndEmit = async(edit: { value: string; revision: number }): Promis
   }
   if (edit.revision !== revision) return
   invalidInput.value = !valid
+  props.onValidityChange?.(valid, edit.value)
   if (valid) props.onChange(edit.value)
 }
 
@@ -104,8 +110,13 @@ const handleInput = (value: string): void => {
   pending = null
   const valid = props.regexValidator.test(value)
   invalidInput.value = !valid
-  if (!valid) return
+  if (!valid) {
+    props.onValidityChange?.(false, value)
+    return
+  }
   pending = { value, revision }
+  // 密码只在确认输入或离开时提交，避免停顿触发保存并重置输入框。
+  if (props.password) return
   if (props.emitTime === 0) {
     flushPending()
   } else {

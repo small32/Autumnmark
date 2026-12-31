@@ -73,7 +73,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useEditorStore, type PrepareTabActivation } from '@/store/editor'
 import { storeToRefs } from 'pinia'
 import { useTabReorder } from '../useTabReorder'
@@ -93,32 +93,12 @@ const props = defineProps<{
 
 const { selectedTabId, tabs } = storeToRefs(editorStore)
 
-// Delay scrolling a pointer-clicked overflow tab until the OS double-click window passes (Windows default 500ms).
-const CLICK_SCROLL_DELAY_MS = 500
-
 const tabContainer = ref<HTMLElement | null>(null)
 const tabDropContainer = ref<HTMLElement | null>(null)
 const tabReorder = useTabReorder(tabDropContainer, tabContainer, 'horizontal')
 
 let lastPrimaryClickTabId: string | null = null
-let pendingClickScrollTabId: string | null = null
-let scrollDelayTimer: ReturnType<typeof setTimeout> | null = null
-
-const cancelDeferredScroll = (): void => {
-  if (scrollDelayTimer !== null) {
-    clearTimeout(scrollDelayTimer)
-    scrollDelayTimer = null
-  }
-}
-
-const scheduleDeferredScroll = (): void => {
-  cancelDeferredScroll()
-  scrollDelayTimer = setTimeout(() => {
-    scrollDelayTimer = null
-    pendingClickScrollTabId = null
-    nextTick(scrollActiveTabIntoView)
-  }, CLICK_SCROLL_DELAY_MS)
-}
+let pendingClickedTabId: string | null = null
 
 const handleTabPointerEnter = (event: PointerEvent, file: IFileState): void => {
   if (event.pointerType !== 'touch' && file.id && file.id !== selectedTabId.value) {
@@ -130,16 +110,12 @@ const selectFile = (event: MouseEvent, file: IFileState): void => {
   const isSelected = file.id === selectedTabId.value
   if (event.detail === 1) {
     lastPrimaryClickTabId = file.id
-    if (isSelected) {
-      pendingClickScrollTabId = file.id
-      scheduleDeferredScroll()
-    }
   } else if (lastPrimaryClickTabId !== file.id) {
     lastPrimaryClickTabId = null
   }
 
   if (!isSelected) {
-    pendingClickScrollTabId = file.id
+    pendingClickedTabId = file.id
     if (props.canActivateImmediately(file)) {
       editorStore.UPDATE_CURRENT_FILE(file)
     } else {
@@ -170,28 +146,33 @@ const newFile = () => {
   editorStore.NEW_UNTITLED_TAB({})
 }
 
+const activeTabScrollDelta = (): number => {
+  const container = tabContainer.value
+  const activeTab = container?.querySelector<HTMLElement>('li.active')
+  if (!container || !activeTab || !container.clientWidth) return 0
+
+  // Layout offsets exclude reorder transforms. A wide tab can cover the
+  // entire viewport, in which case aligning either edge would cause a jump.
+  const left = activeTab.offsetLeft - container.scrollLeft
+  const right = left + activeTab.offsetWidth - container.clientWidth
+  if (Math.min(left, right) > 1) return Math.min(left, right)
+  if (Math.max(left, right) < -1) return Math.max(left, right)
+  return 0
+}
+
 // Keep the active tab visible when the selection changes by something other
 // than a direct click on a visible tab (keyboard cycle, switch-by-index, open
 // from the sidebar): the strip has `overflow: hidden` and only scrolls on the
 // wheel, so an off-screen tab would otherwise stay hidden (#3958).
 const scrollActiveTabIntoView = () => {
-  const container = tabContainer.value
-  if (!container) return
-  const activeTab = container.querySelector<HTMLElement>('li.active')
-  if (!activeTab) return
-
-  const containerRect = container.getBoundingClientRect()
-  const tabRect = activeTab.getBoundingClientRect()
-  if (tabRect.left < containerRect.left) {
-    container.scrollLeft -= containerRect.left - tabRect.left
-  } else if (tabRect.right > containerRect.right) {
-    container.scrollLeft += tabRect.right - containerRect.right
+  const delta = activeTabScrollDelta()
+  if (tabContainer.value && delta !== 0) {
+    tabContainer.value.scrollLeft += delta
   }
 }
 
 const handleTabScroll = (event: WheelEvent) => {
-  cancelDeferredScroll()
-  pendingClickScrollTabId = null
+  pendingClickedTabId = null
   lastPrimaryClickTabId = null
 
   // Use mouse wheel value first but prioritize X value more (e.g. touchpad input).
@@ -215,16 +196,14 @@ const handleContextMenu = (event: MouseEvent, tab: IFileState) => {
 watch(
   selectedTabId,
   (activeId) => {
-    const deferScroll = !!activeId && activeId === pendingClickScrollTabId
-    pendingClickScrollTabId = null
-    cancelDeferredScroll()
-    if (deferScroll) {
-      scheduleDeferredScroll()
-      return
-    }
+    // Revealing a clipped tab would push the opposite edge out from under the next click.
+    const clicked = activeId === pendingClickedTabId
+    pendingClickedTabId = null
+    if (clicked) return
     lastPrimaryClickTabId = null
-    nextTick(scrollActiveTabIntoView)
-  }
+    scrollActiveTabIntoView()
+  },
+  { flush: 'post' }
 )
 
 watch(
@@ -239,7 +218,6 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  cancelDeferredScroll()
   cancelTabHover()
   tabContainer.value?.removeEventListener('wheel', handleTabScroll)
 })
@@ -288,7 +266,8 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 .tabs-container {
-  min-width: min-content;
+  width: max-content;
+  min-width: 100%;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -297,12 +276,9 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 4px;
-  overflow-y: hidden;
   z-index: 2;
-  &::-webkit-scrollbar:horizontal {
-    display: none;
-  }
   & > li {
+    flex-shrink: 0;
     transition: background-color 0.15s ease-in-out;
     position: relative;
     isolation: isolate;

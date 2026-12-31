@@ -108,6 +108,16 @@
           <Setting aria-hidden="true" />
         </button>
       </icon-tooltip>
+      <icon-tooltip :content="t('history.title')">
+        <button
+          type="button"
+          class="plain-button history-button"
+          :aria-label="t('history.title')"
+          @click="emit('open-history')"
+        >
+          <Clock aria-hidden="true" />
+        </button>
+      </icon-tooltip>
       <icon-tooltip :content="t('menu.file.addFolder')">
         <button
           type="button"
@@ -140,7 +150,7 @@ import { useLayoutStore } from '@/store/layout'
 import { useProjectStore } from '@/store/project'
 import { useEditorStore } from '@/store/editor'
 
-import { Search, Setting, Plus } from '@element-plus/icons-vue'
+import { Search, Setting, Plus, Clock } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
 import Tree from './tree.vue'
 import Toc from './toc.vue'
@@ -149,6 +159,7 @@ import IconTooltip from '@/components/iconTooltip/index.vue'
 import { storeToRefs } from 'pinia'
 import bus from '@/bus'
 
+const emit = defineEmits<{ 'open-history': [] }>()
 const { t } = useI18n()
 const prepareSettings = (): void => {
   window.electron.ipcRenderer.send('mt::prepare-setting-window')

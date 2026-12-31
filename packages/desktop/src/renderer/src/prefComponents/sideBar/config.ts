@@ -45,6 +45,7 @@ export const getTranslatedSearchContent = (): SearchEntry[] =>
       const category = definition.category
       const entry = preferencesSchema[key]
       const categoryEn = category.charAt(0).toUpperCase() + category.slice(1)
+      const options = definition.optionLabels?.flatMap(label => [t(label), englishText(label)]) ?? []
       const preferenceEn = englishText(definition.label)
       return {
         key,
@@ -55,7 +56,7 @@ export const getTranslatedSearchContent = (): SearchEntry[] =>
         routeCategory: category,
         description: entry?.description ?? `${categoryEn}--${preferenceEn}`,
         enum: entry?.enum,
-        keywords: [key, ...(definition.aliases ?? []), preferenceNotes(key), entry?.description ?? '', definition.notes ? englishText(definition.notes) : ''],
+        keywords: [key, ...options, ...(definition.aliases ?? []), preferenceNotes(key), entry?.description ?? '', definition.notes ? englishText(definition.notes) : ''],
         kind: 'setting' as const
       }
     })

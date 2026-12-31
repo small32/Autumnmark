@@ -121,8 +121,12 @@ const tocTreeRef = ref<TreeInstance | null>(null)
 // Heading updates during a TOC jump describe the animation's intermediate
 // sections; they must not move the outline the user is browsing.
 const preserveOutlinePosition = ref(false)
+let modePosition: OutlineScrollPosition | undefined
 const resumeFollowingDocument = (event: Event): void => {
-  if (event.target instanceof Element && event.target.closest('.document-body')) {
+  if (!(event.target instanceof Element)) return
+  if (event.target.closest('.side-bar-toc')) modePosition = undefined
+  if (event.target.closest('.document-body')) {
+    modePosition = undefined
     preserveOutlinePosition.value = false
   }
 }
@@ -312,8 +316,37 @@ const defaultCollapsed = computed(() => collapsedKeys.value.has(collapsedByDefau
 const isCollapsed = (key: string): boolean => collapsedKeys.value.has(key) !== defaultCollapsed.value
 let restoringTree = false
 watch(() => currentFile.value?.id, () => {
+  modePosition = undefined
   preserveOutlinePosition.value = false
 })
+
+// Both trees use the same heading keys. The virtual row starts 4px above its content.
+const virtualRowPadding = 4
+function treeContents(tree: HTMLElement): HTMLElement[] {
+  return Array.from(tree.querySelectorAll<HTMLElement>('.el-tree-node__content'))
+}
+
+watch([() => preferencesStore.isSourceMode, () => currentFile.value?.id], ([, id], [, previousId]) => {
+  if (!id || id !== previousId || props.visible === false) return
+  const tree = tocTreeRef.value?.$el as HTMLElement | undefined
+  if (tree) {
+    const top = tree.getBoundingClientRect().top
+    const row = treeContents(tree).find(element => element.getBoundingClientRect().bottom + virtualRowPadding > top && element.offsetHeight)
+    const key = row?.querySelector<HTMLElement>('[data-toc-key]')?.dataset.tocKey
+    if (row && key) rememberPosition({ key, inset: top - row.getBoundingClientRect().top + virtualRowPadding })
+  }
+  modePosition = scrollPositions.get(id)
+  preserveOutlinePosition.value = true
+}, { flush: 'sync' })
+
+function restoreModePosition(tree: HTMLElement): void {
+  const position = modePosition
+  if (!position) return
+  const row = treeContents(tree).find(element =>
+    element.querySelector<HTMLElement>('[data-toc-key]')?.dataset.tocKey === position.key)
+  if (!row?.offsetHeight) return
+  tree.scrollTop += row.getBoundingClientRect().top - tree.getBoundingClientRect().top + position.inset - virtualRowPadding
+}
 
 function setCollapsed(key: string, collapsed: boolean): void {
   if (!currentFile.value) return
@@ -413,6 +446,7 @@ watch([() => props.visible, () => currentFile.value?.id, keyedToc, collapsedKeys
     restoringTree = true
     try {
       restore(nodes)
+      restoreModePosition(tree.$el as HTMLElement)
     } finally {
       restoringTree = false
     }

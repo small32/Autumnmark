@@ -8,6 +8,7 @@ export interface PreferenceDefinition {
   notes?: string
   platform?: 'mac' | 'other'
   aliases?: string[]
+  optionLabels?: string[]
   fallback?: string
   section?: 'imageFolder' | 'imageUploader'
 }
@@ -16,6 +17,9 @@ export interface PreferenceDefinition {
 export const preferenceDefinitions: Record<string, PreferenceDefinition> = {
   "imageInsertAction": { "category": "images", "label": "preferences.image.defaultBehavior" },
   "embedVideos": { "category": "video", "label": "video.embed", "notes": "video.note" },
+  "documentHistoryEnabled": { "category": "general", "label": "versions.enabled", "notes": "versions.note" },
+  "documentHistoryMaxSizeMb": { "category": "general", "label": "versions.limit" },
+  "document-history-storage": { "category": "general", "label": "versions.open", "aliases": ["Clear versions", "清空历史版本"] },
   "defaultOpenMode": {
     "category": "general",
     "label": "readingMode.defaultMode",
@@ -117,6 +121,10 @@ export const preferenceDefinitions: Record<string, PreferenceDefinition> = {
     "category": "editor",
     "label": "preferences.editor.layout.title"
   },
+  "topFormatToolbarItems": {
+    "category": "editor",
+    "label": "preferences.editor.layout.formatToolbar.customize"
+  },
   "showTopFormatToolbar": {
     "category": "editor",
     "label": "preferences.editor.layout.topFormatToolbar",
@@ -125,6 +133,12 @@ export const preferenceDefinitions: Record<string, PreferenceDefinition> = {
   "splitSourcePosition": {
     "category": "editor",
     "label": "preferences.editor.layout.sourcePosition"
+  },
+  "splitPreviewTaskToggle": {
+    "category": "editor",
+    "label": "preferences.editor.layout.toggleTasks",
+    "fallback": "editorLayout",
+    "aliases": ["待办", "任务", "待辦", "任務", "checkbox", "task"]
   },
   "splitPreviewHighlight": {
     "category": "editor",
@@ -455,12 +469,50 @@ export const preferenceDefinitions: Record<string, PreferenceDefinition> = {
   "imageUploader": {
     "section": "imageUploader",
     "category": "images",
-    "label": "preferences.image.uploader.title"
+    "label": "preferences.image.uploader.title",
+    "optionLabels": [
+      "preferences.image.uploader.services.picgo",
+      "preferences.image.uploader.services.piclist",
+      "preferences.image.uploader.services.cliScript"
+    ],
+    "aliases": ["PicGo", "PicList", "图床", "圖床"]
   },
   "imageFolderPath": {
     "section": "imageFolder",
     "category": "images",
     "label": "preferences.image.folderSetting.globalFolder"
+  },
+  "piclistUrl": {
+    "section": "imageUploader",
+    "category": "images",
+    "label": "preferences.image.uploader.piclistUrl",
+    "notes": "preferences.image.uploader.piclistUrlNote",
+    "aliases": ["PicList", "36677", "upload"],
+    "fallback": "imageUploader"
+  },
+  "piclistPicbed": {
+    "section": "imageUploader",
+    "category": "images",
+    "label": "preferences.image.uploader.piclistPicbed",
+    "notes": "preferences.image.uploader.piclistPicbedNote",
+    "aliases": ["PicList", "picbed"],
+    "fallback": "imageUploader"
+  },
+  "piclistConfigName": {
+    "section": "imageUploader",
+    "category": "images",
+    "label": "preferences.image.uploader.piclistConfigName",
+    "notes": "preferences.image.uploader.piclistConfigNameNote",
+    "aliases": ["PicList", "configName"],
+    "fallback": "imageUploader"
+  },
+  "piclistServerKey": {
+    "section": "imageUploader",
+    "category": "images",
+    "label": "preferences.image.uploader.piclistServerKey",
+    "notes": "preferences.image.uploader.piclistServerKeyNote",
+    "aliases": ["PicList", "serverKey", "key"],
+    "fallback": "imageUploader"
   },
   "cliScript": {
     "section": "imageUploader",

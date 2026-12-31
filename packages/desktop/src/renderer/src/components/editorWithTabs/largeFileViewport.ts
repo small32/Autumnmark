@@ -9,7 +9,7 @@ import type { BufferedOutlineHeading, BufferedOutlineStatus, BufferedOutlineTitl
 import type { BufferedReplaceRequest, BufferedReplaceResponse } from '@/services/bufferedReplace.worker'
 import type { DocumentSearchOptions } from '@shared/documentSearch'
 import {
-  BUFFERED_PAGE_END, LARGE_FILE_CLIPBOARD_MAX_UNITS, LARGE_FILE_RECOVERY_CHARS, LARGE_FILE_SCAN_PAGES,
+  BUFFERED_PAGE_END, LARGE_FILE_CLIPBOARD_MAX_UNITS, LARGE_FILE_RECOVERY_CHARS, LARGE_FILE_SCAN_PAGES, LARGE_FILE_SEARCH_CHARS,
   bufferedDraftLengthLimit, type BufferedEditRequest, type BufferedEditResult, type BufferedMarkdownContext, type BufferedReferenceLookup, type BufferedSaveProjection,
   type BufferedTextPosition, type BufferedTextRange,
   type LargeFileDraft, type LargeFilePage
@@ -2669,6 +2669,27 @@ export class LargeFileViewport {
     if (delta) drag.frame = requestAnimationFrame(() => this._dragRange(drag))
   }
 
+  selectionForFind(documentId: string): string {
+    if (this._file?.id !== documentId || this._loading || this.port.sourceMode() !== this._source) return ''
+    const range = this._documentRange
+    if (range) {
+      const visible = this._visibleRange(range)
+      return visible ? this._sourceSlice().slice(visible.start, visible.end) : ''
+    }
+    if (this._source) {
+      const selection = this._sourceSelection
+      if (!selection) return ''
+      const forward = selection.anchor.page < selection.focus.page ||
+        selection.anchor.page === selection.focus.page && selection.anchor.offset <= selection.focus.offset
+      const normalized = forward
+        ? { start: selection.anchor, end: selection.focus }
+        : { start: selection.focus, end: selection.anchor }
+      const visible = this._visibleRange(normalized)
+      return visible ? this._sourceSlice().slice(visible.start, visible.end) : ''
+    }
+    return this._hasLocalSelection() ? this.port.editor()?.getSelectedText() ?? '' : ''
+  }
+
   private _hasLocalSelection(): boolean {
     if (!this._source) return document.getSelection()?.isCollapsed === false
     const selection = this._sourceSelection
@@ -2887,15 +2908,21 @@ export class LargeFileViewport {
     else if (inputType.startsWith('delete')) void this._replaceRange(range, '')
   }
 
+  private _replacementText(text: string): string {
+    return normalizePageText(text).replaceAll('\n', this._file?.lineEnding === 'crlf' ? '\r\n' : '\n')
+  }
+
   private async _replaceRange(range: BufferedTextRange, text: string): Promise<boolean> {
-    const replacement = normalizePageText(text).replaceAll('\n', this._file?.lineEnding === 'crlf' ? '\r\n' : '\n')
+    const replacement = this._replacementText(text)
     const replaced = await this._editDocument({ kind: 'range', range, replacement })
     if (replaced && range === this._documentRange) this.dismissRange()
     return replaced
   }
 
   replaceAll(query: string, replacement: string, caseSensitive: boolean, wholeWord: boolean, regexp: boolean): Promise<boolean> {
-    if (this._source && !regexp) return this._editDocument({ kind: 'replace', query, replacement, caseSensitive, wholeWord }, true)
+    if (this._source && !regexp && query.length <= LARGE_FILE_SEARCH_CHARS) {
+      return this._editDocument({ kind: 'replace', query, replacement: this._replacementText(replacement), caseSensitive, wholeWord }, true)
+    }
     return this._editDocument(signal => this._prepareReplacement(query, replacement, caseSensitive, wholeWord, regexp, signal), true)
   }
 
@@ -2973,7 +3000,7 @@ export class LargeFileViewport {
     }
     try {
       await send({
-        type: 'begin', query, replacement, caseSensitive, wholeWord, regexp, crlf: file.lineEnding === 'crlf',
+        type: 'begin', query, replacement, caseSensitive, wholeWord, regexp, sourceMode: this._source, crlf: file.lineEnding === 'crlf',
         options: getMarkdownToStateOptions(editor.options)
       })
       let percent = 0
@@ -3322,7 +3349,9 @@ export class LargeFileViewport {
       const typingBase = this._placeholder ?? before
       this._placeholder = undefined
       this._recordEdit(changes, typingBase, rendered)
-      this._pages = this._pages.map((page, index) => visiblePage(page.disk, updated[index]))
+      this._pages = this._pages.map((page, index) =>
+        updated[index] === page.text ? page : visiblePage(page.disk, updated[index])
+      )
       if (range && rangeEdit) range.endOffset = rangeEdit.endOffset
       this.port.publish(
         file, this.complete ? this._pages.map(page => page.normalized).join('') : undefined,

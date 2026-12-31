@@ -19,6 +19,7 @@
         />
       </template>
     </compound>
+    <version-settings v-if="show('versions')" />
     <compound v-if="show('opening')">
       <template #head>
         <h6 class="title">
@@ -211,6 +212,7 @@ import { preferenceLabel, preferenceNotes } from '@/prefComponents/registry'
 
 import { computed, onMounted, ref } from 'vue'
 import RecoverySettings from './recoverySettings.vue'
+import VersionSettings from './versionSettings.vue'
 import ExcludePatterns from './excludePatterns.vue'
 import HiddenFiles from './hiddenFiles.vue'
 import type { UserPreferences, RecoveryPreferences } from '@shared/types/preferences'

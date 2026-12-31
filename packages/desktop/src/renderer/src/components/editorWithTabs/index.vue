@@ -48,6 +48,7 @@
           v-if="sourceCode"
           ref="sourceEditor"
           :image-menu-item="imageMenuItem"
+          :resolve-image="image => renderedEditor?.resolveImage(image)"
           :markdown="markdown"
           :muya-index-cursor="muyaIndexCursor"
           :text-direction="textDirection"
@@ -81,6 +82,7 @@
           :large-file-revision="activeSourceWindow?.revision"
           :large-file-at-end="activeSourceWindow?.end"
           :large-file-scrolling="activeSourceWindow?.scrolling"
+          @toggle-task="sourceEditor?.togglePreviewTask($event)"
           @wheel.capture.passive="renderedEditor?.takeLargeFileScrollControl(true)"
           @pointerdown.capture="renderedEditor?.takeLargeFileScrollControl()"
           @keydown.capture="renderedEditor?.takeLargeFileScrollControl()"
@@ -157,7 +159,10 @@
           @keydown="scrollbarKeydown"
           @wheel.prevent="scrollbarWheel"
         >
-          <div class="large-file-scroll-thumb" :style="{ top: `calc(${scrollProgress} * (100% - var(--scroll-thumb-height)))` }" />
+          <div
+            class="large-file-scroll-thumb"
+            :style="{ top: `calc(${scrollProgress} * (100% - var(--scroll-thumb-height)))` }"
+          />
         </div>
       </div>
       <div
@@ -215,7 +220,11 @@
       v-if="store.currentFile && (!sourceCode || showSplitPreview)"
       :key="store.currentFile.id"
     />
-    <heading-link-picker v-if="headingLink" :request="headingLink" @close="headingLink = null" />
+    <heading-link-picker
+      v-if="headingLink"
+      :request="headingLink"
+      @close="headingLink = null"
+    />
     <embedded-image-dialog
       v-if="embeddedImage"
       :image="embeddedImage"
@@ -235,6 +244,7 @@ import DocumentStatistics from '../titleBar/documentStatistics.vue'
 import DocumentImageStatus from './documentImageStatus.vue'
 import { imageDestinationEdits, isInlineImage } from '@/util/documentImages'
 import type { MediaEditor } from '@/services/batchMedia'
+import type { EditMarkdown } from '@shared/markdownEdits'
 import { findDocumentImages, type IEmbeddedImageEdit } from '@muyajs/core'
 import { setSplitTabActivation, useEditorStore, type PrepareTabActivation } from '@/store/editor'
 import { documentVideos } from '@/util/videoAttachments'
@@ -535,7 +545,13 @@ const applyMediaEdits: MediaEditor = (id, prepare) => {
   if (!view) throw new Error(t('batchMedia.changed'))
   view.applyMediaEdits(id, prepare)
 }
-defineExpose({ applyMediaEdits, bufferedOpening })
+const readMarkdown = (id: string): string | undefined => activeEditor.value?.readMarkdown(id)
+const editMarkdown: EditMarkdown = (id, prepare, options) => {
+  const view = activeEditor.value
+  if (!view) throw new Error(t('batchMedia.changed'))
+  view.editMarkdown(id, prepare, options)
+}
+defineExpose({ applyMediaEdits, readMarkdown, editMarkdown, bufferedOpening })
 const imageCounts = shallowRef({ embedded: 0, pending: 0 })
 const imageCountsCache = new Map<string, { markdown: string; counts: { embedded: number; pending: number } }>()
 const computeImageCounts = (markdown: string): { embedded: number; pending: number } => {

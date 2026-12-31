@@ -22,6 +22,7 @@
           :bool="showTopFormatToolbar"
           :on-change="(value) => onSelectChange('showTopFormatToolbar', value)"
         />
+        <toolbar-customizer />
         <cur-select
           v-show="editorLayout === 'split'"
           id="setting-splitSourcePosition"
@@ -32,6 +33,13 @@
             { label: t('preferences.editor.layout.sourceRight'), value: 'right' }
           ]"
           :on-change="(value) => onSelectChange('splitSourcePosition', value)"
+        />
+        <bool
+          v-show="editorLayout === 'split'"
+          id="setting-splitPreviewTaskToggle"
+          :description="preferenceLabel('splitPreviewTaskToggle')"
+          :bool="splitPreviewTaskToggle !== false"
+          :on-change="(value) => onSelectChange('splitPreviewTaskToggle', value)"
         />
         <bool
           v-show="editorLayout === 'split'"
@@ -364,6 +372,7 @@ import { useI18n } from 'vue-i18n'
 import { usePreferencesStore } from '@/store/preferences'
 import type { PreferencesState } from '@/store/preferences'
 import Compound from '../common/compound/index.vue'
+import ToolbarCustomizer from '@/components/editorWithTabs/toolbarCustomizer.vue'
 import FontTextBox from '../common/fontTextBox/index.vue'
 import Range from '../common/range/index.vue'
 import CurSelect from '../common/select/index.vue'
@@ -414,6 +423,7 @@ const {
   editorLayout,
   showTopFormatToolbar,
   splitSourcePosition,
+  splitPreviewTaskToggle,
   splitPreviewHighlight,
   splitPreviewHighlightStyle,
   splitPreviewHighlightEdgeColor,

@@ -86,6 +86,7 @@
         :source-search="sourceCode && !useDocumentSearch ? sourceSearch : undefined"
         :replacement-progress="replacementProgress"
         :full-document="useDocumentSearch"
+        :viewport-selection="getViewportSelection"
         :document-search="documentSearch"
         @jump-to-match="jumpToSearchMatch"
         @cancel-jump="largeViewport.cancelFindJump()"
@@ -162,6 +163,7 @@ import printer from '@/services/printService'
 import { SpellcheckerLanguageCommand } from '@/commands'
 import { SpellChecker } from '@/spellchecker'
 import { isMac, animatedScrollTo } from '@/util'
+import { escape as escapeHtml } from 'lodash'
 import { moveImageToFolder, uploadImage } from '@/util/fileSystem'
 import { guessClipboardFilePath, copyImageToClipboard, readImagePng, clipboardImagePath } from '@/util/clipboard'
 import { dataURLToFile } from '@/util/dataURLToFile'
@@ -596,7 +598,8 @@ watch(() => props.formatToolbarExpanded, expanded => {
 
 defineExpose({
   retryViewport: () => largeViewport.retryViewport(),
-  canActivateImmediately, prepareTabActivation, applyMediaEdits: editMarkdown,
+  canActivateImmediately, prepareTabActivation, applyMediaEdits: editMarkdown, editMarkdown, readMarkdown,
+  resolveImage: (image: string | File) => imageAction(image, null),
   formatToolbarState, runFormatToolbarAction,
   canFormatViewportSelection: () => largeViewport.canFormatLocalSelection(),
   requestOutline: (needed: boolean) => { outlineRequested.value = needed },
@@ -1361,10 +1364,11 @@ const imageAction = async (
           preferencesStore.$state as unknown as import('@/util/fileSystem').UploadImagePreferences
         )) as string
       } catch (err) {
-        notice.notify({
+        const detail = err instanceof Error ? err.message : String(err)
+        void notice.notify({
           title: 'Upload Image',
           type: 'warning',
-          message: err as string
+          message: escapeHtml(detail)
         })
         destImagePath = (await moveImageToFolder(
           currentPathname,
@@ -1602,6 +1606,11 @@ const updateSearchSelection = (operation: () => unknown): void => {
   }
 }
 
+const getViewportSelection = () => {
+  if (!currentFile.value || props.suspended) return ''
+  return largeViewport.selectionForFind(currentFile.value.id)
+}
+
 const handleSearch = (payload: unknown) => {
   if (props.suspended || !editor.value) return
   const muya = editor.value
@@ -1654,7 +1663,7 @@ const handReplace = (payload: unknown) => {
     void largeViewport.replaceSearchMatch(value)
     return
   }
-  if (opt?.isSingle === false && largeViewport.active && !largeViewport.viewportComplete && query) {
+  if (opt?.isSingle === false && largeViewport.active && useDocumentSearch.value && query) {
     void largeViewport.replaceAll(query, value, !!opt.isCaseSensitive, !!opt.isWholeWord, !!opt.isRegexp).then(changed => {
       if (changed && editor.value === muya && !sourceCode.value && muya.editor.searchModule.value === query)
         updateSearchSelection(() => muya.search(query, opt))

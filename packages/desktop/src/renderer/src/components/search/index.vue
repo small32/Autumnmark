@@ -21,13 +21,16 @@
           class="input-wrapper input-focus-border"
           :class="{ error: !!displayError }"
         >
-          <input
+          <textarea
             ref="search"
             v-model="searchValue"
-            type="text"
+            class="find-query"
+            rows="1"
+            spellcheck="false"
+            :aria-label="t('search.searchPlaceholder')"
             :placeholder="t('search.searchPlaceholder')"
             @keydown="handleSearchKey"
-          >
+          />
           <div class="controls">
             <icon-tooltip :content="t('search.caseSensitive')">
               <button
@@ -200,13 +203,16 @@
         class="replace"
       >
         <div class="input-wrapper replace-input input-focus-border">
-          <input
+          <textarea
             ref="replacement"
             v-model="replaceValue"
-            type="text"
+            class="find-replacement"
+            rows="1"
+            spellcheck="false"
+            :aria-label="t('search.replacementPlaceholder')"
             :placeholder="t('search.replacementPlaceholder')"
             @keydown="handleReplaceKey"
-          >
+          />
         </div>
         <div class="button-group">
           <icon-tooltip
@@ -287,6 +293,7 @@ const props = defineProps<{
   readSelection: () => string
   replacementProgress?: BufferedReplacementProgress
   fullDocument: boolean
+  viewportSelection?: () => string
   documentSearch?: DocumentSearchStatus
   sourceSearch?: SourceSearch
 }>()
@@ -305,8 +312,8 @@ const type = ref<'search' | 'replace'>('search')
 const searchValue = ref('')
 const replaceValue = ref('')
 const searchErrorMsg = ref('')
-const search = ref<HTMLInputElement | null>(null)
-const replacement = ref<HTMLInputElement | null>(null)
+const search = ref<HTMLTextAreaElement | null>(null)
+const replacement = ref<HTMLTextAreaElement | null>(null)
 const searchedValue = ref('')
 const jumpId = useId()
 const jumpOpen = ref(false)
@@ -326,9 +333,13 @@ watch(
   }
 )
 const searchMatches = computed(() => currentFile.value?.searchMatches)
-const singleLineSelection = () => {
-  const selected = props.sourceSearch?.getSelection() ?? props.readSelection()
-  return selected && !selected.includes('\n') ? selected : ''
+const selectionForFind = () => {
+  if (document.activeElement?.closest('.search-bar')) return ''
+  const selected = props.fullDocument
+    ? props.viewportSelection?.()
+    : props.sourceSearch?.getSelection() ?? props.readSelection()
+  if (!selected || selected.length > 4096) return ''
+  return selected.replace(/\r\n?/g, '\n')
 }
 
 const editorActions = {
@@ -352,9 +363,7 @@ watch([() => props.fullDocument, () => props.sourceSearch], ([fullDocument], [, 
   refreshSearch()
 })
 
-const prefillFromSelection = () => {
-  if (document.activeElement?.closest('.search-bar')) return
-  const selected = singleLineSelection()
+const prefillFromSelection = (selected: string) => {
   if (!selected) return
   prefilling = true
   searchValue.value = isRegexp.value ? escapeRegExp(selected) : selected
@@ -475,7 +484,7 @@ const listenFind = () => {
   if (currentFile.value?.readOnly) return
   debouncedSearchFn.flush()
   debouncedSearchFn.cancel()
-  prefillFromSelection()
+  prefillFromSelection(selectionForFind())
   openSearch(showSearch.value ? type.value : 'search')
   nextTick(() => {
     search.value?.focus()
@@ -489,8 +498,9 @@ const listenReplace = () => {
   if (currentFile.value?.readOnly) return
   debouncedSearchFn.flush()
   debouncedSearchFn.cancel()
-  const focusReplacement = document.activeElement === search.value || !!singleLineSelection()
-  prefillFromSelection()
+  const selected = selectionForFind()
+  const focusReplacement = document.activeElement === search.value || document.activeElement === replacement.value || !!selected
+  prefillFromSelection(selected)
   openSearch('replace')
   nextTick(() => {
     const input = focusReplacement ? replacement.value : search.value
@@ -609,9 +619,20 @@ const focusEditorFromInput = (event: KeyboardEvent) => {
   }
 }
 
+const isLineBreak = (event: KeyboardEvent) =>
+  event.key === 'Enter' && !event.metaKey && !event.shiftKey && event.ctrlKey !== event.altKey
+
+const insertLineBreak = (event: KeyboardEvent) => {
+  event.preventDefault()
+  // Keep the edit on Chromium's native textarea undo stack.
+  document.execCommand('insertText', false, '\n')
+}
+
 const handleSearchKey = (event: KeyboardEvent) => {
   if (event.isComposing || event.keyCode === 229) return
-  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && event.altKey && !event.shiftKey) {
+  if (isLineBreak(event)) {
+    insertLineBreak(event)
+  } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && event.altKey && !event.shiftKey) {
     event.preventDefault()
     replace(false)
   } else if (event.key === 'Tab' && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey && type.value === 'replace') {
@@ -627,7 +648,9 @@ const handleSearchKey = (event: KeyboardEvent) => {
 
 const handleReplaceKey = (event: KeyboardEvent) => {
   if (event.isComposing || event.keyCode === 229) return
-  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && event.altKey && !event.shiftKey) {
+  if (isLineBreak(event)) {
+    insertLineBreak(event)
+  } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && event.altKey && !event.shiftKey) {
     event.preventDefault()
     replace(false)
   } else if (event.key === 'Tab' && event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) {
@@ -652,7 +675,9 @@ const searchFn = (selectHighlight = true) => {
   searchedValue.value = searchValue.value
   searchAnnouncement.value = ''
   searchErrorMsg.value = ''
-  if (isRegexp.value) {
+  if (props.fullDocument && isRegexp.value && searchValue.value.includes('\n')) {
+    searchErrorMsg.value = t('largeFile.searchMultilineRegex')
+  } else if (isRegexp.value) {
     try {
       const pattern = new RegExp(searchValue.value)
       if (searchValue.value && pattern.test('')) {
@@ -762,7 +787,7 @@ const replace = (isSingle = true) => {
 .search,
 .replace {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   padding: 4px 4px 0;
   margin-bottom: 4px;
@@ -774,7 +799,7 @@ const replace = (isSingle = true) => {
 .search .input-wrapper {
   flex: 1 1 156px;
   padding: 2px;
-  align-items: center;
+  align-items: flex-start;
 }
 .search-navigation {
   display: flex;
@@ -881,11 +906,17 @@ const replace = (isSingle = true) => {
 .jump-submit:focus-visible {
   outline-color: var(--buttonPrimaryFontColor);
 }
-.input-wrapper input {
+.input-wrapper textarea {
   flex: 1;
   min-width: 0;
-  padding: 0 9px;
-  height: 26px;
+  padding: 3px 9px;
+  field-sizing: content;
+  resize: none;
+  min-height: 26px;
+  max-height: 86px;
+  font-family: inherit;
+  line-height: 20px;
+  overflow-y: auto;
   outline: none;
   border: none;
   box-sizing: border-box;

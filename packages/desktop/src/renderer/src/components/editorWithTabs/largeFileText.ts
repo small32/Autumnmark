@@ -566,7 +566,9 @@ export function applyRenderedRangeEdits(
     const length = normalizePageText(raw).length
     const start = Math.max(0, range.startOffset - offset)
     const end = Math.min(length, range.endOffset - offset)
-    if (end > start || (range.startOffset === range.endOffset && offset === range.startOffset && !slices.length)) {
+    const insertion = range.startOffset === range.endOffset && !slices.length && range.startOffset >= offset &&
+      (range.startOffset < offset + length || page === pages.length - 1)
+    if (end > start || insertion) {
       const left = rawMarkdownOffset(raw, start)
       const right = rawMarkdownOffset(raw, end)
       slices.push({ page, start: left, end: right, text: raw.slice(left, right) })

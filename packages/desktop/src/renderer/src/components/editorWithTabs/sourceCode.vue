@@ -46,7 +46,7 @@ import { getMarkdownToStateOptions } from '@muyajs/core/state/markdownToState'
 import { getMarkdownOutline, headingLinkAt } from '@muyajs/core'
 import { storeToRefs } from 'pinia'
 import type * as CodeMirror from '@/codeMirror'
-import { usesMarkdownViewport } from '@shared/types/files'
+import { usesMarkdownViewport, viewportEditingLocked } from '@shared/types/files'
 import type { LargeFileSourceAnchor, LargeFileSourceScroll, LargeFileSourceWindow } from './largeFileViewport'
 import codeMirror, { setCursorAtFirstLine, setTextDirection } from '../../codeMirror'
 import { embeddedImageDestination, findPastedImageSources, getClipboardImageFile, imageDocumentMarkdown, standaloneImageSource, imageToMarkdown } from '@muyajs/core'
@@ -66,11 +66,13 @@ import { t } from '@/i18n'
 import { getDocumentLocationMenuItems } from '@/contextMenu/fileLocation'
 import { isDocumentBackground } from '@/contextMenu/documentBackground'
 import type { MediaEditor } from '@/services/batchMedia'
+import type { EditMarkdown } from '@shared/markdownEdits'
 import { popupContextMenu, type ContextMenuItem } from '@/contextMenu/popupMenu'
 import { oneDarkThemes, railscastsThemes, themeBaseId } from 'common/theme'
 import { isSourceCaretClick, type SourceScrollView } from './splitScroll'
 import { createSourceFormatToolbar } from './sourceFormatToolbar'
 import { createSourceQuickInsert } from './sourceQuickInsert'
+import { splitTaskChanges, type SplitTaskRequest } from './splitTasks'
 import { codeLanguageForPath, isCodeMode, usesSourceView } from '@shared/sourceView'
 import { SourceSearch } from './sourceSearch'
 import type { ToolbarAction, ToolbarState } from './formatToolbarCommands'
@@ -98,6 +100,7 @@ const emit = defineEmits<{
 }>()
 const props = defineProps<{
   imageMenuItem: ContextMenuItem
+  resolveImage: (image: string | File) => Promise<string> | undefined
   markdown?: string
   muyaIndexCursor?: unknown
   textDirection: string
@@ -246,6 +249,28 @@ function insertEmbeddedImage(image: File | string, position?: CodeMirror.Positio
   }, position)
 }
 
+function resolvedTransferInput(file: File): File | string {
+  const localPath = window.electron?.webUtils?.getPathForFile?.(file) || ''
+  return localPath || file
+}
+
+function resolvedImageAlt(input: File | string, originalName?: string): string {
+  if (typeof input === 'string' && /^data:/i.test(input)) return ''
+  const rawName = typeof input === 'string'
+    ? window.path.basename(input, window.path.extname(input))
+    : (originalName ?? input.name).replace(/\.[^.]+$/, '')
+  return (rawName.toLowerCase() === 'image' ? '' : rawName).replace(/[\\[\]]/g, '\\$&')
+}
+
+function insertResolvedImage(image: File | string, position?: CodeMirror.Position) {
+  const input = typeof image === 'string' ? image : resolvedTransferInput(image)
+  const alt = resolvedImageAlt(input, typeof image === 'string' ? undefined : image.name)
+  return insertMarkup(async() => {
+    const src = await props.resolveImage(input)
+    return src ? imageToMarkdown({ src, alt }) : ''
+  }, position)
+}
+
 function insertVideo(input: File | string | Promise<string>, position?: CodeMirror.Position) {
   const path = savedVideoDocument(currentTab.value)
   const videos = currentTab.value && documentVideos(currentTab.value.id)
@@ -346,10 +371,31 @@ function pasteEmbeddedImage(event: ClipboardEvent) {
     void insertVideo(video)
     return
   }
-  if (preferencesStore.imageInsertAction !== 'embed') return
   const transfer = event.clipboardData
+  const bitmap = getClipboardImageFile(transfer)
+  if (preferencesStore.imageInsertAction !== 'embed') {
+    const htmlImage = transfer ? standaloneImageSource(transfer.getData('text/html')) : null
+    const nonEmbedImage = bitmap ?? (htmlImage && /^data:image\//i.test(htmlImage) ? htmlImage : null)
+    if (nonEmbedImage) {
+      event.preventDefault()
+      event.stopPropagation()
+      void insertResolvedImage(nonEmbedImage)
+    } else if (transfer && !transfer.getData('text/plain') && !transfer.getData('text/html')) {
+      event.preventDefault()
+      event.stopPropagation()
+      void insertMarkup(async() => {
+        const clipped = await readClipboardImage().catch(() => undefined)
+        if (!clipped) return ''
+        const input = typeof clipped === 'string' ? clipped : resolvedTransferInput(clipped)
+        const alt = resolvedImageAlt(input, typeof clipped === 'string' ? undefined : clipped.name)
+        const src = await props.resolveImage(input)
+        return src ? imageToMarkdown({ src, alt }) : ''
+      })
+    }
+    return
+  }
   const markdown = transfer && imageDocumentMarkdown(transfer.getData('text/plain'), transfer.getData('text/html'),
-    getClipboardImageFile(transfer), preferencesStore.bulletListMarker)
+    bitmap, preferencesStore.bulletListMarker)
   if (markdown) {
     event.preventDefault()
     event.stopPropagation()
@@ -366,13 +412,17 @@ function pasteEmbeddedImage(event: ClipboardEvent) {
 function dropEmbeddedImage(event: DragEvent) {
   if (codeFile.value || !editor.value) return
   const video = videoFromTransfer(event.dataTransfer)
-  const image = preferencesStore.imageInsertAction === 'embed' ? transferredImage(event.dataTransfer) : null
+  const bitmap = getClipboardImageFile(event.dataTransfer)
+  const image = preferencesStore.imageInsertAction === 'embed'
+    ? transferredImage(event.dataTransfer)
+    : bitmap
   if (!video && !image) return
   event.preventDefault()
   event.stopPropagation()
   const position = editor.value.coordsChar({ left: event.clientX, top: event.clientY }, 'window')
   if (video) void insertVideo(video, position)
-  else if (image) void insertEmbeddedImage(image, position)
+  else if (image && preferencesStore.imageInsertAction === 'embed') void insertEmbeddedImage(image, position)
+  else if (image) void insertResolvedImage(image, position)
 }
 
 function readMarkdown(id: string): string | undefined {
@@ -388,6 +438,19 @@ const applyMediaEdits: MediaEditor = (id, prepare) => {
   cm.operation(() => {
     for (const edit of edits.reverse()) {
       cm.replaceRange(edit.text, cm.posFromIndex(edit.start), cm.posFromIndex(edit.end), 'embed-document-images')
+    }
+  })
+  saveContent(cm)
+}
+
+const editMarkdown: EditMarkdown = (id, prepare) => {
+  const cm = editor.value
+  const markdown = readMarkdown(id)
+  if (!cm || markdown === undefined) throw new Error(t('batchMedia.changed'))
+  const edits = prepare(markdown)
+  cm.operation(() => {
+    for (const edit of edits.reverse()) {
+      cm.replaceRange(edit.text, cm.posFromIndex(edit.start), cm.posFromIndex(edit.end), 'document-edit')
     }
   })
   saveContent(cm)
@@ -482,9 +545,26 @@ function stopEndFollow(): void {
   }
 }
 
+function togglePreviewTask(request: SplitTaskRequest): void {
+  const cm = editor.value
+  const tab = currentTab.value
+  if (!cm || !tab || !sourceCode.value || viewDestroyed.value ||
+      preferencesStore.editorLayout !== 'split' || preferencesStore.splitPreviewTaskToggle === false ||
+      request.documentId !== tab.id || tab.id !== tabId.value ||
+      editorStore.pendingTabSelection || tab.modeChanging || viewportEditingLocked(tab) ||
+      sourceComposing.value || cm.view.composing || sourceReadOnly() || cm.getOption('readOnly') ||
+      request.revision !== loadedLargeFile?.revision) return
+  const changes = splitTaskChanges(request, cm.getValue(), tab.trimTrailingNewline, preferencesStore.autoCheck)
+  if (changes === 'partial') {
+    void notice.notify({ type: 'info', message: t('preferences.editor.layout.partialTaskList') })
+    return
+  }
+  if (changes?.length) cm.replaceRanges(changes, 'preview-task')
+}
+
 defineExpose({
-  sourceSearch, focusBufferedWindow,
-  applyMediaEdits, getScrollView, getSourceScroller, getBufferedPointerOffset, readMarkdown, selectBufferedRange,
+  sourceSearch, togglePreviewTask, focusBufferedWindow,
+  applyMediaEdits, editMarkdown, getScrollView, getSourceScroller, getBufferedPointerOffset, readMarkdown, selectBufferedRange,
   getBufferedSourceAnchor, stopEndFollow, formatToolbarState, runFormatToolbarAction
 })
 
@@ -530,6 +610,13 @@ const showContextMenu = (event: MouseEvent): void => {
           if (editor.value !== cm || tabId.value !== tab.id || viewDestroyed.value) return
           if (image) {
             await insertEmbeddedImage(image)
+            return
+          }
+        } else if (!text) {
+          const image = await readClipboardImage().catch(() => undefined)
+          if (editor.value !== cm || tabId.value !== tab.id || viewDestroyed.value) return
+          if (image) {
+            await insertResolvedImage(image)
             return
           }
         }
