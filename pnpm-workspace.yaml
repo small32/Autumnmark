@@ -17,6 +17,7 @@ allowBuilds:
   electron-winstaller: true
   esbuild: true
   keytar: true
+  koffi: false
   native-keymap: true
   sharp: true
   unrs-resolver: true
