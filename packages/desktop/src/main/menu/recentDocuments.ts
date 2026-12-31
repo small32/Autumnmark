@@ -22,6 +22,32 @@ export class RecentDocumentsStore {
     this.storagePath = storagePath
   }
 
+  private revision = 0
+
+  record(pathname: string): void {
+    const paths = this._readPaths()
+    if (paths[0] !== pathname) this._writePaths([pathname, ...paths.filter(item => item !== pathname)])
+  }
+
+  async readAsync(): Promise<RecentDocument[]> {
+    const revision = this.revision
+    const paths = this._readPaths()
+    const unique = [...new Set(paths.filter(Boolean))]
+    const entries = await Promise.all(unique.map(async pathname => {
+      const stats = await fs.promises.stat(pathname).catch(() => null)
+      if (stats?.isFile() || stats?.isDirectory()) return { pathname, isDirectory: stats.isDirectory() }
+      if (isVolumeRootPath(pathname)) return pathname
+      const parent = await fs.promises.stat(path.dirname(pathname)).catch(() => null)
+      return parent?.isDirectory() ? null : pathname
+    }))
+    if (this.revision !== revision) return this.readAsync()
+    const kept = entries.filter(entry => entry !== null)
+    if (kept.length !== paths.length) {
+      this._writePaths(kept.map(entry => typeof entry === 'string' ? entry : entry.pathname))
+    }
+    return kept.filter((entry): entry is RecentDocument => typeof entry !== 'string')
+  }
+
   read(): RecentDocument[] {
     const { documents, keptPaths, changed } = this._prune()
 
@@ -115,6 +141,7 @@ export class RecentDocumentsStore {
       const tempPath = `${this.storagePath}.tmp`
       fs.writeFileSync(tempPath, JSON.stringify(paths, null, 2), 'utf-8')
       fs.renameSync(tempPath, this.storagePath)
+      this.revision++
     } catch (err) {
       log.error('Error while saving recently used documents:', err)
     }

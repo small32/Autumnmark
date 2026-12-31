@@ -118,6 +118,7 @@ class EditorWindow extends BaseWindow {
     }
 
     appMenu.addEditorMenu(win, { sourceCodeModeEnabled })
+    if (win.isFullScreen()) appMenu.updateFullScreenMenu(win.id, true)
 
     win.webContents.on('context-menu', (_event, params) => {
       showEditorContextMenu(
@@ -202,7 +203,12 @@ class EditorWindow extends BaseWindow {
       (channel) => {
         // Electron's BrowserWindow.on() is heavily overloaded — the union of
         // event names can't be satisfied by a single overload, so we widen.
-        const notify = (): void => { win.webContents.send(`mt::window-${channel}`) }
+        const notify = (): void => {
+          if (channel === 'enter-full-screen' || channel === 'leave-full-screen') {
+            appMenu.updateFullScreenMenu(win.id, channel === 'enter-full-screen')
+          }
+          win.webContents.send(`mt::window-${channel}`)
+        }
         ;(win as NodeJS.EventEmitter).on(channel, notify)
         win.once('closed', () => (win as NodeJS.EventEmitter).removeListener(channel, notify))
       }

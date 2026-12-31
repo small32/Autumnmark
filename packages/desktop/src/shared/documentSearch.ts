@@ -74,9 +74,13 @@ export class DocumentSearchScanner {
     this._minimum = checkpoint.start
   }
 
-  scan(text: string, final: boolean, origin?: number): DocumentSearchBatch {
+  scan(
+    text: string, final: boolean, origin?: number,
+    receive?: (start: number, end: number, match?: RegExpExecArray) => void
+  ): DocumentSearchBatch {
     const batch: DocumentSearchBatch = { count: this._count, checkpoints: [] }
     const accept = (start: number, end: number, context: number, result?: RegExpExecArray): void => {
+      receive?.(start, end, result)
       const index = this._count++
       const first = !batch.first
       const selected = !batch.selected && (this._target === undefined ? origin !== undefined && start >= origin : index === this._target)

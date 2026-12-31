@@ -411,6 +411,12 @@ export class Editor {
     this.view.dispatch({ selection: EditorSelection.create(ranges, primary), scrollIntoView: options?.scroll !== false })
   }
 
+  /** Keep a host edit separate from adjacent typing, even when it changes several ranges. */
+  replaceRanges(changes: { from: number; to: number; insert: string }[], origin: string): void {
+    if (this.options.readOnly || !changes.length) return
+    this.view.dispatch({ changes, annotations: [changeOrigin.of(origin), isolateHistory.of('full')] })
+  }
+
   replaceRange(insert: string, from: Position, to = from, origin = '+input'): void {
     if (this.options.readOnly) return
     const annotations: Annotation<unknown>[] = [changeOrigin.of(origin)]

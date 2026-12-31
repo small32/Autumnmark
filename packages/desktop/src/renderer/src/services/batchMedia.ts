@@ -6,6 +6,7 @@ import { usePreferencesStore } from '@/store/preferences'
 import { embedVideo } from '@/util/video'
 import { documentVideos } from '@/util/videoAttachments'
 import { documentMediaSource, embedLinkedImage } from './pastedImages'
+import { externalImage, needsExternalImage, type ExternalTarget } from './imageDestinations'
 import type { MarkdownEdit } from '@shared/markdownEdits'
 
 type Media = ReturnType<typeof findLinkedDocumentMedia>[number]
@@ -40,12 +41,13 @@ export async function scanMediaDocument(paths: string[]): Promise<MediaDocument>
   return { pathname, aliases, media: findLinkedDocumentMedia(markdown), origin: { hash } }
 }
 
-async function readMedia(media: Media, doc: MediaDocument) {
+async function readMedia(media: Media, doc: MediaDocument, target?: ExternalTarget) {
   const src = documentMediaSource(media.src)
   const absolute = /^(?:https?|file):/i.test(src) || window.path.isAbsolute(src)
   const paths = absolute ? [doc.pathname] : [doc.pathname, ...doc.aliases]
   for (const [index, path] of paths.entries()) {
     try {
+      if (target && media.kind === 'image') return await externalImage(media.src, doc.pathname, target)
       if (media.kind === 'image') return await embedLinkedImage(media.src, path)
       return await embedVideo(absolute ? src : window.path.resolve(window.path.dirname(path), src))
     } catch (error) {
@@ -59,16 +61,20 @@ export async function convertMediaDocument(
   doc: MediaDocument,
   selection: MediaSelection,
   edit: MediaEditor,
-  report: (detail: string) => void
+  report: (detail: string) => void,
+  target?: ExternalTarget
 ): Promise<number> {
-  const sources = doc.media.filter(media => selection[media.kind])
+  // Upload mode replaces only images that are not already hosted; videos keep
+  // their embed path, and the dialog disables the video checkbox accordingly.
+  const sources = doc.media.filter(media =>
+    selection[media.kind] && (!target || (media.kind === 'image' && needsExternalImage(media.src))))
   const data = { image: new Map<string, string>(), video: new Map<string, string>() }
   const attempted = { image: new Set<string>(), video: new Set<string>() }
   for (const media of sources) {
     if (attempted[media.kind].has(media.src)) continue
     attempted[media.kind].add(media.src)
     try {
-      const value = await readMedia(media, doc)
+      const value = await readMedia(media, doc, target)
       data[media.kind].set(media.src, value)
     } catch (error) {
       report(media.src + ' — ' + (error instanceof Error ? error.message : String(error)))

@@ -32,6 +32,8 @@ export type UserPreferencesPatch = Partial<UserPreferences>
 export interface UserPreferences extends RecoveryPreferences {
   ignoredUpdateVersion: string
   autoSave: boolean
+  documentHistoryEnabled: boolean
+  documentHistoryMaxSizeMb: number
   autoSaveDelay: number
   titleBarStyle: 'custom' | 'native'
   openFilesInNewWindow: boolean
@@ -50,8 +52,10 @@ export interface UserPreferences extends RecoveryPreferences {
   language: string
   editorLayout: 'wysiwyg' | 'split'
   showTopFormatToolbar: boolean
+  topFormatToolbarItems: string[]
   centerContent: boolean
   splitSourcePosition: 'left' | 'right'
+  splitPreviewTaskToggle: boolean
   splitPreviewHighlight: boolean
   splitPreviewHighlightStyle: 'edge' | 'lift'
   splitPreviewHighlightEdgeColor: string

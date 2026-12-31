@@ -1,3 +1,6 @@
+import { embeddedImageExtension } from '@shared/embeddedImage'
+import type { UploadImagePreferences } from '@shared/piclist'
+
 export type PasteType = 'cut' | 'copy'
 export type HashType = 'sha1' | 'sha256' | 'sha512'
 
@@ -88,22 +91,40 @@ export const moveImageToFolder = async(
   }
 }
 
-export interface UploadImagePreferences {
-  currentUploader: string
-  cliScript?: string
+export type { UploadImagePreferences }
+
+const uploadBufferName = (file: File): string => {
+  const name = file.name || 'image'
+  if (/\.[a-z0-9]+$/i.test(name) || !file.type.startsWith('image/')) return name
+  try {
+    return `${name}.${embeddedImageExtension(file.type.split(';')[0])}`
+  } catch {
+    return name
+  }
 }
 
 export const uploadImage = async(
   pathname: string,
   image: string | File,
   preferences: UploadImagePreferences
-): Promise<unknown> => {
+): Promise<string> => {
   // Pass only a plain serializable object — the full Pinia $state is a Vue
   // Proxy which Electron's structured-clone algorithm cannot serialize.
-  const ipcPrefs = {
-    currentUploader: preferences.currentUploader,
-    cliScript: preferences.cliScript ?? ''
-  }
+  // Never transmit server keys from renderer state; the main process reads
+  // the encrypted PicList key directly from DataCenter.
+  const ipcPrefs: UploadImagePreferences =
+    preferences.currentUploader === 'piclist'
+      ? {
+        currentUploader: preferences.currentUploader,
+        cliScript: preferences.cliScript ?? '',
+        piclistUrl: preferences.piclistUrl ?? '',
+        piclistPicbed: preferences.piclistPicbed ?? '',
+        piclistConfigName: preferences.piclistConfigName ?? ''
+      }
+      : {
+        currentUploader: preferences.currentUploader,
+        cliScript: preferences.cliScript ?? ''
+      }
   const isPath = typeof image === 'string'
   if (isPath) {
     return window.uploader.uploadImage({ pathname, image, isPath: true, preferences: ipcPrefs })
@@ -114,7 +135,7 @@ export const uploadImage = async(
     pathname,
     image: {
       data: new Uint8Array(arrayBuffer),
-      name: file.name
+      name: uploadBufferName(file)
     },
     isPath: false,
     preferences: ipcPrefs

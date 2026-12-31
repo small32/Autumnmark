@@ -25,6 +25,22 @@ export type EditorFromTextArea = ReturnType<typeof fromTextArea>
 const createEditor = (element: HTMLElement, options?: EditorOptions) => new Editor(element, options)
 const codeMirror = Object.assign(createEditor, { Doc, fromTextArea })
 
+export function prewarmSourceEditor(fontFamily: string, fontSize: number): void {
+  // Measuring with fallback glyphs forces a second layout when the bundled fonts arrive.
+  for (const weight of ['normal', 'bold']) {
+    void document.fonts.load(`${weight} ${fontSize}px ${fontFamily}`).catch(() => {})
+  }
+  // Exercise the Markdown parser and view plugins without touching the active document or selection.
+  const editor = new Editor(document.createElement('div'), {
+    mode: 'markdown-math',
+    value: '# Heading\n\n**Text**',
+    lineWrapping: true,
+    lineNumbers: true,
+    styleActiveLine: true
+  })
+  editor.destroy()
+}
+
 export const setCursorAtFirstLine = (editor: Editor): void => {
   editor.focus()
   editor.setCursor(0, 0)

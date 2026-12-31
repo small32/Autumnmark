@@ -1,3 +1,4 @@
+import type { SaveSource } from '@shared/documentVersions'
 import isEqual from 'lodash/isEqual'
 import { markRaw, nextTick, toRaw } from 'vue'
 import { adjustTrailingNewlines } from '@/util/markdown'
@@ -46,7 +47,7 @@ export interface SessionActions {
   scheduleCheckpoint(): void
   captureView(): void
   cancelViewRestore(): void
-  save(id: string, saveAs?: boolean, preserveDiskChanges?: boolean): Promise<SaveDocumentResult>
+  save(id: string, saveAs?: boolean, preserveDiskChanges?: boolean, source?: SaveSource): Promise<SaveDocumentResult>
   create(markdown: string, selected: boolean, title?: string): Promise<void>
   close(ids: string[]): Promise<void>
   saveAll(closeTabs: boolean): Promise<void>
@@ -1414,7 +1415,7 @@ export const useEditorStore = defineStore('editor', {
         const tab = this.tabs.find((t) => t.id === id)
         if (preferencesStore.autoSave && tab && !tab.isSaved && !tab.readOnly && !tab.modeChanging && !tab.diskConflict) {
           const session = getSessionActions()
-          if (session) void session.save(id).then(result => {
+          if (session) void session.save(id, false, false, 'auto').then(result => {
             if (result.status === 'disk-changed' && this.tabs.includes(tab) && result.change?.pathname === tab.pathname &&
                 result.change.data.rawBaseline?.rawSha256 !== tab.acceptedDiskSha256)
               this.notifyDiskConflict(tab, result.change)

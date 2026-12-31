@@ -1,3 +1,4 @@
+import type { SaveSource } from '@shared/documentVersions'
 import { requestWindowCheckpoint } from '@/store/checkpoint'
 import { nextTick, watch, type WatchStopHandle } from 'vue'
 import debounce from 'lodash/debounce'
@@ -184,7 +185,7 @@ class WindowSession {
         void this._captureActiveView().catch((error) => this._failure(error))
       },
       cancelViewRestore: interacted,
-      save: (id, saveAs = false, preserveDiskChanges = false) => this._save(id, saveAs, preserveDiskChanges),
+      save: (id, saveAs = false, preserveDiskChanges = false, source) => this._save(id, saveAs, preserveDiskChanges, source),
       create: async(markdown, selected, title = '') => {
         if (!this._context) return
         const result = await ipc.invoke('mt::state::register-untitled', {
@@ -732,20 +733,20 @@ class WindowSession {
     this._schedule()
   }
 
-  private async _save(id: string, saveAs = false, preserveDiskChanges = false): Promise<SaveDocumentResult> {
+  private async _save(id: string, saveAs = false, preserveDiskChanges = false, source: SaveSource = 'manual'): Promise<SaveDocumentResult> {
     const file = this._editor.tabs.find(tab => tab.id === id)
     if (file?.isReleaseNotice) return { status: 'canceled' }
-    if (file?.largeFileEdits === undefined) return this._saveManaged(id, saveAs, preserveDiskChanges)
+    if (file?.largeFileEdits === undefined) return this._saveManaged(id, saveAs, preserveDiskChanges, source)
     if (file.largeFileSaving) return { status: 'canceled' }
     file.largeFileSaving = true
     try {
-      return await this._saveManaged(id, saveAs, preserveDiskChanges)
+      return await this._saveManaged(id, saveAs, preserveDiskChanges, source)
     } finally {
       file.largeFileSaving = false
     }
   }
 
-  private async _saveManaged(id: string, saveAs: boolean, preserveDiskChanges: boolean): Promise<SaveDocumentResult> {
+  private async _saveManaged(id: string, saveAs: boolean, preserveDiskChanges: boolean, source: SaveSource): Promise<SaveDocumentResult> {
     const checkpoint = await this._flush()
     if (
       !this._context ||
@@ -757,7 +758,8 @@ class WindowSession {
       this._context.contextToken,
       id,
       saveAs,
-      preserveDiskChanges
+      preserveDiskChanges,
+      source
     )
     if (result.status !== 'saved') return result
     this._saved(result)

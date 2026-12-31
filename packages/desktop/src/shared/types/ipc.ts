@@ -1,5 +1,6 @@
 import type { ProjectRootsSnapshot, ProjectTreeEvent, SidebarMoveRequest, SidebarMoveResult } from './project'
 import type { MarkdownEdit } from '../markdownEdits'
+import type { PiclistCheckResult, UploadImageRequest } from '../piclist'
 import type { LocalTheme, PreparedPreview } from '../localTheme'
 import type { ThemeCatalogSnapshot } from '../themeCatalog'
 import type { ThemeCollaborationCapture, ThemeCollaborationConnection, ThemeCollaborationFiles, ThemeCollaborationState } from '../themeCollaboration'
@@ -162,7 +163,9 @@ export interface IpcInvokeChannels extends StateIpcInvokeChannels {
   'mt::spellchecker-remove-word': { args: [word: string]; ret: boolean }
   'mt::spellchecker-set-enabled': { args: [enabled: boolean]; ret: void }
   'mt::spellchecker-switch-language': { args: [language: string]; ret: void }
-  'mt::uploader::upload': { args: [req: unknown]; ret: unknown }
+  'mt::uploader::upload': { args: [req: UploadImageRequest]; ret: string }
+  'mt::uploader::check-piclist': { args: [url: string]; ret: PiclistCheckResult }
+  'mt::user-data::get': { args: []; ret: Record<string, unknown> }
   'mt::win::is-fullscreen': { args: []; ret: boolean }
   'mt::win::is-maximized': { args: []; ret: boolean }
   // Main derives the BrowserWindow via BrowserWindow.fromWebContents(e.sender);
@@ -322,7 +325,7 @@ export interface IpcMainEventChannels extends StateIpcMainEvents {
   'mt::toggle-view-layout-entry': [entry: string]
   'mt::toggle-view-mode-entry': [entry: string]
   'mt::update-file': [payload: { type: 'add' | 'change' | 'unlink'; change: FileChangeDetail }]
-  'mt::update-object-tree': [payload: ProjectTreeEvent]
+  'mt::update-object-tree': [payload: ProjectTreeEvent | ProjectTreeEvent[]]
   'mt::user-preference': [partial: unknown]
   'mt::window-active-status': [state: { status: boolean }]
   'mt::window-enter-full-screen': []

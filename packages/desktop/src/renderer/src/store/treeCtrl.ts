@@ -71,93 +71,106 @@ const getSubdirectoriesFromRoot = (rootPath: string, pathname: string): string[]
   return relativePath ? relativePath.split(PATH_SEPARATOR) : []
 }
 
-export const addFile = (tree: TreeFolder, file: AddFileInput, sortBy: string = 'title', sortOrder: string = 'asc'): void => {
-  const { pathname, name } = file
-  const dirname = window.path.dirname(pathname)
-  const subDirectories = getSubdirectoriesFromRoot(tree.pathname, dirname)
-
-  let currentPath = tree.pathname
-  let currentFolder: TreeFolder = tree
-  let currentSubFolders: TreeFolder[] = tree.folders
-  for (const directoryName of subDirectories) {
-    let childFolder = currentSubFolders.find((f) => f.name === directoryName)
-    if (!childFolder) {
-      childFolder = {
-        id: getUniqueId(),
-        pathname: `${currentPath}${PATH_SEPARATOR}${directoryName}`,
-        name: directoryName,
-        isCollapsed: true,
-        isDirectory: true,
-        isFile: false,
-        isMarkdown: false,
-        folders: [],
-        files: []
-      }
-      const idx = currentSubFolders.findIndex((f) => naturalCompare(f.name, directoryName) > 0)
-      if (idx !== -1) {
-        currentSubFolders.splice(idx, 0, childFolder)
-      } else {
-        currentSubFolders.push(childFolder)
-      }
+function mergeSorted<T>(existing: T[], incoming: T[], compare: (a: T, b: T) => number): T[] {
+  incoming.sort(compare)
+  if (!existing.length) return incoming
+  const merged: T[] = []
+  let next = 0
+  for (const entry of existing) {
+    while (next < incoming.length && compare(incoming[next], entry) < 0) {
+      merged.push(incoming[next])
+      next++
     }
+    merged.push(entry)
+  }
+  return merged.concat(incoming.slice(next))
+}
 
-    currentPath = `${currentPath}${PATH_SEPARATOR}${directoryName}`
-    currentFolder = childFolder
-    currentSubFolders = childFolder.folders
+export class TreeAdditions {
+  private readonly folders = new Map<TreeFolder, Map<string, TreeFolder>>()
+  private readonly files = new Map<TreeFolder, Set<string>>()
+
+  private readonly newFiles = new Map<TreeFolder, TreeFile[]>()
+  private readonly newFolders = new Map<TreeFolder, TreeFolder[]>()
+
+  constructor(
+    private readonly tree: TreeFolder,
+    private readonly sortBy = 'title',
+    private readonly sortOrder = 'asc',
+    private readonly restore?: (folder: TreeFolder) => void
+  ) {}
+
+  directory(pathname: string): TreeFolder {
+    let parent = this.tree
+    for (const name of getSubdirectoriesFromRoot(this.tree.pathname, pathname)) {
+      let children = this.folders.get(parent)
+      if (!children) {
+        children = new Map(parent.folders.map(folder => [folder.name, folder]))
+        this.folders.set(parent, children)
+      }
+      let child = children.get(name)
+      if (!child) {
+        child = {
+          id: getUniqueId(),
+          pathname: parent.pathname + PATH_SEPARATOR + name,
+          name,
+          isCollapsed: true,
+          isDirectory: true,
+          isFile: false,
+          isMarkdown: false,
+          folders: [],
+          files: []
+        }
+        const incoming = this.newFolders.get(parent) ?? []
+        incoming.push(child)
+        this.newFolders.set(parent, incoming)
+        children.set(name, child)
+      }
+      this.restore?.(child)
+      parent = child
+    }
+    return parent
   }
 
-  if (!currentFolder.files.find((f) => f.name === name)) {
-    const fileCopy: TreeFile = {
-      id: getUniqueId(),
-      birthTime: file.birthTime,
-      mtimeMs: file.mtimeMs,
-      isDirectory: file.isDirectory,
-      isFile: file.isFile,
-      isMarkdown: file.isMarkdown,
-      name: file.name,
-      pathname: file.pathname
+  file(file: AddFileInput): void {
+    const parent = this.directory(window.path.dirname(file.pathname))
+    let names = this.files.get(parent)
+    if (!names) {
+      names = new Set(parent.files.map(item => item.name))
+      this.files.set(parent, names)
     }
+    if (names.has(file.name)) return
+    names.add(file.name)
+    const incoming = this.newFiles.get(parent) ?? []
+    incoming.push({ ...file, id: getUniqueId() })
+    this.newFiles.set(parent, incoming)
+  }
 
-    const comparator = makeFileComparator(sortBy, sortOrder)
-    const idx = currentFolder.files.findIndex((f) => comparator(f, fileCopy) > 0)
-    if (idx !== -1) {
-      currentFolder.files.splice(idx, 0, fileCopy)
-    } else {
-      currentFolder.files.push(fileCopy)
+  flush(): void {
+    const compare = makeFileComparator(this.sortBy, this.sortOrder)
+    for (const [folder, incoming] of this.newFiles) {
+      folder.files = mergeSorted(folder.files, incoming, compare)
     }
+    for (const [folder, incoming] of this.newFolders) {
+      folder.folders = mergeSorted(folder.folders, incoming, (a, b) => naturalCompare(a.name, b.name))
+    }
+    this.newFiles.clear()
+    this.newFolders.clear()
+    this.files.clear()
+    this.folders.clear()
   }
 }
 
+export const addFile = (tree: TreeFolder, file: AddFileInput, sortBy = 'title', sortOrder = 'asc'): void => {
+  const additions = new TreeAdditions(tree, sortBy, sortOrder)
+  additions.file(file)
+  additions.flush()
+}
+
 export const addDirectory = (tree: TreeFolder, dir: { pathname: string }): void => {
-  const subDirectories = getSubdirectoriesFromRoot(tree.pathname, dir.pathname)
-
-  let currentPath = tree.pathname
-  let currentSubFolders: TreeFolder[] = tree.folders
-  for (const directoryName of subDirectories) {
-    let childFolder = currentSubFolders.find((f) => f.name === directoryName)
-    if (!childFolder) {
-      childFolder = {
-        id: getUniqueId(),
-        pathname: `${currentPath}${PATH_SEPARATOR}${directoryName}`,
-        name: directoryName,
-        isCollapsed: true,
-        isDirectory: true,
-        isFile: false,
-        isMarkdown: false,
-        folders: [],
-        files: []
-      }
-      const idx = currentSubFolders.findIndex((f) => naturalCompare(f.name, directoryName) > 0)
-      if (idx !== -1) {
-        currentSubFolders.splice(idx, 0, childFolder)
-      } else {
-        currentSubFolders.push(childFolder)
-      }
-    }
-
-    currentPath = `${currentPath}${PATH_SEPARATOR}${directoryName}`
-    currentSubFolders = childFolder.folders
-  }
+  const additions = new TreeAdditions(tree)
+  additions.directory(dir.pathname)
+  additions.flush()
 }
 
 /**

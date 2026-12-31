@@ -867,9 +867,22 @@ async function finalNewlineEdit(
   if (tail !== '') return { page: 0, end: 0, suffix: '' }
 }
 
+export async function captureOriginalBytes(source: LargeFileSource, limit: number): Promise<Buffer | undefined> {
+  if (source.baseline.sizeBytes > limit) return
+  const file = await openSource(source)
+  try {
+    const data = await read(file, 0, source.baseline.sizeBytes)
+    await verify(file, source)
+    return data
+  } finally {
+    await file.close()
+  }
+}
+
 export async function writeLargeFile(
   source: LargeFileSource, destination: string, serialized: string, lineEnding?: LineEnding, verifyTarget?: () => Promise<void>,
-  format?: Pick<SaveFormatState, 'encoding' | 'lineEnding' | 'trimTrailingNewline'>
+  format?: Pick<SaveFormatState, 'encoding' | 'lineEnding' | 'trimTrailingNewline'>,
+  observeOutput?: (chunk: Buffer) => void
 ): Promise<{ baseline: LargeFileBaseline; projection?: BufferedSaveProjection }> {
   const encoding = format ? bufferedMarkdownEncoding(format.encoding.encoding) : source.encoding ?? 'utf8'
   if (!encoding) throw new Error('The requested encoding is unavailable for large documents.')
@@ -957,6 +970,7 @@ export async function writeLargeFile(
   async function* hashedChunks(digest: Hash): AsyncGenerator<Buffer> {
     for await (const bytes of chunks()) {
       digest.update(bytes)
+      observeOutput?.(bytes)
       yield bytes
     }
   }

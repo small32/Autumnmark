@@ -8,7 +8,10 @@
     />
 
     <div class="editor-workspace">
-      <side-bar v-if="init" />
+      <side-bar
+        v-if="init"
+        @open-history="preferredHistoryType = 'document'"
+      />
 
       <div class="editor-middle">
         <recent v-if="!hasCurrentFile && init" />
@@ -27,6 +30,17 @@
         <command-palette />
         <about-dialog />
         <export-setting-dialog />
+        <history-dialog
+          v-if="preferredHistoryType"
+          :filename="currentFile?.filename"
+          @close="preferredHistoryType = null"
+        >
+          <document-versions
+            :read="readMarkdown"
+            :edit="editMarkdown"
+            @close="preferredHistoryType = null"
+          />
+        </history-dialog>
         <rename />
         <import-modal v-model="showImport" />
         <batch-media-dialog
@@ -49,8 +63,11 @@ import { applyCodeBlockTheme } from '@/util/codeBlockTheme'
 import Recent from '@/components/recent/index.vue'
 import EditorWithTabs from '@/components/editorWithTabs/index.vue'
 import BatchMediaDialog from '@/components/batchMediaDialog.vue'
+import HistoryDialog from '@/components/history/historyDialog.vue'
+import DocumentVersions from '@/components/history/documentVersions.vue'
 import { batchMediaTarget } from '@/contextMenu/batchMedia'
 import type { MediaEditor } from '@/services/batchMedia'
+import type { EditMarkdown } from '@shared/markdownEdits'
 import { t } from '@/i18n'
 import TitleBar from '@/components/titleBar/index.vue'
 import SideBar from '@/components/sideBar/index.vue'
@@ -61,6 +78,7 @@ import Rename from '@/components/rename/index.vue'
 import ImportModal from '@/components/import/index.vue'
 import bus from '@/bus'
 import { DEFAULT_STYLE } from '@/config'
+import { prewarmSourceEditor } from '@/codeMirror'
 import { useLayoutStore } from '@/store/layout'
 import { useListenForMainStore } from '@/store/listenForMain'
 import { usePreferencesStore } from '@/store/preferences'
@@ -78,6 +96,11 @@ const editMedia: MediaEditor = (id, prepare) => {
   if (!editorView.value) throw new Error(t('batchMedia.changed'))
   editorView.value.applyMediaEdits(id, prepare)
 }
+const readMarkdown = (id: string): string | undefined => editorView.value?.readMarkdown(id)
+const editMarkdown: EditMarkdown = (id, prepare, options) => {
+  if (!editorView.value) throw new Error(t('batchMedia.changed'))
+  editorView.value.editMarkdown(id, prepare, options)
+}
 const editorStore = useEditorStore()
 const preferencesStore = usePreferencesStore()
 const layoutStore = useLayoutStore()
@@ -88,6 +111,7 @@ const notificationStore = useNotificationStore()
 
 const timer = ref<ReturnType<typeof setTimeout> | null>(null)
 const showImport = ref(false)
+const preferredHistoryType = ref<'document' | null>(null)
 
 const { windowActive, platform, init } = storeToRefs(mainStore)
 const { showTabBar } = storeToRefs(layoutStore)
@@ -222,7 +246,8 @@ onMounted(async () => {
   projectStore.LISTEN_FOR_UPDATE_PROJECT()
   projectStore.LISTEN_FOR_LOAD_PROJECT()
   stopSidebarContextMenu = projectStore.LISTEN_FOR_SIDEBAR_CONTEXT_MENU()
-  preferencesStore.ASK_FOR_USER_PREFERENCE()
+  preferencesStore.LISTEN_FOR_USER_PREFERENCE()
+  window.electron.ipcRenderer.send('mt::ask-for-user-data')
   editorStore.LISTEN_SCREEN_SHOT()
   editorStore.LISTEN_FOR_READING_MODE()
   editorStore.LISTEN_FOR_SAVE_AS()
@@ -246,6 +271,12 @@ onMounted(async () => {
   notificationStore.listenForNotification()
 
   stopWindowSession = await startWindowSession()
+
+  requestIdleCallback(() => {
+    if (document.querySelector('.source-code')) return
+    const { codeFontFamily, codeFontSize } = preferencesStore
+    prewarmSourceEditor(codeFontFamily || DEFAULT_STYLE.codeFontFamily, codeFontSize)
+  })
 
   window.addEventListener('dragover', handleWindowDragOver)
   window.addEventListener('drop', handleWindowDrop, true)

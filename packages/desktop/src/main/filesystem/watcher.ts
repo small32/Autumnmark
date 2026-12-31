@@ -1,3 +1,4 @@
+import type { Stats } from 'fs'
 import path from 'path'
 import fsPromises from 'fs/promises'
 import log from 'electron-log'
@@ -9,7 +10,7 @@ import { isOsx } from '../config'
 import type { BrowserWindow } from 'electron'
 import type { LineEnding } from '@shared/types/files'
 import type Preference from '../preferences'
-import type { ProjectRootWatch } from '@shared/types/project'
+import type { ProjectRootWatch, ProjectTreeEvent } from '@shared/types/project'
 import { LARGE_FILE_PAGE_BYTES, LARGE_FILE_UNBUFFERED_OPEN_MAX_BYTES } from '@shared/largeFile'
 import { probeLargeMarkdown } from './largeFile'
 export interface FileWatchChange {
@@ -75,12 +76,13 @@ const add = async(
   trimTrailingNewline: number,
   autoNormalizeLineEndings: boolean,
   minimumBufferBytes: number,
-  emit: WatchEmit
+  emit: WatchEmit,
+  stats?: Stats
 ): Promise<void> => {
   const sequence = nextRead(win, pathname, type)
-  const stats = await fsPromises.stat(pathname)
-  const birthTime = stats.birthtime
-  const mtimeMs = stats.mtimeMs
+  const info = stats ?? await fsPromises.stat(pathname)
+  const birthTime = info.birthtime
+  const mtimeMs = info.mtimeMs
   const isMarkdown = hasMarkdownExtension(pathname)
   const file: {
     pathname: string
@@ -137,16 +139,17 @@ const change = async(
   trimTrailingNewline: number,
   autoNormalizeLineEndings: boolean,
   minimumBufferBytes: number,
-  emit: WatchEmit
+  emit: WatchEmit,
+  stats?: Stats
 ): Promise<void> => {
   const sequence = nextRead(win, pathname, type)
   if (type === 'dir') {
     // Only send mtimeMs so the sidebar can re-sort; skip loading file content.
     try {
-      const stats = await fsPromises.stat(pathname)
+      const info = stats ?? await fsPromises.stat(pathname)
       emit('mt::update-object-tree', {
         type: 'change',
-        change: { pathname, mtimeMs: stats.mtimeMs }
+        change: { pathname, mtimeMs: info.mtimeMs }
       })
     } catch {
       // File may have been deleted between the event and the stat; ignore.
@@ -157,12 +160,12 @@ const change = async(
   const isMarkdown = hasMarkdownExtension(pathname)
   if (type === 'file' || isMarkdown) {
     try {
-      const stats = await fsPromises.stat(pathname)
+      const info = stats ?? await fsPromises.stat(pathname)
       const buffer = isMarkdown ? (await probeLargeMarkdown(pathname, false, autoGuessEncoding, minimumBufferBytes)) ?? undefined : undefined
       const data = buffer
         ? undefined
         : await loadMarkdownFile(pathname, endOfLine, autoGuessEncoding, trimTrailingNewline, autoNormalizeLineEndings)
-      const file = { pathname, data, buffer, mtimeMs: stats.mtimeMs }
+      const file = { pathname, data, buffer, mtimeMs: info.mtimeMs }
       if (!isLatestRead(win, pathname, type, sequence)) return
       emit('mt::update-file', {
         type: 'change',
@@ -316,8 +319,17 @@ class Watcher {
 
     let disposed = false
     let failed = false
-    const initialReads: Promise<void>[] = []
-    let initialScan = true
+    let pending: Promise<void> | undefined
+    let batch: ProjectTreeEvent[] = []
+    let timer: NodeJS.Timeout | undefined
+    const flush = () => {
+      clearTimeout(timer)
+      timer = undefined
+      const events = batch
+      batch = []
+      if (!events.length || disposed || win.isDestroyed?.()) return
+      win.webContents.send('mt::update-object-tree', events.length === 1 ? events[0] : events)
+    }
     const emit: WatchEmit = (channel, payload) => {
       if (disposed || win.isDestroyed?.()) return
       if (channel === 'mt::update-file') {
@@ -331,49 +343,87 @@ class Watcher {
         if (this._isOwnSave(win.id, event)) return
         this._onFileChange?.(win, event)
       }
-      win.webContents.send(channel, channel === 'mt::update-object-tree' && context
-        ? { ...(payload as object), rootKey: context.rootKey, watchToken: context.watchToken }
-        : payload)
+      if (channel !== 'mt::update-object-tree' || !context) {
+        win.webContents.send(channel, payload)
+        return
+      }
+      const event = payload as Pick<ProjectTreeEvent, 'type' | 'change'>
+      batch.push({ ...event, rootKey: context.rootKey, watchToken: context.watchToken })
+      if (batch.length >= 200 || event.type === 'unlink' || event.type === 'unlinkDir') flush()
+      else if (!timer) timer = setTimeout(flush, 20)
     }
-    const read = (task: Promise<void>): void => {
-      const guarded = task.catch(error => {
+    // A missing stat must not let a later unlink or the ready signal overtake the add.
+    const ordered = (task: () => void | Promise<void>) => {
+      if (disposed) return
+      const result = pending ? pending.then(() => {
+        if (!disposed) return task()
+      }) : task()
+      if (!result) return
+      const tail = result.catch(error => {
         if (!disposed) log.warn('Directory event could not be read:', error)
       })
-      if (initialScan) initialReads.push(guarded)
+      pending = tail
+      void tail.then(() => {
+        if (pending === tail) pending = undefined
+      })
     }
     let enospcReached = false
 
-    const handleFileEvent = async(pathname: string, event: 'add' | 'change'): Promise<void> => {
-      if (disposed || win.isDestroyed?.()) return
-      if (type === 'file' && this._onFileChange) {
-        const sequence = nextRead(win, pathname, type)
-        const isCurrent = () => !disposed && !win.isDestroyed?.() && isLatestRead(win, pathname, type, sequence)
-        this._onFileChange(win, { type: event, change: { pathname } }, isCurrent)
+    const handleFileEvent = (pathname: string, event: 'add' | 'change', stats?: Stats): void => {
+      if (disposed) return
+      if (type === 'file') {
+        if (this._onFileChange) {
+          const sequence = nextRead(win, pathname, type)
+          this._onFileChange(win, { type: event, change: { pathname } },
+            () => !disposed && !win.isDestroyed?.() && isLatestRead(win, pathname, type, sequence))
+          return
+        }
+        const { autoGuessEncoding = true, trimTrailingNewline = 2, autoNormalizeLineEndings = false } = this._preferences.getAll()
+        ordered(() => (event === 'add' ? add : change)(win, pathname, type,
+          this._preferences.getPreferredEol() as LineEnding,
+          autoGuessEncoding, trimTrailingNewline, autoNormalizeLineEndings, minimumBufferBytes, emit, stats))
         return
       }
-      const { autoGuessEncoding = true, trimTrailingNewline = 2, autoNormalizeLineEndings = false } = this._preferences.getAll()
-      await (event === 'add' ? add : change)(win, pathname, type,
-        this._preferences.getPreferredEol() as LineEnding,
-        autoGuessEncoding, trimTrailingNewline, autoNormalizeLineEndings, minimumBufferBytes, emit)
+      const publish = (info: Stats) => {
+        if (event === 'add') {
+          if (!hasMarkdownExtension(pathname)) return
+          emit('mt::update-object-tree', {
+            type: 'add',
+            change: {
+              pathname,
+              name: path.basename(pathname),
+              isFile: true,
+              isDirectory: false,
+              birthTime: info.birthtime,
+              mtimeMs: info.mtimeMs,
+              isMarkdown: true
+            }
+          })
+        } else {
+          emit('mt::update-object-tree', { type: 'change', change: { pathname, mtimeMs: info.mtimeMs } })
+        }
+      }
+      ordered(() => {
+        if (stats) publish(stats)
+        else return fsPromises.stat(pathname).then(publish)
+      })
     }
     watcher
-      .on('add', (pathname: string) => read(handleFileEvent(pathname, 'add')))
-      .on('change', (pathname: string) => read(handleFileEvent(pathname, 'change')))
-      .on('unlink', (pathname: string) => unlink(win, pathname, type, emit))
-      .on('addDir', (pathname: string) => addDir(win, pathname, type, emit))
-      .on('unlinkDir', (pathname: string) => {
+      .on('add', (pathname: string, stats?: Stats) => handleFileEvent(pathname, 'add', stats))
+      .on('change', (pathname: string, stats?: Stats) => handleFileEvent(pathname, 'change', stats))
+      .on('unlink', (pathname: string) => ordered(() => unlink(win, pathname, type, emit)))
+      .on('addDir', (pathname: string) => ordered(() => addDir(win, pathname, type, emit)))
+      .on('unlinkDir', (pathname: string) => ordered(() => {
         unlinkDir(win, pathname, type, emit)
-        if (!disposed && pathname === watchPath) {
+        if (pathname === watchPath) {
           failed = true
           context?.onStatus('unavailable')
         }
-      })
-      .on('ready', () => {
-        initialScan = false
-        Promise.all(initialReads).then(() => {
-          if (!disposed && !failed) context?.onStatus('ready')
-        })
-      })
+      }))
+      .on('ready', () => ordered(() => {
+        flush()
+        if (!failed) context?.onStatus('ready')
+      }))
       .on('raw', (event: string, subpath: string, details: unknown) => {
         if (globalThis.MARKTEXT_DEBUG_VERBOSE >= 3) {
           console.log('watcher: ', event, subpath, details)
@@ -404,6 +454,8 @@ class Watcher {
 
     const closeFn = (): void => {
       disposed = true
+      clearTimeout(timer)
+      batch = []
       if (this.watchers[id]) {
         delete this.watchers[id]
       }

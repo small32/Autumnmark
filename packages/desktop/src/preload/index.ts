@@ -9,6 +9,7 @@
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { IpcRendererEvent } from 'electron'
 import type { ContextMenuPopupOptions, MenuTemplate } from '@shared/types/menu'
+import type { UploadImageRequest } from '@shared/piclist'
 import pathe from 'pathe'
 import { createPlatformPath } from 'common/filesystem/platformPath'
 
@@ -259,7 +260,8 @@ const ripgrepAPI = {
 }
 
 const uploaderAPI = {
-  uploadImage: (req: unknown) => invoke('mt::uploader::upload', req)
+  uploadImage: (req: UploadImageRequest) => invoke('mt::uploader::upload', req),
+  checkPiclist: (url: string) => invoke('mt::uploader::check-piclist', url)
 }
 
 const fontsAPI = {

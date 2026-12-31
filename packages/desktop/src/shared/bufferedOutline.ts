@@ -110,7 +110,7 @@ export class BufferedOutlineScanner {
         const marker = contentTabsMarker(line)
         if (marker) this._tabBlocks.push({ marker })
       }
-    }, _options.frontMatter !== false)
+    }, _options.frontMatter !== false, _options.texMathDollars !== false)
   }
 
   rewind(page: number, changedThrough?: number): { page: number; start: number } {

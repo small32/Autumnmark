@@ -74,10 +74,17 @@ function getWindowShortcuts(win: BrowserWindow): WindowShortcuts {
           : state.altGr || (input.control && input.alt))
     })
     if (!isValidKeyBinding(normalized)) return
-    const shortcut = state.shortcuts.find(
+    let shortcut = state.shortcuts.find(
       (entry) => entry.enabled && equalKeyEvents(entry.event, normalized)
     )
-    if (shortcut?.callback()) event.preventDefault()
+    if (!shortcut && normalized.fallbackKey) {
+      const fallback = { ...normalized, key: normalized.fallbackKey }
+      shortcut = state.shortcuts.find(
+        (entry) => entry.enabled && equalKeyEvents(entry.event, fallback)
+      )
+    }
+    const handled = shortcut?.callback()
+    if (handled) event.preventDefault()
   }
   state.cleanup = () => {
     wc.removeListener('before-input-event', handler)

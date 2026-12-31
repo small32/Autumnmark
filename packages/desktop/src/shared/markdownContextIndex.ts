@@ -30,6 +30,9 @@ export function splitQuotePrefix(line: string, limit = Number.POSITIVE_INFINITY)
 
 interface ScanCheckpoint {
   fence: Fence | null
+  math: boolean
+  htmlTail: string
+  htmlClosed: boolean
   htmlEnd: string | null
   htmlUntilBlank: boolean
   mayDefine: boolean
@@ -66,6 +69,8 @@ type ContextSuffix = {
 
 export const MARKDOWN_CONTEXT_CHECKPOINT_PAGES = 16
 const fenceLine = /^ {0,3}(`{3,}|~{3,})(.*)$/
+const mathLine = /^ {0,3}\$\$[ \t]*$/
+const thematicBreak = /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|(?:-[ \t]*){3,})$/
 const blankLine = /^[ \t]*$/
 const tableDelimiter = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/
 const listMarker = /^ {0,3}(?:[*+-]|\d{1,9}[.)])(?:[ \t]|$)/
@@ -85,6 +90,9 @@ const blockTag = /^<\/?(?:address|article|aside|base|blockquote|body|caption|cen
 /** Records prefix context using bounded line storage, including files with individual megabyte-long lines. */
 export class MarkdownContextIndex {
   private _fence: Fence | null = null
+  private _math = false
+  private _htmlTail = ''
+  private _htmlClosed = false
   private _htmlEnd: string | null = null
   private _htmlUntilBlank = false
   private _mayDefine = true
@@ -106,7 +114,7 @@ export class MarkdownContextIndex {
   private readonly _footnoteOrder: string[] = []
   private _suffix: ContextSuffix | undefined
 
-  constructor(private readonly _outlineLine?: OutlineLine, private readonly _frontMatter = true) {}
+  constructor(private readonly _outlineLine?: OutlineLine, private readonly _frontMatter = true, private readonly _texMathDollars = true) {}
 
   get pagesIndexed(): number {
     return this._checkpoints.length
@@ -225,6 +233,7 @@ export class MarkdownContextIndex {
   private _scanCheckpoint(): ScanCheckpoint {
     const hasLine = !!this._pendingLine || this._lineTooLong
     return {
+      math: this._math, htmlTail: this._htmlTail, htmlClosed: this._htmlClosed,
       fence: this._fence, htmlEnd: this._htmlEnd, htmlUntilBlank: this._htmlUntilBlank,
       mayDefine: this._mayDefine, insideList: this._insideList, tablePrefix: this._tablePrefix,
       tableHeader: this._tableHeader, pendingLine: this._pendingLine, partialLinePage: hasLine ? this._partialLinePage : 0,
@@ -236,6 +245,9 @@ export class MarkdownContextIndex {
 
   private _restoreCheckpoint(point: ScanCheckpoint): void {
     this._fence = point.fence
+    this._math = point.math
+    this._htmlTail = point.htmlTail
+    this._htmlClosed = point.htmlClosed
     this._htmlEnd = point.htmlEnd
     this._htmlUntilBlank = point.htmlUntilBlank
     this._mayDefine = point.mayDefine
@@ -300,17 +312,35 @@ export class MarkdownContextIndex {
   }
 
   private _appendLine(content: string, page: number, offset: number): void {
-    if (this._lineTooLong) return
+    if (this._lineTooLong) {
+      this._scanHtmlEnd(content)
+      return
+    }
     if (!this._pendingLine) {
       this._partialLinePage = page
       this._partialLineOffset = offset
     }
     if (this._pendingLine.length + content.length > 64 * 1024) {
+      this._scanHtmlEnd(this._pendingLine)
+      this._scanHtmlEnd(content)
       this._pendingLine = ''
       this._lineTooLong = true
       return
     }
     this._pendingLine += content
+  }
+
+  private _scanHtmlEnd(content: string): void {
+    const end = this._htmlEnd
+    if (!end || this._htmlClosed) return
+    for (let i = 0; i < content.length; i += 4096) {
+      const chunk = this._htmlTail + content.slice(i, i + 4096).toLowerCase()
+      if (chunk.includes(end)) {
+        this._htmlClosed = true
+        return
+      }
+      this._htmlTail = chunk.slice(Math.max(0, chunk.length - end.length + 1))
+    }
   }
 
   private _finishLine(firstOnPage: boolean): void {
@@ -321,9 +351,19 @@ export class MarkdownContextIndex {
     const tooLong = this._lineTooLong
     this._lineTooLong = false
     if (tooLong) {
+      if (this._htmlClosed) this._htmlEnd = null
+      this._mayDefine = this._htmlClosed
+      this._htmlClosed = false
+      this._htmlTail = ''
       this._reportOutlineLine('', 'boundary')
-      this._mayDefine = false
       this._tableHeader = undefined
+      return
+    }
+    if (this._math) {
+      if (mathLine.test(line)) {
+        this._math = false
+        this._mayDefine = true
+      }
       return
     }
     if (this._fence) {
@@ -362,6 +402,7 @@ export class MarkdownContextIndex {
     if (header && tableDelimiter.test(line)) {
       const table = header.line + '\n' + line + '\n'
       if (parseMarkdownWithSourceOffsets(table, {}).state[0]?.name === 'table') {
+        this._reportOutlineLine('', 'boundary')
         this._tablePrefix = table
         if (firstOnPage && header.page < page) this._checkpoints[page].table = header.line + '\n'
         return
@@ -376,7 +417,13 @@ export class MarkdownContextIndex {
       return
     }
     if (listMarker.test(line)) this._insideList = true
-    else if (!line.startsWith(' ') && !line.startsWith('\t')) this._insideList = false
+    else if (!line.startsWith('\t') && (!line.startsWith(' ') || (this._mayDefine && !this._listParents.length)))
+      this._insideList = false
+    if (this._texMathDollars && !this._insideList && mathLine.test(line)) {
+      this._reportOutlineLine('', 'boundary')
+      this._math = true
+      return
+    }
     const match = fenceLine.exec(quote.text)
     if (match && !this._insideList && (match[1][0] === '~' || !match[2].includes('`'))) {
       this._reportOutlineLine('', 'boundary')
@@ -409,7 +456,8 @@ export class MarkdownContextIndex {
         !!parent && line.startsWith(' '.repeat(parent.indent))
       this._reportOutlineLine(line, inContainer ? 'container' : definition || note ? 'boundary' : 'root')
     }
-    this._mayDefine = !!definition
+    this._mayDefine = !!definition || /^ {0,3}#{1,6}(?:[ \t]|$)/.test(line) ||
+      (this._mayDefine && thematicBreak.test(line))
   }
 
   private _reportOutlineLine(line: string, kind: OutlineLineKind): void {

@@ -5,6 +5,7 @@ import { parseMarkdownWithSourceOffsets } from '@muyajs/core/state/markdownToSta
 import ExportMarkdown from '@muyajs/core/state/stateToMarkdown'
 import type { TState } from '@muyajs/core/state/types'
 import { buildRegexValue, createStringMatcher } from '@muyajs/core/utils/search'
+import { DocumentSearchScanner } from '@shared/documentSearch'
 import { applyMarkdownEdits, type MarkdownEdit } from '@shared/markdownEdits'
 import { mapCanonicalOffset, textChanges } from '@shared/reversibleText'
 import { completedMarkdownBlocks } from '@shared/markdownBlockCut'
@@ -14,6 +15,7 @@ export type BufferedReplaceRequest =
   | { type: 'page'; text: string }
   | {
     type: 'begin'; query: string; replacement: string; caseSensitive: boolean; wholeWord: boolean; regexp: boolean; crlf: boolean
+    sourceMode?: boolean
     options: IMarkdownToStateOptions
   }
   | { type: 'prepare' }
@@ -24,14 +26,15 @@ export type BufferedReplaceResponse =
   | { error: string }
 
 type Replacement = Extract<BufferedReplaceRequest, { type: 'begin' }>
-type Scan = { query: Replacement; match: ReturnType<typeof createStringMatcher> }
+type MatchScan = { query: Replacement; match: ReturnType<typeof createStringMatcher> }
+type Scan = MatchScan | { query: Replacement; scanner: DocumentSearchScanner }
 let scan: Scan | undefined
 let pending = ''
 let consumed = 0
 const output: MarkdownEdit[] = []
 const worker = self as unknown as DedicatedWorkerGlobalScope
 
-function prepare(markdown: string, { query, match }: Scan, final: boolean): { completed: number; parseMs: number } {
+function prepare(markdown: string, { query, match }: MatchScan, final: boolean): { completed: number; parseMs: number } {
   const started = performance.now()
   const { state, offsets } = parseMarkdownWithSourceOffsets(markdown, {
     ...query.options,
@@ -108,13 +111,31 @@ function prepare(markdown: string, { query, match }: Scan, final: boolean): { co
 worker.onmessage = ({ data }: MessageEvent<BufferedReplaceRequest>) => {
   try {
     if (data.type === 'begin') {
-      scan = { query: data, match: createStringMatcher(data.query, {
-        isCaseSensitive: data.caseSensitive, isWholeWord: data.wholeWord, isRegexp: data.regexp
-      }) }
+      // Parsing by block changes source anchors and splits literal matches across adjacent blocks.
+      if (data.sourceMode || (!data.regexp && data.query.includes('\n'))) {
+        scan = { query: data, scanner: new DocumentSearchScanner(data, { index: 0, start: 0, context: 0 }) }
+      } else {
+        scan = { query: data, match: createStringMatcher(data.query, {
+          isCaseSensitive: data.caseSensitive, isWholeWord: data.wholeWord, isRegexp: data.regexp
+        }) }
+      }
       worker.postMessage({ accepted: true } satisfies BufferedReplaceResponse)
       return
     }
     if (!scan) throw new Error('Missing replacement settings')
+    if ('scanner' in scan) {
+      const { query, scanner } = scan
+      const page = data.type === 'page' ? data.text : ''
+      const edits: MarkdownEdit[] = []
+      scanner.scan(page, data.type === 'prepare', undefined, (start, end, match) => {
+        const text = query.regexp && match
+          ? buildRegexValue({ match: match[0], subMatches: match.slice(1) }, query.replacement)
+          : query.replacement
+        edits.push({ start, end, text: query.crlf ? text.replaceAll('\n', '\r\n') : text })
+      })
+      worker.postMessage({ edits, completed: page.length, parseMs: 0 } satisfies BufferedReplaceResponse)
+      return
+    }
     if (data.type === 'page') {
       if (pending.length + data.text.length > LARGE_FILE_REPLACE_BLOCK_MAX_UNITS) {
         worker.postMessage({ error: 'block-too-large' } satisfies BufferedReplaceResponse)

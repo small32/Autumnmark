@@ -105,6 +105,10 @@ export function usesMarkdownViewport(file: IFileState | null | undefined): boole
   return !!file && (file.largeFileEdits !== undefined || !!file.bufferedMemory)
 }
 
+export function viewportEditingLocked(file: IFileState): boolean {
+  return !!(file.largeFileSaving || file.bufferedHistoryRebasing || file.bufferedViewportStatus)
+}
+
 export interface FileNotification {
   msg: string
   showConfirm: boolean
@@ -248,7 +252,7 @@ export interface SaveFormatState {
 /** Raw on-disk bytes observed before editing; differs from the normalized editor hash. */
 export type DiskBaseline =
   | { exists: false }
-  | { exists: true; sizeBytes: number; mtimeMs: number; rawSha256: string; fileVersion?: never; diskVersion?: never }
+  | { exists: true; sizeBytes: number; mtimeMs: number; rawSha256: string; rawEncoding?: FileEncoding; fileVersion?: never; diskVersion?: never }
   | {
     exists: true
     sizeBytes: number
@@ -257,4 +261,5 @@ export type DiskBaseline =
     diskVersion?: string
     savedContent?: { identity: string; sha256: string }
     rawSha256?: never
+    rawEncoding?: FileEncoding
   }

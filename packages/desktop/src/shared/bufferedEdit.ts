@@ -3,6 +3,7 @@ import {
   type BufferedEditCommand, type BufferedEditResult, type BufferedTextRange, type LargeFilePage
 } from './largeFile'
 import { applyMarkdownEdits, pageTextEdit, rawMarkdownOffset, type MarkdownEdit } from './markdownEdits'
+import { DocumentSearchScanner } from './documentSearch'
 
 type ReadPage = (index: number) => Promise<LargeFilePage> | LargeFilePage
 type PageExtent = { index: number; start: number; end: number }
@@ -49,7 +50,7 @@ export async function prepareBufferedEdit(
     const prefix = text.slice(0, offset)
     const prefixBytes = byteLength(prefix)
     const basis = {
-      index, offset, normalizedOffset: prefix.replace(/\r\n/g, '\n').length,
+      index, offset, normalizedOffset: prefix.replace(/\r\n?/g, '\n').length,
       startByte: startByte + prefixBytes, text: text.slice(offset, end),
       lineEndingShifts: {
         lf: byteLength(prefix.replace(/\r\n?|\n/g, '\n')) - prefixBytes,
@@ -89,39 +90,28 @@ export async function prepareBufferedEdit(
     const { query, caseSensitive, wholeWord } = command
     if (typeof query !== 'string' || !query.length || query.length > LARGE_FILE_SEARCH_CHARS || !query.isWellFormed())
       throw new Error('Invalid replacement query')
-    const literal = query.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&')
-    const pattern = new RegExp(wholeWord ? '\\b' + literal + '\\b' : literal, caseSensitive ? 'gu' : 'giu')
-    const pending = new Map<number, WorkingPage>()
-    let preceding = ''
-    for (let index = 0; index < count; index++) {
-      const page = pending.get(index) ?? await load(index)
-      let suffix = ''
-      for (let next = index + 1; page.text && next < count && suffix.length <= query.length; next++) {
-        const following = pending.get(next) ?? await load(next)
-        pending.set(next, following)
-        suffix += following.text.slice(0, query.length + 1 - suffix.length)
-      }
-
-      pattern.lastIndex = preceding.length + (page.edits.at(-1)?.end ?? 0)
-      const input = preceding + page.text + suffix
-      for (let match = pattern.exec(input); match; match = pattern.exec(input)) {
-        const start = match.index - preceding.length
-        if (start >= page.text.length) break
-        const end = start + match[0].length
-        if (!apply(page, start, Math.min(end, page.text.length), replacement)) return { status: 'limit' }
-        let remaining = end - page.text.length
-        for (let next = index + 1; remaining > 0; next++) {
-          const following = pending.get(next)
-          if (!following) throw new Error('Invalid match range')
-          const consumed = Math.min(remaining, following.text.length)
-          if (!apply(following, 0, consumed, '')) return { status: 'limit' }
-          remaining -= consumed
+    async function* edits(): AsyncGenerator<MarkdownEdit> {
+      const scanner = new DocumentSearchScanner({ query, caseSensitive, wholeWord, regexp: false },
+        { index: 0, start: 0, context: 0 })
+      for (let index = 0; index < count; index++) {
+        const text = (await load(index)).text.replace(/\r\n?/g, '\n')
+        const pending: MarkdownEdit[] = []
+        scanner.scan(text, index === count - 1, undefined, (start, end) => {
+          pending.push({ start, end, text: replacement })
+        })
+        for (const edit of pending) {
+          matched++
+          yield edit
         }
-        matched++
       }
-      if (page.text) preceding = page.text.slice(-1)
-      if (!collect(page)) return { status: 'limit' }
-      pending.delete(index)
+    }
+    for await (const { page, changes } of sourceEditsByPage(count, load, edits())) {
+      for (const edit of changes) {
+        const applied = apply(page, edit.start, edit.end, edit.text)
+        if (!applied) return { status: 'limit' }
+      }
+      const collected = collect(page)
+      if (!collected) return { status: 'limit' }
     }
   }
   signal.throwIfAborted()
@@ -185,7 +175,7 @@ export async function* sourceEditsByPage<Page extends { text: string }>(
     let start = 0
     for (let index = 0; index < count; index++) {
       const page = await read(index)
-      const end = start + page.text.replace(/\r\n/g, '\n').length
+      const end = start + page.text.replace(/\r\n?/g, '\n').length
       const changes: MarkdownEdit[] = []
       while (pending && (pending.start < end || pending.start === end && index === count - 1)) {
         const left = rawMarkdownOffset(page.text, Math.max(0, pending.start - start))

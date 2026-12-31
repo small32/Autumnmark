@@ -1,3 +1,5 @@
+import { contentTabsMarker } from '@muyajs/core/utils/contentTabs'
+
 const fenceLine = /^ {0,3}(`{3,}|~{3,})(.*)$/
 const mathLine = /^ {0,3}\$\$[ \t]*$/
 const rawTextTag = /^ {0,3}<(script|pre|style|textarea|xmp|plaintext)(?=[\s>]|$)/i
@@ -36,7 +38,7 @@ export function compactPdfComments(markdown: string): string {
         fence = match[1]
       } else if (mathLine.test(line)) {
         math = true
-      } else if (line.startsWith('<!--')) {
+      } else if (line.startsWith('<!--') && !contentTabsMarker(line)) {
         const closing = markdown.indexOf('-->', cursor + 4)
         if (closing >= 0) {
           pieces.push(markdown.slice(copyFrom, cursor), '<!-- -->')

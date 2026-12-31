@@ -6,6 +6,13 @@ import { t } from '../../i18n'
 import type Keybindings from '../../keyboard/shortcutHandler'
 
 export default function(keybindings: Keybindings): MenuItemConstructorOptions {
+  const fullScreenAction: MenuItemConstructorOptions = {
+    accelerator: keybindings.getAccelerator('window.toggle-full-screen') ?? undefined,
+    acceleratorWorksWhenHidden: false,
+    click(_item, browserWindow) {
+      toggleFullScreen(browserWindow as BrowserWindow | undefined)
+    }
+  }
   const submenu: MenuItemConstructorOptions[] = [
     {
       label: t('menu.window.minimize'),
@@ -51,13 +58,15 @@ export default function(keybindings: Keybindings): MenuItemConstructorOptions {
       type: 'separator'
     },
     {
-      label: t('menu.window.fullScreen'),
-      accelerator: keybindings.getAccelerator('window.toggle-full-screen') ?? undefined,
-      click(_item, browserWindow) {
-        if (browserWindow) {
-          toggleFullScreen(browserWindow as BrowserWindow)
-        }
-      }
+      ...fullScreenAction,
+      id: 'fullScreenMenuItem',
+      label: t('menu.window.fullScreen')
+    },
+    {
+      ...fullScreenAction,
+      id: 'exitFullScreenMenuItem',
+      label: t('menu.window.exitFullScreen'),
+      visible: false
     }
   ]
 

@@ -1,9 +1,8 @@
 import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import {
-  addFile,
+  TreeAdditions,
   unlinkFile,
-  addDirectory,
   unlinkDirectory,
   resortTree,
   updateFileMtime,
@@ -303,35 +302,45 @@ export const useProjectStore = defineStore('project', () => {
 
   function LISTEN_FOR_UPDATE_PROJECT(): void {
     window.electron.ipcRenderer.on('mt::update-object-tree', (_e, payload) => {
-      const { type, change, rootKey, watchToken } = payload
-      const root = roots.value.find(
-        (item) => item.key === rootKey && item.watchToken === watchToken
+      const events = Array.isArray(payload) ? payload : [payload]
+      if (!events.length) return
+      const { rootKey, watchToken } = events[0]
+      const root = roots.value.find(item => item.key === rootKey && item.watchToken === watchToken)
+      if (!root) return
+      const additions = new TreeAdditions(
+        root.tree,
+        String(preferencesStore.fileSortBy),
+        String(preferencesStore.fileSortOrder),
+        root.restoring ? folder => {
+          folder.isCollapsed = root.collapsedPaths.has(window.path.relative(root.pathname, folder.pathname))
+        } : undefined
       )
-      if (!root || !isWithinRoot(root.pathname, change.pathname)) return
-      _processTreeEvent(root, type, change)
+      let changed = false
+      for (const event of events) {
+        if (event.rootKey !== rootKey || event.watchToken !== watchToken || !isWithinRoot(root.pathname, event.change.pathname)) continue
+        if (event.type !== 'add' && event.type !== 'addDir') additions.flush()
+        _processTreeEvent(root, event.type, event.change, additions)
+        changed = true
+      }
+      additions.flush()
+      if (changed) treeVersion.value++
     })
   }
 
-  function _processTreeEvent(root: RootView, type: string, change: TreeChange): void {
-    const editorStore = useEditorStore()
+  function _processTreeEvent(root: RootView, type: string, change: TreeChange, additions: TreeAdditions): void {
     switch (type) {
       case 'add':
-        addFile(
-          root.tree,
-          change as Parameters<typeof addFile>[1],
-          String(preferencesStore.fileSortBy),
-          String(preferencesStore.fileSortOrder)
-        )
+        additions.file(change as Parameters<TreeAdditions['file']>[0])
         break
       case 'unlink':
         unlinkFile(root.tree, change)
         // Relocation preserves the save state; its old-path unlink is not an external deletion.
         if (!movingSource.value || !isWithinRoot(movingSource.value, change.pathname)) {
-          editorStore.SET_SAVE_STATUS_WHEN_REMOVE(change)
+          useEditorStore().SET_SAVE_STATUS_WHEN_REMOVE(change)
         }
         break
       case 'addDir':
-        addDirectory(root.tree, change)
+        additions.directory(change.pathname)
         break
       case 'unlinkDir':
         unlinkDirectory(root.tree, change)
@@ -352,25 +361,6 @@ export const useProjectStore = defineStore('project', () => {
         }
         break
     }
-
-    // The mutations above are in place, so watchers need a counter to react to.
-    if (root.restoring && (type === 'add' || type === 'addDir')) {
-      const directory = type === 'addDir' ? change.pathname : window.path.dirname(change.pathname)
-      const parts = window.path
-        .relative(root.pathname, directory)
-        .split(PATH_SEPARATOR)
-        .filter(Boolean)
-      let folder = root.tree
-      for (const part of parts) {
-        const child = folder.folders.find((item) => item.name === part)
-        if (!child) break
-        child.isCollapsed = root.collapsedPaths.has(
-          window.path.relative(root.pathname, child.pathname)
-        )
-        folder = child
-      }
-    }
-    treeVersion.value++
   }
 
   const isSameSelectionPath = (a: string, b: string): boolean =>

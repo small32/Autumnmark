@@ -27,6 +27,7 @@ export interface KeyboardInput {
 export interface KeyEvent {
   key: string | null
   shiftedKey?: string
+  fallbackKey?: string
   ctrl: boolean
   alt: boolean
   shift: boolean
@@ -153,8 +154,12 @@ export class KeyboardMapper {
       shiftedKey = shifted
     }
 
+    const allowPlusFallback =
+      ctrlKey && !altKey && !metaKey && !shiftKey && key === '=' && base === '=' && shifted === '+'
+
     return {
       key: MODIFIERS.has(key) ? null : key,
+      ...(allowPlusFallback ? { fallbackKey: '+' } : {}),
       ...(shiftedKey ? { shiftedKey } : {}),
       ctrl: key === 'ctrl' || ctrlKey,
       alt: key === 'alt' || altKey,

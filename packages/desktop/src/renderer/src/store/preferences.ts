@@ -1,5 +1,7 @@
 import type { UserPreferences } from '@shared/types/preferences'
+import { defaultToolbarItems } from '@shared/preferences/toolbar'
 import type { LocalTheme } from '@shared/localTheme'
+import { DEFAULT_PICLIST_URL } from '@shared/piclist'
 import { defineStore } from 'pinia'
 import { pineInkTheme, violetDiaryTheme } from 'common/theme'
 import { getCurrentLanguage, setLanguage } from '../i18n'
@@ -38,6 +40,8 @@ export type FileSortOrder = 'asc' | 'desc'
 
 export interface PreferencesState {
   autoSave: boolean
+  documentHistoryEnabled: boolean
+  documentHistoryMaxSizeMb: number
   autoSaveDelay: number
   titleBarStyle: TitleBarStyle | string
   openFilesInNewWindow: boolean
@@ -64,8 +68,10 @@ export interface PreferencesState {
 
   editorLayout: UserPreferences['editorLayout']
   showTopFormatToolbar: boolean
+  topFormatToolbarItems: string[]
   centerContent: boolean
   splitSourcePosition: UserPreferences['splitSourcePosition']
+  splitPreviewTaskToggle: boolean
   splitPreviewHighlight: boolean
   splitPreviewHighlightStyle: UserPreferences['splitPreviewHighlightStyle']
   splitPreviewHighlightEdgeColor: string
@@ -165,6 +171,11 @@ export interface PreferencesState {
   cloudImages: unknown[]
   currentUploader: string
   cliScript: string
+  piclistUrl: string
+  piclistPicbed: string
+  piclistConfigName: string
+  piclistHasServerKey: boolean
+  piclistKeyRevision: number
   /** Keys received through a live broadcast; a fetched snapshot must not override them. */
   broadcastedPreferenceKeys: string[]
 }
@@ -187,6 +198,8 @@ interface ModeTogglePayload {
 export const usePreferencesStore = defineStore('preferences', {
   state: (): PreferencesState => ({
     autoSave: false,
+    documentHistoryEnabled: true,
+    documentHistoryMaxSizeMb: 200,
     autoSaveDelay: 5000,
     titleBarStyle: 'custom',
     openFilesInNewWindow: false,
@@ -213,8 +226,10 @@ export const usePreferencesStore = defineStore('preferences', {
 
     editorLayout: 'wysiwyg',
     showTopFormatToolbar: true,
+    topFormatToolbarItems: [...defaultToolbarItems],
     centerContent: false,
     splitSourcePosition: 'left',
+    splitPreviewTaskToggle: true,
     splitPreviewHighlight: true,
     splitPreviewHighlightStyle: 'edge',
     splitPreviewHighlightEdgeColor: '#f49d1b',
@@ -315,6 +330,11 @@ export const usePreferencesStore = defineStore('preferences', {
     cloudImages: [],
     currentUploader: 'picgo',
     cliScript: '',
+    piclistUrl: DEFAULT_PICLIST_URL,
+    piclistPicbed: '',
+    piclistConfigName: '',
+    piclistHasServerKey: false,
+    piclistKeyRevision: 0,
 
     // Keys that arrived through a live broadcast after this window started.
     // A fetched snapshot must not overwrite them (the broadcast is newer).
@@ -364,12 +384,6 @@ export const usePreferencesStore = defineStore('preferences', {
         }
         this.SET_USER_PREFERENCE(preferences as Partial<PreferencesState>)
       })
-    },
-
-    ASK_FOR_USER_PREFERENCE(): void {
-      this.LISTEN_FOR_USER_PREFERENCE()
-      window.electron.ipcRenderer.send('mt::ask-for-user-preference')
-      window.electron.ipcRenderer.send('mt::ask-for-user-data')
     },
 
     SET_SINGLE_PREFERENCE({ type, value }: SingleSetPreferencePayload): void {

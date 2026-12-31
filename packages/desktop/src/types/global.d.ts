@@ -13,6 +13,7 @@ import type {
 } from '@shared/types/ipc'
 import type { MenuTemplate, MenuPopupPosition, ContextMenuPopupOptions, ApplicationMenuCategory } from '@shared/types/menu'
 import type { SerializedStat } from '@shared/types/files'
+import type { PiclistCheckResult, UploadImageRequest } from '@shared/piclist'
 
 declare global {
   const MARKTEXT_VERSION: string
@@ -184,7 +185,8 @@ declare global {
   }
 
   interface UploaderAPI {
-    uploadImage(req: unknown): Promise<unknown>
+    uploadImage(req: UploadImageRequest): Promise<string>
+    checkPiclist(url: string): Promise<PiclistCheckResult>
   }
 
   interface FontsAPI {

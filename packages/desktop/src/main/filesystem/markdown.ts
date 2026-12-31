@@ -14,6 +14,7 @@ import { diskVideoReferences, diskVideoThreshold } from '@shared/diskVideo'
 import { expandDiskVideos, readVideoMarkdown } from './diskVideo'
 import { guessEncoding } from './encoding'
 import { writePreservingHardlinks } from './hardlinkWrite'
+import { supportsCreationTime } from './creationTime'
 import { getEncodingName, type Encoding } from 'common/encoding'
 import type { LineEnding } from '@shared/types/files'
 import type { DiskBaseline } from '@shared/types/files'
@@ -169,7 +170,9 @@ export const writeMarkdownFile = (
     const check = target === pathname ? beforeReplace : undefined
     if (!codeFile && diskVideoReferences().test(content))
       return writeFileChunks(target, expandDiskVideos(content, encoding, !!isBom), check)
-    return check ? writeFileChunks(target, [buffer], check) : writeFile(target, buffer)
+    // The staged writer can set metadata on its open handle, so it preserves the creation time.
+    if (check || supportsCreationTime) return writeFileChunks(target, [buffer], check)
+    return writeFile(target, buffer)
   }, beforeReplace)
 }
 

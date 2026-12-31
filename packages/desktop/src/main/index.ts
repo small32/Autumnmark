@@ -14,6 +14,7 @@ import App from './app'
 import { t } from './i18n'
 import { registerSandboxIpcHandlers } from './ipc'
 import { setPlantumlServerSource } from './ipc/diagram'
+import { setPiclistSecretSource } from './ipc/uploader'
 import { registerThemeStudio } from './ipc/themeStudio'
 import { registerThemeCatalog } from './ipc/themeCatalog'
 import { APP_ID, APP_NAME } from '@shared/brand'
@@ -93,11 +94,18 @@ registerSandboxIpcHandlers({
       return host.moveResource(editor.sessionStateId, src, dest, write)
     return write()
   }
-}, async() => ({
+}, async() => {
   // Resolved per request so preferences changed at runtime take effect.
-  currentUploader: String(await accessor.dataCenter.getItem('currentUploader') ?? ''),
-  cliScript: String(await accessor.dataCenter.getItem('cliScript') ?? '')
-}))
+  const data = await accessor.dataCenter.getAll()
+  const setting = (key: string): string => (typeof data[key] === 'string' ? (data[key] as string) : '')
+  return {
+    currentUploader: setting('currentUploader'),
+    cliScript: setting('cliScript'),
+    piclistUrl: setting('piclistUrl'),
+    piclistPicbed: setting('piclistPicbed'),
+    piclistConfigName: setting('piclistConfigName')
+  }
+})
 
 electronApp.setAppUserModelId(APP_ID)
 
@@ -128,6 +136,9 @@ try {
 // Preferences only exist now; the fetch handler refuses everything until it
 // knows which server the user configured.
 setPlantumlServerSource(() => accessor.preferences.getItem<string>('plantumlServer') ?? '')
+// The PicList server key lives in main-process storage and is read per upload;
+// it is never passed to or accepted from the renderer.
+setPiclistSecretSource(() => accessor.dataCenter.getPiclistServerKey())
 
 registerThemeStudio(accessor)
 registerThemeCatalog(accessor)
