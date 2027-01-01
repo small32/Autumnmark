@@ -90,6 +90,8 @@ export type BufferedEditResult =
 
 export interface BufferedMarkdownContext {
   openingFence: string | null
+  openingFenceStart?: BufferedTextPosition
+  openingFenceBodyStart?: BufferedTextPosition
   openingTable: string | null
   endsInsideFence: boolean
   orderedListStart?: number

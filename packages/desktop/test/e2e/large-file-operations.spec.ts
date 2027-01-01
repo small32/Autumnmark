@@ -167,8 +167,8 @@ test('Replace All rejects a giant Markdown block before committing earlier match
   try {
     await sendIpcToRenderer(app, 'mt::editor-edit-action', 'replace')
     const search = page.locator('.search-bar')
-    await search.locator('input[type="text"]').first().fill('needle')
-    await search.locator('input[type="text"]').last().fill('replacement')
+    await search.locator('.find-query').fill('needle')
+    await search.locator('.find-replacement').fill('replacement')
     await search.getByRole('button', { name: 'Replace All', exact: true }).click()
     await expect(page.getByText('A Markdown block is too large for Replace All.', { exact: false })).toBeVisible({ timeout: 30000 })
     await expect(editor).toContainText('Find this needle first.')

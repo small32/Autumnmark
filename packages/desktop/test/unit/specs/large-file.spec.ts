@@ -515,6 +515,29 @@ describe('large-file pages', () => {
     expect(await readFile(pathname, 'utf8')).toBe('\uFEFFEdited 😀' + original.slice(5))
   })
 
+  it('preserves page projection when the final newline already matches the policy', async() => {
+    const text = 'first\n' + 'x'.repeat(2 * LARGE_FILE_PAGE_BYTES) + '\nend\n'
+    await writeFile(pathname, text)
+    const info = await probeLargeMarkdown(pathname)
+    if (!info) throw new Error('Expected a paged document')
+    const source = { pathname, ...info }
+    const draft = JSON.stringify({ version: info.baseline.fileVersion, pages: [[0, { start: 0, end: 1, text: 'F' }]] })
+    const output = { encoding: { encoding: 'utf8', isBom: false }, trimTrailingNewline: 1, lineEnding: 'lf' } as const
+    const saved = await writeLargeFile(source, pathname, draft, undefined, undefined, output)
+    expect(saved.projection?.pageShifts).toEqual([])
+    expect(await readFile(pathname, 'utf8')).toBe('F' + text.slice(1))
+  })
+
+  it('removes just the BOM without normalizing mixed line endings or trailing blanks', async() => {
+    const text = 'a\r\nb\n'.repeat(LARGE_FILE_PAGE_BYTES) + '\n'
+    await writeFile(pathname, '\uFEFF' + text)
+    const info = await probeLargeMarkdown(pathname)
+    if (!info) throw new Error('Expected a paged document')
+    const output = { encoding: { encoding: 'utf8', isBom: false }, trimTrailingNewline: 2, lineEnding: 'lf' } as const
+    await writeLargeFile({ ...info, pathname }, pathname, '', undefined, undefined, output)
+    expect(await readFile(pathname, 'utf8')).toBe(text)
+  })
+
   it('keeps the original bytes if transcoding any page would be lossy', async() => {
     const original = 'a'.repeat(2 * LARGE_FILE_PAGE_BYTES) + '😀\n'
     await writeFile(pathname, original)

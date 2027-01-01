@@ -444,38 +444,41 @@ export async function readLargeFilePages(source: LargeFileSource, first: number,
   const last = Math.min(count - 1, first + length - 1)
   const file = await openSource(source)
   try {
-    const pages: LargeFilePage[] = []
-    const append = (page: number, bytes: Buffer, startByte: number, endByte: number): void => {
-      pages.push({
-        index: page, count, sizeBytes: source.baseline.sizeBytes, startByte, endByte,
-        text: decodePage(bytes, source.encoding), version: source.baseline.fileVersion
-      })
-    }
-    if (first === last || isMultibyteLegacy(source.encoding)) {
-      for (let page = first; page <= last; page++) {
-        const { bytes, startByte, endByte } = await readPageBytes(file, source, page)
-        append(page, bytes, startByte, endByte)
-      }
-    } else {
-      const { baseline: { sizeBytes }, encoding } = source
-      const head = source.bom ? sourceBOM(source).length : 0
-      const width = encoding === 'utf16le' || encoding === 'utf16be' ? 2 : 1
-      const nominalStart = head + first * LARGE_FILE_PAGE_BYTES
-      const position = Math.max(head, nominalStart - width)
-      const endByte = last === count - 1 ? sizeBytes : Math.min(sizeBytes, head + (last + 1) * LARGE_FILE_PAGE_BYTES + lookahead)
-      const bytes = await read(file, position, endByte - position)
-      let start = first === 0 ? 0 : boundary(bytes, nominalStart - position, encoding)
-      for (let page = first; page <= last; page++) {
-        const end = page === count - 1 ? bytes.length : boundary(bytes, head + (page + 1) * LARGE_FILE_PAGE_BYTES - position, encoding)
-        append(page, bytes.subarray(start, end), position + start, position + end)
-        start = end
-      }
-    }
+    const pages = await readPageBatch(file, source, first, last)
     await verify(file, source)
     return pages
   } finally {
     await file.close()
   }
+}
+
+async function readPageBatch(file: FileHandle, source: LargeFileSource, first: number, last: number): Promise<LargeFilePage[]> {
+  const count = pageCount(source)
+  const { baseline: { sizeBytes, fileVersion }, encoding } = source
+  const pages: LargeFilePage[] = []
+  const append = (index: number, bytes: Buffer, startByte: number, endByte: number): void => {
+    pages.push({ index, count, sizeBytes, startByte, endByte, text: decodePage(bytes, encoding), version: fileVersion })
+  }
+  if (first === last || isMultibyteLegacy(encoding)) {
+    for (let page = first; page <= last; page++) {
+      const { bytes, startByte, endByte } = await readPageBytes(file, source, page)
+      append(page, bytes, startByte, endByte)
+    }
+    return pages
+  }
+  const head = source.bom ? sourceBOM(source).length : 0
+  const width = encoding === 'utf16le' || encoding === 'utf16be' ? 2 : 1
+  const nominalStart = head + first * LARGE_FILE_PAGE_BYTES
+  const position = Math.max(head, nominalStart - width)
+  const endByte = last === count - 1 ? sizeBytes : Math.min(sizeBytes, head + (last + 1) * LARGE_FILE_PAGE_BYTES + lookahead)
+  const bytes = await read(file, position, endByte - position)
+  let start = first === 0 ? 0 : boundary(bytes, nominalStart - position, encoding)
+  for (let page = first; page <= last; page++) {
+    const end = page === count - 1 ? bytes.length : boundary(bytes, head + (page + 1) * LARGE_FILE_PAGE_BYTES - position, encoding)
+    append(page, bytes.subarray(start, end), position + start, position + end)
+    start = end
+  }
+  return pages
 }
 
 function readBufferedDraft(serialized: string): LargeFileDraft {
@@ -809,12 +812,13 @@ export async function prepareLargeFileEdit(
   const file = await openSource(source)
   try {
     const count = pageCount(source)
+    const batchSize = command.kind === 'replace' && !isMultibyteLegacy(source.encoding) ? LARGE_FILE_SCAN_PAGES : 1
+    let batch: LargeFilePage[] = []
     const result = await prepareBufferedEdit(command, count, async index => {
-      const { bytes, startByte, endByte } = await readPageBytes(file, source, index)
-      return {
-        index, startByte, endByte, text: decodePage(bytes, source.encoding), count,
-        sizeBytes: source.baseline.sizeBytes, version: source.baseline.fileVersion
-      }
+      const cached = batch.length ? batch[index - batch[0].index] : undefined
+      if (cached) return cached
+      batch = await readPageBatch(file, source, index, Math.min(index + batchSize, count) - 1)
+      return batch[0]
     }, draft, extents, text => encodePage(text, source).length, signal)
     await verify(file, source)
     return result

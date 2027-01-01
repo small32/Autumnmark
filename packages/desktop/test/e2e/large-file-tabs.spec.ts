@@ -3,7 +3,7 @@ import type * as CodeMirror from '@/codeMirror'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { launchElectron, launchWithMarkdown, sendIpcToRenderer, waitForEditor, waitForMenuReady } from './helpers'
+import { launchElectron, launchWithMarkdown, openProjectFolder, sendIpcToRenderer, waitForEditor, waitForMenuReady } from './helpers'
 
 test('large split documents render a source viewport and retain preview blocks during edits', async() => {
   const markdown = Array.from({ length: 650 }, (_, i) =>
@@ -102,6 +102,52 @@ test('large split documents render a source viewport and retain preview blocks d
     await app.close()
   }
 })
+
+for (const from of ['tab bar', 'opened files']) {
+  test(`pressing in the ${from} prepares a large document before click and displays it on the first frame`, async() => {
+    const { app, page, filePath } = await launchWithMarkdown('# Original\n', {
+      windowLayout: { showTabBar: true }
+    })
+    try {
+      await waitForMenuReady(app)
+      if (from === 'opened files') await openProjectFolder(app, page, path.dirname(filePath), filePath)
+      const tabs = page.locator('.tabs-container > li')
+      await sendIpcToRenderer(app, 'mt::new-untitled-tab', false, 'Neighbor')
+      await sendIpcToRenderer(app, 'mt::new-untitled-tab', false, '## Press target\n\nParagraph for the viewport.\n\n'.repeat(1600))
+      await expect(tabs).toHaveCount(3)
+      const id = await tabs.last().getAttribute('data-id')
+      const target = from === 'tab bar' ? tabs.last() : page.locator(`.opened-files-list .opened-file[data-id="${id}"]`)
+      await expect(target).toBeVisible()
+      await target.evaluate(element => {
+        Reflect.set(globalThis, '__AUTUMNMARK_TAB_PERF__', true)
+        // Isolate the press from the optional 30 ms hover path even on a busy runner.
+        element.addEventListener('pointerenter', event => event.stopImmediatePropagation(), { capture: true })
+        element.addEventListener('click', () => requestAnimationFrame(() => {
+          const body = document.querySelector<HTMLElement>('.document-body')
+          Reflect.set(globalThis, 'firstTabFrame', {
+            id: body?.dataset.documentId,
+            selected: element.getAttribute('aria-current'),
+            ready: !body?.inert && !document.querySelector('.document-loading') &&
+              body?.querySelector('.editor-component h2')?.textContent?.includes('Press target')
+          })
+        }), { once: true })
+      })
+      await target.hover()
+      const mark = 'mt:tab-prewarm:' + id
+      expect(await page.evaluate(mark => performance.getEntriesByName(mark).length, mark)).toBe(0)
+      await page.mouse.down()
+      await page.waitForFunction(mark => performance.getEntriesByName(mark).length > 0, mark)
+      await expect(tabs.first()).toHaveAttribute('aria-current', 'true')
+      await expect(page.locator('.editor-component h1')).toContainText('Original')
+      await expect(page.locator('.document-loading')).toHaveCount(0)
+      await page.mouse.up()
+      await expect.poll(() => page.evaluate(() => Reflect.get(globalThis, 'firstTabFrame')))
+        .toEqual({ id, selected: 'true', ready: true })
+    } finally {
+      await app.close()
+    }
+  })
+}
 
 test('a fully prewarmed large tab shows its body on the first frame', async() => {
   const { app, page } = await launchWithMarkdown('# Current tab\n', {
@@ -272,6 +318,54 @@ test('split tabs prewarm the preview and activate both panes together', async() 
     await expect(headings.first()).toBeVisible()
     expect(await headings.count()).toBeLessThan(20)
     await expect(sourceInput).toBeFocused()
+  } finally {
+    await app.close()
+  }
+})
+
+test('returning to a viewport across a page boundary restores the same blocks in the first frame', async() => {
+  const short = test.info().outputPath('short.md')
+  const long = test.info().outputPath('long.md')
+  writeFileSync(short, '# Short document\n')
+  // 每段恰好 64 字节，半程跳转落在物理页边界，段号用来区分相邻页面。
+  const paragraphs = Array.from({ length: 65536 }, (_, i) =>
+    `Paragraph ${String(i).padStart(5, '0')} with **bold text** and a [link](#section).`.padEnd(62, '.') + '\n\n')
+  writeFileSync(long, '# Long document\n\n' + paragraphs.join(''))
+  const { app, page } = await launchElectron([long, short], {
+    preferences: { autoSave: false, language: 'en', openFilesInNewWindow: false },
+    windowLayout: { showTabBar: true }
+  })
+  try {
+    const tabs = page.locator('.tabs-container > li')
+    const target = tabs.filter({ hasText: 'long.md' })
+    await target.click()
+    await expect(page.locator('.editor-component h1')).toContainText('Long document')
+    const bar = page.locator('.large-file-scrollbar')
+    await bar.evaluate(element => { element.scrollTop = (element.scrollHeight - element.clientHeight) / 2 })
+    await expect(page.locator('.editor-component h1')).toHaveCount(0)
+    const control = page.locator('.large-file-scroll-control')
+    await expect(control).toHaveAttribute('aria-valuenow', '50')
+    const selector = '.editor-component .mu-container > p'
+    const before = await page.locator(selector).first().evaluate(block => ({
+      text: block.textContent, top: block.getBoundingClientRect().top
+    }))
+    await tabs.filter({ hasText: 'short.md' }).click()
+    await expect(page.locator('.editor-component h1')).toContainText('Short document')
+    const frame = await target.evaluate(async(element, selector) => {
+      if (!(element instanceof HTMLElement)) throw new Error('Expected a tab')
+      element.click()
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+      const body = document.querySelector<HTMLElement>('.document-body')
+      const block = body?.querySelector(selector)
+      return {
+        ready: !!body && body.dataset.documentId === element.dataset.id && !body.inert && !document.querySelector('.document-loading'),
+        text: block?.textContent, top: block?.getBoundingClientRect().top
+      }
+    }, selector)
+    expect(frame.ready).toBe(true)
+    expect(frame.text).toBe(before.text)
+    expect(Math.abs((frame.top ?? Infinity) - before.top)).toBeLessThan(2)
+    await expect(control).toHaveAttribute('aria-valuenow', '50')
   } finally {
     await app.close()
   }
