@@ -85,6 +85,166 @@ test('the toolbar starts collapsed and its settings switch hides both the contro
   }
 })
 
+for (const mode of ['wysiwyg', 'split', 'source'] as const) {
+  const modePreferences = {
+    editorLayout: mode === 'split' ? 'split' : 'wysiwyg',
+    sourceCodeModeEnabled: mode === 'source'
+  } as const
+
+  test('formats chemical formulas with superscript/subscript and continuous typing in ' + mode, async() => {
+    const { app, page } = await launchDraft('H2O and Fe3+\n', modePreferences)
+    try {
+      await foldButton(page).click()
+      const controls = toolbar(page)
+      const sup = controls.getByRole('button', { name: 'Superscript', exact: true })
+      const sub = controls.getByRole('button', { name: 'Subscript', exact: true })
+      await expect(sup).toBeVisible()
+      await expect(sub).toBeVisible()
+      await expect(sup.locator('sup')).toHaveText('2')
+      await expect(sub.locator('sub')).toHaveText('2')
+
+      const order = await controls.locator('.top-format-commands button').evaluateAll(els =>
+        els.map(el => el.getAttribute('aria-label'))
+      )
+      const delIndex = order.indexOf('Strikethrough')
+      expect(order.slice(delIndex, delIndex + 4)).toEqual(['Strikethrough', 'Superscript', 'Subscript', 'Hyperlink'])
+
+      const content = page.locator('.editor-component .mu-paragraph-content').first()
+      const readMarkdown = () => mode === 'wysiwyg'
+        ? content.evaluate(el => (el as ContentElement).__MUYA_BLOCK__.muya.getMarkdown())
+        : getMarkdownContent(page, app)
+      const selectRange = async(target: string, range?: { start: number; end: number }) => {
+        if (mode === 'wysiwyg') {
+          await content.click()
+          await content.evaluate((element, { target, range }) => {
+            const block = (element as ContentElement).__MUYA_BLOCK__
+            const offset = block.text.indexOf(target)
+            if (offset < 0) throw new Error(`Missing target ${target} in ${block.text}`)
+            const start = offset + (range?.start ?? 0)
+            const end = offset + (range?.end ?? target.length)
+            block.setCursor(start, end, true)
+          }, { target, range })
+        } else {
+          await selectSourceText(page, target, range ?? { start: 0, end: target.length })
+        }
+      }
+
+      await selectRange('2')
+      await sub.click()
+      await expect.poll(readMarkdown).toContain('H<sub>2</sub>O and Fe3+')
+      await expect(sub).toHaveAttribute('aria-pressed', 'true')
+      await sub.click()
+      await expect.poll(readMarkdown).toContain('H2O and Fe3+')
+      await expect(sub).toHaveAttribute('aria-pressed', 'false')
+      await page.keyboard.press('ControlOrMeta+z')
+      await expect.poll(readMarkdown).toContain('H<sub>2</sub>O and Fe3+')
+
+      await selectRange('3+')
+      await sup.click()
+      await expect.poll(readMarkdown).toContain('H<sub>2</sub>O and Fe<sup>3+</sup>')
+      await expect(sup).toHaveAttribute('aria-pressed', 'true')
+      await sub.click()
+      await expect.poll(readMarkdown).toContain('H<sub>2</sub>O and Fe<sub>3+</sub>')
+      await expect(sub).toHaveAttribute('aria-pressed', 'true')
+      await expect(sup).toHaveAttribute('aria-pressed', 'false')
+
+      await selectRange('3+', { start: 1, end: 2 })
+      await sup.click()
+      await expect.poll(readMarkdown).toContain('H<sub>2</sub>O and Fe<sub>3</sub><sup>+</sup>')
+      await page.keyboard.press('ControlOrMeta+z')
+      await expect.poll(readMarkdown).toContain('H<sub>2</sub>O and Fe<sub>3+</sub>')
+
+      await sendIpcToRenderer(app, 'mt::new-untitled-tab', true, '')
+      const activeContent = page.locator('.editor-component .mu-paragraph-content').first()
+      const readActive = () => mode === 'wysiwyg'
+        ? activeContent.evaluate(el => (el as ContentElement).__MUYA_BLOCK__.muya.getMarkdown())
+        : getMarkdownContent(page, app)
+      if (mode === 'wysiwyg') {
+        await activeContent.click()
+      } else {
+        await page.locator('.source-code .cm-content').click()
+      }
+      await expect(sub).toBeEnabled()
+      await sub.click()
+      await page.keyboard.type('2')
+      await expect.poll(readActive).toContain('<sub>2</sub>')
+
+      await sendIpcToRenderer(app, 'mt::new-untitled-tab', true, '')
+      if (mode === 'wysiwyg') {
+        await activeContent.click()
+      } else {
+        await page.locator('.source-code .cm-content').click()
+      }
+      await page.keyboard.type('SO')
+      await sub.click()
+      await page.keyboard.type('4')
+      await expect.poll(readActive).toContain('SO<sub>4</sub>')
+      if (mode === 'wysiwyg') {
+        await activeContent.evaluate(el => {
+          const block = (el as ContentElement).__MUYA_BLOCK__
+          block.setCursor(block.text.length, block.text.length, true)
+        })
+      } else {
+        await page.locator('.source-code .CodeMirror').evaluate(el => {
+          const cm = (el as Element & { CodeMirror?: CodeMirror.Editor }).CodeMirror
+          if (!cm) throw new Error('Source editor not initialized')
+          cm.focus()
+          cm.setCursor(cm.posFromIndex(cm.getValue().length))
+        })
+      }
+      await expect(sub).toHaveAttribute('aria-pressed', 'false')
+      await sup.click()
+      await page.keyboard.type('2-')
+      await expect.poll(readActive).toContain('SO<sub>4</sub><sup>2-</sup>')
+      await expectNoRendererErrors(app)
+    } finally {
+      await app.close()
+    }
+  })
+
+  test('protects inline code from superscript and subscript in ' + mode, async() => {
+    const { app, page } = await launchDraft('H3O and `H2O`\n', modePreferences)
+    try {
+      await foldButton(page).click()
+      const controls = toolbar(page)
+      const sup = controls.getByRole('button', { name: 'Superscript', exact: true })
+      const sub = controls.getByRole('button', { name: 'Subscript', exact: true })
+      const select = (text: string) => mode === 'wysiwyg'
+        ? selectWysiwygText(page.locator('.editor-component .mu-paragraph-content').first(), text)
+        : selectSourceText(page, text)
+      await select('3')
+      await expect(sup).toBeEnabled()
+      await expect(sub).toBeEnabled()
+      await select('2')
+      await expect(sup).toBeDisabled()
+      await expect(sub).toBeDisabled()
+      await expectNoRendererErrors(app)
+    } finally {
+      await app.close()
+    }
+  })
+
+  test('disables superscript and subscript when HTML is disabled in ' + mode, async() => {
+    const { app, page } = await launchDraft('H2O\n', { ...modePreferences, isHtmlEnabled: false })
+    try {
+      await foldButton(page).click()
+      const controls = toolbar(page)
+      if (mode === 'wysiwyg') {
+        await selectWysiwygText(page.locator('.editor-component .mu-paragraph-content').first(), '2')
+      } else {
+        await selectSourceText(page, '2')
+      }
+      await expect(controls.getByRole('button', { name: 'Superscript', exact: true })).toBeDisabled()
+      await expect(controls.getByRole('button', { name: 'Subscript', exact: true })).toBeDisabled()
+      await expect(controls.locator('.mark-sup')).toHaveAccessibleDescription(/HTML/i)
+      await expect(controls.locator('.mark-sub')).toHaveAccessibleDescription(/HTML/i)
+      await expectNoRendererErrors(app)
+    } finally {
+      await app.close()
+    }
+  })
+}
+
 test('the expanded toolbar has no close button and only the setting hides it', async() => {
   const { app, page } = await launchDraft('Weekly plan\n')
   try {
@@ -363,6 +523,62 @@ test('turns only the selected text into a heading and preserves surrounding bold
     await app.close()
   }
 })
+
+for (const mode of ['wysiwyg', 'source', 'split']) {
+  test(`keeps toolbar controls stable and guards edits during IME composition in ${mode}`, async() => {
+    const { app, page } = await launchDraft('hello world\n', mode === 'split' ? { editorLayout: 'split' } : {})
+    try {
+      if (mode === 'source') await enterSourceMode(page, app)
+      const target = mode === 'wysiwyg' ? page.locator('.editor-component .mu-paragraph-content').first()
+        : page.locator('.source-code .cm-content')
+      await expect(target).toContainText('hello world')
+      await foldButton(page).click()
+      if (mode === 'wysiwyg') await selectWysiwygText(target, 'hello')
+      else await selectSourceText(page, 'hello')
+      const bold = toolbar(page).locator('.mark-strong')
+      const block = toolbar(page).locator('.top-format-type')
+      const read = () => mode === 'wysiwyg'
+        ? target.evaluate(el => (el as ContentElement).__MUYA_BLOCK__.muya.getMarkdown())
+        : getMarkdownContent(page, app)
+      await expect(bold).toBeEnabled()
+      await expect(block).toHaveValue('paragraph')
+      await target.dispatchEvent('compositionstart', { data: '' })
+      await expect(bold).toBeEnabled()
+      await bold.click()
+      await toolbar(page).locator('.mark-symbols').click()
+      await expect(page.locator('.symbol-palette')).toHaveCount(0)
+      await target.dispatchEvent('compositionend', { data: '' })
+      await expect.poll(async() => (await read()).trim()).toBe('hello world')
+      if (mode === 'wysiwyg') await selectWysiwygText(target, 'hello')
+      else await selectSourceText(page, 'hello')
+      const changes = await block.evaluateHandle(select => {
+        let count = 0
+        const observer = new MutationObserver(records => { count += records.length })
+        observer.observe(select, { attributeFilter: ['disabled'] })
+        return () => {
+          observer.disconnect()
+          return count
+        }
+      })
+      const cdp = await page.context().newCDPSession(page)
+      for (const [text, character] of [['ni', '你'], ['hao', '好']]) {
+        await cdp.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length })
+        await expect(block).toHaveValue('paragraph')
+        await cdp.send('Input.insertText', { text: character })
+      }
+      await cdp.detach()
+      await expect(target).toContainText('你好 world')
+      expect(await changes.evaluate(stop => stop())).toBe(0)
+      if (mode === 'wysiwyg') await selectWysiwygText(target, '你好')
+      else await selectSourceText(page, '你好')
+      await bold.click()
+      await expect.poll(read).toContain('**你好** world')
+      await expectNoRendererErrors(app)
+    } finally {
+      await app.close()
+    }
+  })
+}
 
 test('formats Markdown in source-only mode without opening a preview', async() => {
   const { app, page } = await launchDraft('Weekly plan\n\nTail\n')

@@ -1,6 +1,7 @@
 <template>
   <div class="toolbar-font-size">
     <input
+      ref="sizeInput"
       v-model="sizeText"
       type="text"
       autocomplete="off"
@@ -42,6 +43,7 @@
     </span>
   </div>
   <el-select-v2
+    ref="family"
     class="toolbar-font-family"
     size="small"
     filterable
@@ -68,6 +70,7 @@ import '@/prefComponents/common/dropdownAppearance.css'
 import { loadSystemFontFamilies, parseFontFamilies } from '@/util/fontFamilies'
 
 const props = defineProps<{
+  documentId?: string
   styles?: TInlineStyleSelection | null
   htmlEnabled: boolean
 }>()
@@ -78,6 +81,8 @@ const emit = defineEmits<{
 const label = (key: string) => t('preferences.editor.layout.formatToolbar.' + key)
 const disabled = computed(() => !props.htmlEnabled || !props.styles)
 const sizeLabel = computed(() => t('preferences.editor.textEditor.fontSize'))
+const sizeInput = ref<HTMLInputElement>()
+const family = ref<{ blur: () => void }>()
 const sizePresets = computed(() => [
   { value: '', label: label('default') },
   { value: '0.875em', label: label('small') },
@@ -92,6 +97,11 @@ const sizeText = computed({
 })
 
 watch(currentSize, () => { sizeDraft.value = null })
+watch(() => props.documentId, () => {
+  sizeDraft.value = null
+  sizeInput.value?.setCustomValidity('')
+  if (document.activeElement?.closest('.toolbar-font-family')) family.value?.blur()
+})
 
 function clearSizeError(event: Event) {
   const input = event.currentTarget as HTMLInputElement
@@ -154,9 +164,10 @@ const familyOptions = computed(() => {
 })
 
 async function setFamily(value: string) {
+  const id = props.documentId
   // The picker refocuses its search field after change. Return focus to the formatted selection afterwards.
   await nextTick()
-  emit('change', 'font-family', value || null)
+  if (id === props.documentId) emit('change', 'font-family', value || null)
 }
 
 function onFamilyVisibilityChange(open: boolean) {

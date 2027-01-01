@@ -25,7 +25,11 @@
       role="group"
       :aria-label="t('preferences.editor.layout.topFormatToolbar')"
     >
-      <div class="top-format-commands">
+      <div
+        class="top-format-commands"
+        @mousedown.capture="guardComposition"
+        @click.capture="guardComposition"
+      >
         <template
           v-for="item in commands"
           :key="item.id"
@@ -35,8 +39,8 @@
             class="top-format-type"
             :aria-label="label('paragraphType')"
             :title="label('paragraphType')"
-            :value="state?.block ?? ''"
-            :disabled="!state?.blockTypes.length"
+            :value="displayState?.block ?? ''"
+            :disabled="!displayState?.blockTypes.length"
             @change="setBlock"
           >
             <option
@@ -49,7 +53,7 @@
               v-for="[type, name] in toolbarBlockTypes"
               :key="type"
               :value="type"
-              :disabled="!state?.blockTypes.includes(type)"
+              :disabled="!displayState?.blockTypes.includes(type)"
             >
               {{ t('menu.paragraph.' + name) }}
             </option>
@@ -60,8 +64,9 @@
             :class="'mark-' + item.mark.type"
             :aria-label="t(item.mark.label)"
             :title="t(item.mark.label)"
-            :aria-pressed="item.mark.type === 'link' ? undefined : !!state?.formats.includes(item.mark.type)"
-            :disabled="item.mark.type === 'link' ? !state?.link : !state?.inline"
+            :aria-pressed="item.mark.type === 'link' ? undefined : !!displayState?.formats.includes(item.mark.type)"
+            :aria-description="!htmlEnabled && (item.mark.type === 'sup' || item.mark.type === 'sub') ? label('htmlDisabled') : undefined"
+            :disabled="markDisabled(item.mark.type)"
             @mousedown.prevent
             @click="emit('action', { kind: 'format', type: item.mark.type })"
           >
@@ -69,6 +74,14 @@
               v-if="item.mark.type === 'link'"
               aria-hidden="true"
             />
+            <span
+              v-else-if="item.mark.type === 'sup'"
+              aria-hidden="true"
+            >x<sup>2</sup></span>
+            <span
+              v-else-if="item.mark.type === 'sub'"
+              aria-hidden="true"
+            >x<sub>2</sub></span>
             <span
               v-else
               aria-hidden="true"
@@ -81,7 +94,7 @@
             :aria-label="label('symbols')"
             :aria-expanded="symbolsOpen"
             :aria-controls="symbolsOpen ? paletteId : undefined"
-            :disabled="!state?.symbols"
+            :disabled="!displayState?.symbols"
             @mousedown.prevent
             @click="toggleSymbolsPalette"
           >
@@ -112,7 +125,7 @@
             :title="htmlEnabled ? label('colors') : label('htmlDisabled')"
             :aria-expanded="paletteOpen"
             :aria-controls="paletteOpen ? paletteId : undefined"
-            :disabled="!htmlEnabled || !state?.styles"
+            :disabled="!htmlEnabled || !displayState?.styles"
             @mousedown.prevent
             @click="toggleColorPalette"
           >
@@ -124,7 +137,8 @@
           </button>
           <toolbar-font-controls
             v-else-if="item.id === 'font' && expanded"
-            :styles="state?.styles"
+            :document-id="documentId"
+            :styles="displayState?.styles"
             :html-enabled="htmlEnabled"
             @close-family="restoreFontSelection"
             @change="(property, value) => emit('action', { kind: 'style', property, value })"
@@ -132,8 +146,8 @@
           <button
             v-else-if="item.block"
             type="button"
-            :disabled="!state?.blockTypes.includes(item.block[0])"
-            :aria-pressed="state?.block === item.block[0]"
+            :disabled="!displayState?.blockTypes.includes(item.block[0])"
+            :aria-pressed="displayState?.block === item.block[0]"
             @mousedown.prevent
             @click="emit('action', { kind: 'block', type: item.block[0] })"
           >
@@ -211,19 +225,22 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { ArrowDown, ArrowUp, Link, Rank } from '@element-plus/icons-vue'
 import { COLOR_SECTIONS, type InlineStyleProperty } from '@muyajs/core'
 import { t } from '@/i18n'
 import { usePreferencesStore } from '@/store/preferences'
 import { normalizeToolbarItems } from '@shared/preferences/toolbar'
 import { toolbarBlockTypes, type ToolbarAction, type ToolbarState } from './formatToolbarCommands'
-import SymbolPalette from './symbolPalette.vue'
 import ToolbarCustomizer from './toolbarCustomizer.vue'
 import ToolbarFontControls from './toolbarFontControls.vue'
 
+const SymbolPalette = defineAsyncComponent(() => import('./symbolPalette.vue'))
+
 const props = defineProps<{
+  documentId?: string
   expanded: boolean
+  composing: boolean
   htmlEnabled: boolean
   state: ToolbarState | null
 }>()
@@ -231,6 +248,18 @@ const emit = defineEmits<{
   'update:expanded': [expanded: boolean]
   action: [action: ToolbarAction]
 }>()
+
+// 组合输入期间旧选区仅用于显示，不能用于执行命令。
+const formatting = computed<{ id?: string; state: ToolbarState | null }>(previous => ({
+  id: props.documentId,
+  state: props.composing ? (previous?.id === props.documentId ? previous?.state ?? null : null) : props.state
+}))
+const displayState = computed(() => formatting.value.state)
+function guardComposition(event: MouseEvent) {
+  if (!props.composing) return
+  event.preventDefault()
+  event.stopPropagation()
+}
 
 const toolbarId = useId()
 const paletteId = useId()
@@ -252,8 +281,15 @@ const marks = [
   { type: 'strong', symbol: 'B', label: 'menu.format.bold' },
   { type: 'em', symbol: 'I', label: 'menu.format.italic' },
   { type: 'del', symbol: 'S', label: 'menu.format.strikethrough' },
+  { type: 'sup', label: 'menu.format.superscript' },
+  { type: 'sub', label: 'menu.format.subscript' },
   { type: 'link', label: 'menu.format.hyperlink' }
 ] as const
+function markDisabled(type: string) {
+  if (type === 'link') return !displayState.value?.link
+  if (type === 'sup' || type === 'sub') return !props.htmlEnabled || !displayState.value?.script
+  return !displayState.value?.inline
+}
 const commands = computed(() => normalizeToolbarItems(preferencesStore.topFormatToolbarItems).map(id => ({
   id,
   mark: marks.find(mark => mark.type === id),
@@ -262,6 +298,11 @@ const commands = computed(() => normalizeToolbarItems(preferencesStore.topFormat
 watch(commands, () => {
   paletteOpen.value = false
   symbolsOpen.value = false
+})
+watch(() => props.documentId, () => {
+  paletteOpen.value = false
+  symbolsOpen.value = false
+  clearEditorSelection()
 })
 const readValue = (event: Event) => (event.target as HTMLSelectElement).value
 const colorProperty = (type: 'color' | 'bg_color') => type === 'color' ? 'color' : 'background-color'
@@ -304,7 +345,7 @@ function chooseColor(property: InlineStyleProperty, value: string | null) {
 }
 
 function displayColor(property: InlineStyleProperty) {
-  const value = props.state?.styles?.[property]
+  const value = displayState.value?.styles?.[property]
   return value === 'mixed' ? undefined : value ?? undefined
 }
 
@@ -541,6 +582,23 @@ onBeforeUnmount(() => {
 }
 .mark-del {
   text-decoration: line-through;
+}
+.mark-sup span,
+.mark-sub span {
+  line-height: 1;
+}
+.mark-sup sup,
+.mark-sub sub {
+  position: relative;
+  font-size: 0.72em;
+  line-height: 0;
+  vertical-align: baseline;
+}
+.mark-sup sup {
+  top: -0.45em;
+}
+.mark-sub sub {
+  bottom: -0.25em;
 }
 .top-format-color span {
   padding: 0 2px;

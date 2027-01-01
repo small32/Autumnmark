@@ -81,7 +81,7 @@ const choices = computed(() => [...items.value, ...toolbarItems.filter(id => !it
 const label = (key: string) => t('preferences.editor.layout.formatToolbar.' + key)
 const names: Record<string, string> = {
   strong: 'menu.format.bold', em: 'menu.format.italic', del: 'menu.format.strikethrough',
-  link: 'menu.format.hyperlink'
+  sup: 'menu.format.superscript', sub: 'menu.format.subscript', link: 'menu.format.hyperlink'
 }
 
 function title(id: string) {
