@@ -222,6 +222,15 @@ export class CompactBlocks {
         toggleContainer(viewport)?.querySelector(':scope > .mu-compact-toggle')?.remove();
     }
 
+    expand(viewport: HTMLElement): void {
+        if (!this._bodies.has(viewport))
+            return;
+        viewport.classList.add('mu-compact-expanded');
+        const button = toggleContainer(viewport)?.querySelector<HTMLButtonElement>(':scope > .mu-compact-toggle');
+        if (button)
+            this._updateButton(viewport, button);
+    }
+
     expandedPaths(): string[] {
         const paths: string[] = [];
         for (const viewport of this._bodies.keys()) {

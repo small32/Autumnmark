@@ -1,3 +1,5 @@
+@import url('./pictureFlow.css');
+
 @font-face {
     font-weight: 400;
     font-family: 'Noto Music';
@@ -226,14 +228,19 @@
     overflow-wrap: anywhere;
 }
 
+.markdown-body img[data-align='left'] {
+    display: block;
+    margin: 0.5rem auto 0.5rem 0;
+}
+
 .markdown-body img[data-align='center'] {
     display: block;
-    margin: 0 auto;
+    margin: 0.5rem auto;
 }
 
 .markdown-body img[data-align='right'] {
     display: block;
-    margin: 0 0 0 auto;
+    margin: 0.5rem 0 0.5rem auto;
 }
 
 .markdown-body img[width='100%'] {

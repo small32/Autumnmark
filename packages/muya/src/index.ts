@@ -9,6 +9,8 @@ export type { ILocale } from './i18n/types';
 export { headingLinkAt } from './inline/headingLink';
 
 export { embeddedPictureSize } from './inline/imageDimensions';
+export { imageLayoutAt } from './inline/imageLayoutTarget';
+export type { IImageLayoutMenu } from './inline/imageLayoutTarget';
 export { linkedImageAt } from './inline/linkedImage';
 export { getReferenceDefinitionParagraphs } from './inline/referenceDefinitions';
 export { de, en, es, fr, it, ja, ko, nl, pt, ru, tr, zhCN, zhTW } from './locales';

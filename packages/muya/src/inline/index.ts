@@ -6,6 +6,7 @@ import type { IHighlight, Labels, Token } from './model/types';
 import { prepareReadingLinks } from '../editor/readOnly';
 import { isImageToken } from '../utils/image';
 import logger from '../utils/logger';
+import { applyPictureFlow } from '../utils/pictureFlow';
 import { InlineBlankEditor } from './blankEditor';
 import { projectEmbeddedImages } from './embeddedImages';
 import { tokenizer } from './lexer';
@@ -138,10 +139,14 @@ class InlineEngine {
             ? { block: view, anchor: { offset: projection.offset(renderCursor.anchor.offset) }, focus: { offset: projection.offset(renderCursor.focus.offset) } }
             : renderCursor;
         const html = this.renderer.output(tokens, view, caret);
-        const standalone = block.blockName === 'paragraph.content' && isStandaloneImage(tokens, projection?.isImageMarker);
+        const singlePicture = block.blockName === 'paragraph.content' && isStandaloneImage(tokens, projection?.isImageMarker);
+        const hasLayout = /data-am-layout\s*=/i.test(block.text);
+        const standalone = singlePicture && !hasLayout;
         domNode!.innerHTML = standalone ? `<span class="mu-compact-image-body">${html}</span>` : html;
         projection?.mount(domNode!, true);
         if (block.blockName === 'paragraph.content') {
+            if (hasLayout)
+                applyPictureFlow(domNode!);
             this.muya.editor.compactBlocks.track(domNode!, standalone ? domNode!.firstElementChild as HTMLElement : null);
         }
 

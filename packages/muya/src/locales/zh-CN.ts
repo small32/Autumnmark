@@ -129,6 +129,11 @@ export const zhCN = {
         'HTML': 'HTML',
         'Rich Text': '富文本',
         // imageToolbar
+        'Image layout': '图片排版',
+        'Image left, text right': '图左文右',
+        'Image right, text left': '图右文左',
+        'Place the image at the start of a paragraph to wrap text': '将图片放在段首即可环绕文字',
+        'Not enough room to wrap text': '空间不足，图片独占一行',
         'Same width': '等宽',
         'Same height': '等高',
         'Embedded in this document': '已内嵌到文档',

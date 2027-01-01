@@ -117,6 +117,22 @@ describe('softLineBreak renderer — softNewlineAsSpace', () => {
 });
 
 describe('soft break whitespace and source offsets (#5981)', () => {
+    it('lets the trailing space occupy the second line without a block-level break', () => {
+        const source = 'foo\n ';
+        const token = tokenizer(source)[1];
+        if (token.type !== 'soft_line_break')
+            throw new Error('Expected a soft break');
+        expect(token.isAtEnd).toBe(true);
+        const renderer = asRenderer({
+            environment: { softNewlineAsSpace: false },
+            getClassName: () => CLASS_NAMES.MU_GRAY,
+            highlight,
+        });
+        const nodes = softLineBreak.call(renderer, { h, token, cursor: {}, block: { text: source } as Format });
+        expect(getSelector(nodes)).not.toContain(CLASS_NAMES.MU_LINE_END);
+        expect(nodes).toHaveLength(2);
+    });
+
     it.each([false, true])('retains ignored whitespace and search highlights (active: %j)', (active) => {
         const source = 'foo \n \tbar';
         const token = tokenizer(source, { highlights: [{ start: 3, end: 7, active: true }] })[1];

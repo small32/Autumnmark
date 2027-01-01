@@ -95,8 +95,17 @@ export function getUrlPaste(clipboard: Clipboard, block: Content, text: string, 
     const label = escapeLabel(tokens, block.text, start, end);
     // Escaping delimiters keeps URL parentheses and backslashes out of Markdown syntax.
     const destination = escapeLinkAttribute(url).replace(/[()]/g, '\\$&').replace(/\|/g, '%7C');
-    const link = `[${label}](${destination})`;
-    return { start, end, link, selection: createTextSelectionState(cursor.anchor, cursor.focus) };
+    // 避免前缀把新链接变成图片或转义掉左方括号。
+    const bang = block.text[start - 1] === '!';
+    const edge = bang ? start - 1 : start;
+    let i = edge;
+    while (i > 0 && block.text[i - 1] === '\\')
+        i--;
+    const escaped = (edge - i) % 2 === 1;
+    const protect = bang && !escaped;
+    const prefix = protect ? '\\!' : !bang && escaped ? '\\' : '';
+    const link = `${prefix}[${label}](${destination})`;
+    return { start: protect ? edge : start, end, link, selection: createTextSelectionState(cursor.anchor, cursor.focus) };
 }
 
 export function pasteUrl(clipboard: Clipboard, block: Content, data: IUrlPaste): void {

@@ -116,7 +116,7 @@
         cursor: zoom-in;
     }
 
-    .mu-compact-limited > .mu-compact-image-body .mu-embedded-image {
+    .mu-compact-limited > .mu-compact-image-body .mu-embedded-image:not([data-align]) {
         display: flex;
         flex-direction: column;
         align-items: center;

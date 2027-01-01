@@ -124,6 +124,11 @@ export const nl = {
         'HTML': 'HTML',
         'Rich Text': 'Opgemaakte tekst',
         // imageToolbar
+        'Image layout': 'Afbeeldingsindeling',
+        'Image left, text right': 'Afbeelding links, tekst rechts',
+        'Image right, text left': 'Afbeelding rechts, tekst links',
+        'Place the image at the start of a paragraph to wrap text': 'Plaats de afbeelding aan het begin van de alinea voor tekstomloop',
+        'Not enough room to wrap text': 'Te weinig ruimte voor tekstomloop',
         'Same width': 'Gelijke breedte',
         'Same height': 'Gelijke hoogte',
         'Embedded in this document': 'Ingesloten in dit document',

@@ -526,6 +526,8 @@ export class FoldBlocks {
         }
         for (const group of this._groups.values())
             this._resizeObserver?.unobserve(group.header);
+        for (const element of this._indented)
+            this._resizeObserver?.unobserve(element);
         const exported: IFoldBlocksSessionState = {
             groups: this._groups,
             hidden: this._hidden,
@@ -548,6 +550,8 @@ export class FoldBlocks {
         }
         for (const group of this._groups.values())
             this._resizeObserver?.unobserve(group.header);
+        for (const element of this._indented)
+            this._resizeObserver?.unobserve(element);
         this._groups = state.groups;
         this._hidden = state.hidden;
         this._hiddenBody = state.hiddenBody;
@@ -555,6 +559,8 @@ export class FoldBlocks {
         this._indented = state.indented;
         for (const group of this._groups.values())
             this._resizeObserver?.observe(group.header);
+        for (const element of this._indented)
+            this._resizeObserver?.observe(element);
         this._muya.editor.scrollPage?.domNode?.classList.toggle('mu-has-fold-blocks', this.hasGroups);
         if (this.hasGroups)
             this._scheduleLayout();

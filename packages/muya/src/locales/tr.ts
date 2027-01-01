@@ -129,6 +129,11 @@ export const tr = {
         'HTML': 'HTML',
         'Rich Text': 'Zengin Metin',
         // imageToolbar
+        'Image layout': 'Resim düzeni',
+        'Image left, text right': 'Resim solda, metin sağda',
+        'Image right, text left': 'Resim sağda, metin solda',
+        'Place the image at the start of a paragraph to wrap text': 'Metni kaydırmak için resmi paragrafın başına yerleştirin',
+        'Not enough room to wrap text': 'Metni kaydırmak için yeterli alan yok',
         'Same width': 'Aynı genişlik',
         'Same height': 'Aynı yükseklik',
         'Embedded in this document': 'Bu belgeye gömülü',

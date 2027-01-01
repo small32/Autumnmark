@@ -10,6 +10,7 @@ import loadRenderer from '../utils/diagram';
 import { renderMermaid } from '../utils/diagram/mermaid';
 
 import { getHighlightHtmlAsync } from '../utils/marked/getHighlightHtml';
+import { prepareExportPictures } from '../utils/pictureFlow';
 import { sanitizeExportHtml } from '../utils/sanitizeExportHtml';
 import { uniqueHeadingSlug } from '../utils/slug';
 import { transformFootnotes } from './transformFootnotes';
@@ -217,6 +218,7 @@ export class MarkdownToHtml {
             = document.createElement('div'));
         exportContainer.classList.add('mu-render-container');
         exportContainer.innerHTML = html;
+        prepareExportPictures(exportContainer);
         document.body.appendChild(exportContainer);
 
         let result: string;

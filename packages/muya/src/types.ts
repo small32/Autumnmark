@@ -92,6 +92,8 @@ export interface IMuyaOptions {
      */
     clipboardText?: () => Promise<string>;
     clipboardWriteText?: (text: string) => Promise<boolean>;
+    /** 跨页代码块需返回全文；undefined 允许复制本地内容，null 表示拒绝复制截断内容。 */
+    resolveCodeBlockText?: (codeBlock: HTMLElement) => Promise<string | null> | string | null | undefined;
     /** Stable document identity, including unsaved tabs, for preserving copied image references. */
     documentId?: () => string;
     /** Called after the copy event commits its text/HTML fallback to the OS clipboard. */

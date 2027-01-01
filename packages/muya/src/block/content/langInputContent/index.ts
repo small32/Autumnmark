@@ -5,7 +5,7 @@ import type CodeBlock from '../../commonMark/codeBlock';
 import { CLASS_NAMES } from '../../../config';
 import { projectEmbeddedImages } from '../../../inline/embeddedImages';
 import { getTextContent } from '../../../selection/dom';
-import { firstWordOfInfo } from '../../../utils';
+import { firstWordOfInfo, isInputEvent } from '../../../utils';
 import { createDiagramState, diagramTypeOfLang } from '../../../utils/diagram/fence';
 import Content from '../../base/content';
 import { ScrollPage } from '../../scrollPage';
@@ -41,20 +41,34 @@ class LangInputContent extends Content {
     }
 
     private _updateLanguage(lang: string) {
-        const { start, end } = this.getCursor()!;
-        this.text = lang;
-        this.parent!.lang = lang;
-        const startOffset = Math.min(lang.length, start.offset);
-        const endOffset = Math.min(lang.length, end.offset);
-        this.setCursor(startOffset, endOffset, true);
-        this.muya.eventCenter.emit('content-change', { block: this });
+        const changed = lang !== this.text;
+        // 取消输入后只清除遮挡提示的 <br>，写入 parent.lang 会把缩进代码块转成围栏。
+        if (!changed && (lang !== '' || !this.domNode!.hasChildNodes()))
+            return;
+
+        const cursor = this.getCursor();
+        if (changed) {
+            this.text = lang;
+            this.parent!.lang = lang;
+        }
+        if (cursor)
+            this.setCursor(cursor.start.offset, cursor.end.offset, true);
+        else
+            this.update();
+        if (changed)
+            this.muya.eventCenter.emit('content-change', { block: this });
     }
 
     updateLanguage(lang: string): void {
         this._updateLanguage(lang);
     }
 
-    override inputHandler() {
+    override inputHandler(event?: Event) {
+        if (this.isComposed || (event && isInputEvent(event)
+            && (event.isComposing || event.inputType === 'historyUndo' || event.inputType === 'historyRedo'))) {
+            return;
+        }
+
         const textContent = getTextContent(this.domNode!, [CLASS_NAMES.MU_TRAILING_BREAK]);
         // Keep info-string attributes when editing; highlighting derives the first word elsewhere.
         this._updateLanguage(textContent);

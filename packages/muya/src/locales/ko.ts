@@ -129,6 +129,11 @@ export const ko = {
         'HTML': 'HTML',
         'Rich Text': '서식 있는 텍스트',
         // imageToolbar
+        'Image layout': '이미지 배치',
+        'Image left, text right': '왼쪽 이미지, 오른쪽 텍스트',
+        'Image right, text left': '오른쪽 이미지, 왼쪽 텍스트',
+        'Place the image at the start of a paragraph to wrap text': '텍스트를 둘러싸려면 이미지를 단락 시작 부분에 배치하세요',
+        'Not enough room to wrap text': '텍스트를 둘러쌀 공간이 부족합니다',
         'Same width': '같은 너비',
         'Same height': '같은 높이',
         'Embedded in this document': '이 문서에 포함됨',

@@ -105,4 +105,39 @@ describe('code-block copy button', () => {
 
         expect(mousedown.defaultPrevented).toBe(true);
     });
+
+    it('uses resolveCodeBlockText when provided and reports failure without writing truncated text on null', async () => {
+        vi.useFakeTimers();
+        const writer = vi.fn().mockResolvedValue(true);
+        const resolver = vi.fn().mockResolvedValue('full line 1\nfull line 2\nfull line 3\nfull line 4');
+        const muya = bootMuya(THREE_LINE_FENCE, { clipboardWriteText: writer, resolveCodeBlockText: resolver });
+
+        const block = muya.domNode.querySelector<HTMLElement>('.mu-code-block')!;
+        const button = muya.domNode.querySelector<HTMLButtonElement>('.mu-code-copy')!;
+        button.click();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(resolver).toHaveBeenCalledWith(block);
+        expect(writer).toHaveBeenCalledWith('full line 1\nfull line 2\nfull line 3\nfull line 4');
+        expect(button.classList.contains('mu-copy-success')).toBe(true);
+
+        writer.mockClear();
+        resolver.mockResolvedValueOnce(null);
+        button.click();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(writer).not.toHaveBeenCalled();
+        expect(button.getAttribute('aria-label')).toBe(muya.i18n.t('Copy failed'));
+
+        resolver.mockRejectedValueOnce(new Error('Read failed'));
+        button.click();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(writer).not.toHaveBeenCalled();
+
+        resolver.mockReturnValueOnce(undefined);
+        button.click();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(writer).toHaveBeenCalledWith('const a = 1\nconst b = 2\nconst c = 3');
+    });
 });

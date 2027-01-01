@@ -14,6 +14,7 @@ import fancyListsHtmlExtension from './extensions/fancyListsHtml';
 import foldBlocksExtension from './extensions/foldBlocks';
 import footnoteExtension from './extensions/footnote';
 import githubAlertsExtension from './extensions/githubAlerts';
+import imageLayoutExtension from './extensions/imageLayout';
 import inlineDelimitersExtension from './extensions/inlineDelimiters';
 import inlineDiffExtension from './extensions/inlineDiff';
 import markExtension from './extensions/mark';
@@ -80,6 +81,7 @@ function prepareRender(src: string, options: THighlightOptions, highlighter: Mar
     const marked = new Marked(highlighter, foldBlocksExtension(), referenceDefinitionTabs());
     marked.use(codeFenceAnnotationsExtension());
     marked.use(tableLayoutExtension());
+    marked.use(imageLayoutExtension());
 
     marked.use({
         walkTokens: walkTokens({ texMathDollars, texMathGfm }),

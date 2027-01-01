@@ -119,6 +119,18 @@ describe('paste URL over selected text (#2029)', () => {
         expect(await paste(muya, contentBlocks(muya)[0], start, end, 'https://home.com')).toBe(expected);
     });
 
+    it.each([
+        ['Hello!', 'Hello\\!'],
+        ['Hello\\!', 'Hello\\!'],
+        ['Hello\\\\!', 'Hello\\\\\\!'],
+        ['Hello\\', 'Hello\\\\'],
+        ['Hello\\\\', 'Hello\\\\'],
+    ])('keeps a text link after %s', async (prefix, expected) => {
+        const muya = bootMuya(`${prefix}Docs\n`);
+        expect(await paste(muya, contentBlocks(muya)[0], prefix.length, prefix.length + 4, 'https://home.com'))
+            .toBe(`${expected}[Docs](https://home.com)\n`);
+    });
+
     it('uses the original label even with rich clipboard HTML', async () => {
         const muya = bootMuya('foo bar foo\n');
         stubSelection(muya, contentBlocks(muya)[0], 7, 4);

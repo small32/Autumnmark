@@ -182,9 +182,17 @@ describe('autoPair — 701fb9ae soft-line preservation (in-block branches)', () 
         // Without this branch the browser may collapse the trailing
         // soft-line and leave textContent='ax'. autoPair should restore
         // the `\n` and place the caret after the new char.
-        const { text } = invokeAutoPair(fakeThis, event, 'ax', 2);
+        const { text, needRender } = invokeAutoPair(fakeThis, event, 'ax', 2);
 
         expect(text).toBe('a\nx');
+        expect(needRender).toBe(true);
+    });
+
+    it('only requests a repaint for a space when the browser dropped the newline', () => {
+        const fakeThis = makeFakeThis('a\n', 2);
+        const event = makeInputEvent('insertText', ' ');
+        expect(invokeAutoPair(fakeThis, event, 'a ', 2)).toEqual({ text: 'a\n ', needRender: true });
+        expect(invokeAutoPair(fakeThis, event, 'a\n ', 3)).toEqual({ text: 'a\n ', needRender: false });
     });
 });
 

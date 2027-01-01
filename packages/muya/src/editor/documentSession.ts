@@ -24,6 +24,8 @@ import { prepareReadingLinks } from './readOnly';
 export const DEFAULT_MAX_RETAINED_SESSIONS = 8;
 export const DEFAULT_MAX_RETAINED_BLOCKS = 8000;
 export const DEFAULT_MAX_RETAINED_CHARS = 1_500_000;
+// Oversized snapshots are useful for adjacent tabs but cannot fit the DOM budget.
+const MAX_STATE_ONLY_SESSIONS = 2;
 
 export interface IDocumentPoolLimits {
     maxSessions?: number;
@@ -61,6 +63,8 @@ export interface IPrewarmDocumentOptions {
     context: IDocumentContext;
     readOnly: boolean;
     parsedMarkdown?: IParsedMarkdown;
+    /** The caller owns cancellation if the pending click never commits. */
+    keepOversizedForActivation?: boolean;
     onEvict?: (id: string, history: ISerializedHistory) => void;
 }
 
@@ -79,6 +83,7 @@ interface IPreparedDocument {
 interface IDetachedPreparation {
     options: IPrewarmDocumentOptions;
     generation: number;
+    readonly ready: boolean;
     task: IIdleDocumentPrewarm;
     take: () => { prepared: IPreparedDocument; next: number };
     cancel: () => void;
@@ -243,12 +248,14 @@ export class DocumentSessionPool {
     }
 
     canActivateRetained(options: Pick<IActivateDocumentOptions, 'id' | 'markdown' | 'context' | 'readOnly'>): boolean {
+        const pending = this._activationPreparation;
+        if (pending?.ready && this._matchesPreparation(pending, options))
+            return true;
         const { id, markdown, context, readOnly } = options;
         const session = this._sessions.get(id);
         return !!session
             && session.highlightedBlocks.size === 0
             && session.readOnly === readOnly
-            && this._muya.isReadOnly === readOnly
             && this.hasRetained(id, markdown, context.pathname, context.dirname ?? '');
     }
 
@@ -335,21 +342,31 @@ export class DocumentSessionPool {
     }
 
     private _enforceBudget(excludeId: string, onEvict?: (id: string, history: ISerializedHistory) => void): void {
+        let stateOnly = 0;
         let totalSessions = 0;
         let totalBlocks = 0;
         let totalChars = 0;
         for (const session of this._sessions.values()) {
-            if (!session.scrollPage)
+            if (!session.scrollPage) {
+                stateOnly++;
                 continue;
+            }
             totalSessions++;
             totalBlocks += session.blockCount;
             totalChars += session.charCount;
         }
 
         for (const [id, session] of this._sessions) {
+            if (id === excludeId)
+                continue;
+            if (!session.scrollPage) {
+                if (stateOnly > MAX_STATE_ONLY_SESSIONS) {
+                    stateOnly--;
+                    this.evict(id, onEvict);
+                }
+                continue;
+            }
             if (totalSessions <= this._maxSessions && totalBlocks <= this._maxBlocks && totalChars <= this._maxChars)
-                break;
-            if (id === excludeId || !session.scrollPage)
                 continue;
             totalSessions--;
             totalBlocks -= session.blockCount;
@@ -615,11 +632,12 @@ export class DocumentSessionPool {
         const state = this._cachedDocumentState(options.id, options.markdown)
             ?? this._receivedDocumentState(options)
             ?? editor.jsonState.markdownToState(options.markdown);
-        if (!forActivation && (countStateBlocks(state) > this._maxBlocks || options.markdown.length > this._maxChars)) {
+        const oversized = !forActivation && (options.markdown.length > this._maxChars || countStateBlocks(state) > this._maxBlocks);
+        if (oversized && !options.keepOversizedForActivation) {
             this._prewarm(options, undefined, state);
             return null;
         }
-        const slot = forActivation ? '_activationPreparation' : '_idlePreparation';
+        const slot = forActivation || oversized ? '_activationPreparation' : '_idlePreparation';
         this[slot]?.cancel();
         const prepared: IPreparedDocument = {
             state,
@@ -679,6 +697,7 @@ export class DocumentSessionPool {
         preparation = {
             options,
             generation,
+            get ready() { return next === state.length; },
             task,
             take: () => {
                 release();
@@ -797,6 +816,7 @@ export class DocumentSessionPool {
             disposeScrollPageResources(prepared?.page);
             if (existing?.scrollPage)
                 disposeScrollPageResources(existing.scrollPage);
+            this._sessions.delete(id);
             this._sessions.set(id, {
                 id,
                 context,
@@ -817,6 +837,7 @@ export class DocumentSessionPool {
                 charCount,
                 needsLayoutRefresh: false,
             });
+            this._enforceBudget(id, onEvict);
             return true;
         }
 

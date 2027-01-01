@@ -129,6 +129,11 @@ export const it = {
         'HTML': 'HTML',
         'Rich Text': 'RTF',
         // imageToolbar
+        'Image layout': 'Disposizione immagine',
+        'Image left, text right': 'Immagine a sinistra, testo a destra',
+        'Image right, text left': 'Immagine a destra, testo a sinistra',
+        'Place the image at the start of a paragraph to wrap text': 'Posiziona l’immagine a inizio paragrafo per far scorrere il testo a lato',
+        'Not enough room to wrap text': 'Spazio insufficiente per il testo a lato',
         'Same width': 'Stessa larghezza',
         'Same height': 'Stessa altezza',
         'Embedded in this document': 'Incorporata nel documento',

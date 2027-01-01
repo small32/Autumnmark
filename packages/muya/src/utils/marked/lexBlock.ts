@@ -5,6 +5,7 @@ import compatibleTaskList from './compatibleTaskList';
 import fancyListsExtension, { endListItemsAtFancyMarkers } from './extensions/fancyLists';
 import footnoteExtension from './extensions/footnote';
 import githubAlertsExtension, { normalizeGithubAlertTokens } from './extensions/githubAlerts';
+import imageLayoutExtension from './extensions/imageLayout';
 import mathExtension, { doubleBackslashMathExtension, gfmMathExtension, singleBackslashMathExtension } from './extensions/math';
 import multilineBlockquoteExtension from './extensions/multilineBlockquote';
 import referenceDefinitionTabs from './extensions/referenceDefinitionTabs';
@@ -35,7 +36,7 @@ function getMarkedInstance(options: ILexOption): Marked {
     if (cached)
         return cached;
 
-    const m = new Marked(referenceDefinitionTabs(), tableLayoutExtension());
+    const m = new Marked(referenceDefinitionTabs(), tableLayoutExtension(), imageLayoutExtension());
 
     if (options.texMathDollars) {
         m.use(

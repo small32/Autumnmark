@@ -52,6 +52,7 @@ import { toListDelimiter } from './utils/listMarker';
 import './assets/styles/blockSyntax.css';
 import './assets/styles/index.css';
 import './assets/styles/inlineSyntax.css';
+import './assets/styles/pictureFlow.css';
 import './assets/styles/githubAlerts.css';
 import './assets/styles/contentTabs.css';
 import './assets/styles/compactBlocks.css';

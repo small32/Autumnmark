@@ -129,6 +129,11 @@ export const ru = {
         'HTML': 'HTML',
         'Rich Text': 'С форматированием',
         // imageToolbar
+        'Image layout': 'Размещение изображения',
+        'Image left, text right': 'Изображение слева, текст справа',
+        'Image right, text left': 'Изображение справа, текст слева',
+        'Place the image at the start of a paragraph to wrap text': 'Поместите изображение в начало абзаца для обтекания текстом',
+        'Not enough room to wrap text': 'Недостаточно места для обтекания текстом',
         'Same width': 'Та же ширина',
         'Same height': 'Та же высота',
         'Embedded in this document': 'Встроено в документ',

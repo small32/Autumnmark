@@ -9,6 +9,7 @@ import { PagePreviews } from '../../editor/pagePreviews';
 import { ChangeSource } from '../../types';
 import { deepClone, isHTMLElement, isMouseEvent } from '../../utils';
 import logger from '../../utils/logger';
+import { watchWrappedParagraphs } from '../../utils/pictureFlow';
 import ListBlock from '../base/list';
 import Parent from '../base/parent';
 import { refreshFoldVisibility } from '../folding';
@@ -51,6 +52,7 @@ export class ScrollPage extends Parent {
     private _blurFocus: IBlurFocus = { blur: null, focus: null };
     private _clickEventId = '';
     private _retainedLayoutKey: string | null = null;
+    private _wrapObserver?: MutationObserver;
     private _estimatedOffscreenLayout = false;
     private _viewportLayoutBuffer: ViewportLayoutBuffer | null = null;
 
@@ -111,6 +113,8 @@ export class ScrollPage extends Parent {
             this._estimatedOffscreenLayout = true;
         if (measureBlocks)
             this._saveBlockHeights(root);
+        this._wrapObserver?.disconnect();
+        this._wrapObserver = watchWrappedParagraphs(root);
         root.classList.add('mu-defer-block-layout');
         if (this._estimatedOffscreenLayout)
             root.classList.add('mu-estimated-block-layout');
@@ -170,6 +174,8 @@ export class ScrollPage extends Parent {
         this._estimatedOffscreenLayout = false;
         this._viewportLayoutBuffer?.stop();
         this._viewportLayoutBuffer = null;
+        this._wrapObserver?.disconnect();
+        this._wrapObserver = undefined;
         this.domNode?.classList.remove('mu-defer-block-layout', 'mu-estimated-block-layout');
     }
 
@@ -220,7 +226,7 @@ export class ScrollPage extends Parent {
     }
 
     disposeDetachedResources(): void {
-        this._viewportLayoutBuffer?.stop();
+        this._clearOffscreenLayout();
         this.previewScope?.dispose();
         this.muya.eventCenter.detachDOMEvent(this._clickEventId);
         this._clickEventId = '';

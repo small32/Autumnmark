@@ -1,7 +1,10 @@
 import type { Filter, Node } from 'turndown';
 import * as turndownPluginGfm from 'joplin-turndown-plugin-gfm';
 import TurndownService from 'turndown';
+import { validDimension } from '../../inline/parser/htmlAttributes';
 import { identity, isHTMLElement, isHTMLInputElement } from '../../utils';
+import { imageToHtml } from '../image';
+import { imageLayout, layoutAttributes } from '../imageLayout';
 
 const DEFAULT_KEEPS: Filter = ['u', 'mark', 'ruby', 'rt', 'sub', 'sup'];
 
@@ -131,6 +134,29 @@ export function usePluginsAddRules(turndownService: TurndownService) {
     const { strikethrough, tables } = turndownPluginGfm;
     turndownService.use(strikethrough);
     turndownService.use(tables);
+
+    turndownService.addRule('positionedImage', {
+        filter(node) {
+            if (node.nodeName !== 'IMG' || !node.getAttribute('src')?.trim())
+                return false;
+            const layout = imageLayout({ 'data-align': node.getAttribute('data-align'), 'data-am-layout': node.getAttribute('data-am-layout') });
+            return layout !== 'inline';
+        },
+        replacement(_, node) {
+            if (!isHTMLElement(node))
+                return '';
+            const attrs = Object.fromEntries(Array.from(node.attributes, item => [item.name, item.value]));
+            const { src, alt, title, width, height } = attrs;
+            return imageToHtml({
+                src,
+                alt,
+                title,
+                width: validDimension(width ?? '', true) || undefined,
+                height: validDimension(height ?? '', false) || undefined,
+                ...layoutAttributes(imageLayout(attrs), attrs['data-am-opacity']),
+            });
+        },
+    });
 
     // The GFM plugin accepts a single tilde; Markdown strikethrough requires a double tilde.
     turndownService.addRule('strikethrough', {

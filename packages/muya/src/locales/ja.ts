@@ -129,6 +129,11 @@ export const ja = {
         'HTML': 'HTML',
         'Rich Text': 'リッチテキスト',
         // imageToolbar
+        'Image layout': '画像の配置',
+        'Image left, text right': '画像を左、文字を右に配置',
+        'Image right, text left': '画像を右、文字を左に配置',
+        'Place the image at the start of a paragraph to wrap text': '文字を回り込ませるには画像を段落の先頭に配置してください',
+        'Not enough room to wrap text': '文字を回り込ませる余白がありません',
         'Same width': '同じ幅',
         'Same height': '同じ高さ',
         'Embedded in this document': 'この文書に埋め込み済み',

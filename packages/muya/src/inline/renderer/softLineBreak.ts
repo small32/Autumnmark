@@ -8,16 +8,16 @@ export default function softLineBreak(
     { h, token, block, cursor, outerClass }: ISyntaxRenderOptions & { token: SoftLineBreakToken },
 ) {
     const { start, end } = token.range;
+    const newlineStart = start + token.raw.indexOf(token.lineBreak);
+    const newlineEnd = newlineStart + token.lineBreak.length;
     let selector = `span.${CLASS_NAMES.MU_SOFT_LINE_BREAK}`;
     if (this.environment.softNewlineAsSpace) {
         selector += `.${CLASS_NAMES.MU_SOFT_NEWLINE_AS_SPACE}`;
     }
-    else if (token.isAtEnd) {
+    else if (token.isAtEnd && newlineEnd === end) {
         selector += `.${CLASS_NAMES.MU_LINE_END}`;
     }
 
-    const newlineStart = start + token.raw.indexOf(token.lineBreak);
-    const newlineEnd = newlineStart + token.lineBreak.length;
     const bands = this.lineBreakHighlights(h, token, newlineStart, newlineEnd);
     const nodes = [h(selector, bands.length ? [...bands, token.lineBreak] : token.lineBreak)];
 

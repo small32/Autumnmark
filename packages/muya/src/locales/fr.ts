@@ -129,6 +129,11 @@ export const fr = {
         'HTML': 'HTML',
         'Rich Text': 'Texte riche',
         // imageToolbar
+        'Image layout': 'Disposition de l’image',
+        'Image left, text right': 'Image à gauche, texte à droite',
+        'Image right, text left': 'Image à droite, texte à gauche',
+        'Place the image at the start of a paragraph to wrap text': 'Placer l’image au début du paragraphe pour l’habillage',
+        'Not enough room to wrap text': 'Espace insuffisant pour l’habillage',
         'Same width': 'Même largeur',
         'Same height': 'Même hauteur',
         'Embedded in this document': 'Intégrée à ce document',

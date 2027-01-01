@@ -102,6 +102,34 @@ function commitComposition(content: Format, composed: string): void {
 }
 
 describe('soft line break followed by an IME commit', () => {
+    it.each([
+        { offset: 4, expected: '第一行\n你 ' },
+        { offset: 5, expected: '第一行\n 你' },
+    ])('can compose beside the first space on the second line at offset $offset', ({ offset, expected }) => {
+        const content = firstBlock(bootMuya('第一行\n'));
+        content.setCursor(3, 3);
+        pressShiftEnter(content);
+        expect(content.checkNeedRender()).toBe(false);
+
+        const newline = content.domNode!.querySelector('.mu-soft-line-break')!.firstChild as Text;
+        newline.data = ' ';
+        const selection = document.getSelection()!;
+        selection.collapse(newline, 1);
+        content.inputHandler(new InputEvent('input', { inputType: 'insertText', data: ' ' }));
+        expect(content.domNode!.textContent).toBe('第一行\n ');
+        expect(content.checkNeedRender()).toBe(true);
+
+        content.setCursor(offset, offset);
+        content.composeHandler(new CompositionEvent('compositionstart'));
+        const space = selection.anchorNode as Text;
+        const insertion = selection.anchorOffset;
+        space.insertData(insertion, '你');
+        selection.collapse(space, insertion + 1);
+        content.composeHandler(new CompositionEvent('compositionend', { data: '你' }));
+        expect(content.text).toBe(expected);
+        expect(content.domNode!.textContent).toBe(expected);
+    });
+
     it('keeps the soft line break when the next text is committed by an IME', () => {
         const muya = bootMuya('第一行\n');
         const content = firstBlock(muya);

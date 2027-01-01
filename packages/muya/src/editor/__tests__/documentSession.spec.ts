@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Muya } from '../../muya';
 import { getMarkdownToStateOptions, MarkdownToState } from '../../state/markdownToState';
 import { rewriteMermaidSvgIds } from '../../utils/diagram/mermaid';
+import { DocumentSessionPool } from '../documentSession';
 
 const bootedEditors: Muya[] = [];
 let originalVersion: string | undefined;
@@ -97,6 +98,66 @@ describe('documentSessionPool and tab-switch engine optimizations', () => {
         expect(muya.editor.compactBlocks).toBe(initialCompact);
         expect(muya.editor.foldBlocks).toBe(initialFold);
         expect(muya.editor.contentTabs).toBe(initialContentTabs);
+    });
+
+    it('keeps an oversized pressed page out of the pool and offers it only when fully built', () => {
+        const muya = bootMuya('Live');
+        const pool = new DocumentSessionPool(muya, { maxChars: 8 });
+        pool.bindActive('active', 'Live', { id: 'active' });
+        const target = {
+            id: 'next',
+            context: { id: 'next' },
+            markdown: '# Target\n\nNext paragraph',
+            readOnly: false,
+            keepOversizedForActivation: true,
+        };
+        const task = pool.createIdlePrewarm(target)!;
+        expect(task.advance(() => 0)).toBe(false);
+        expect(pool.canActivateRetained(target)).toBe(false);
+        expect(task.advance(() => 20)).toBe(true);
+        expect(pool.hasRetained(target.id, target.markdown)).toBe(false);
+        expect(pool.canActivateRetained(target)).toBe(true);
+        expect(pool.canActivateRetained({ ...target, markdown: 'Changed' })).toBe(false);
+        expect(pool.canActivateRetained({ ...target, readOnly: true })).toBe(false);
+        expect(muya.getMarkdown().trim()).toBe('Live');
+        task.cancel();
+        expect(pool.canActivateRetained(target)).toBe(false);
+        pool.dispose();
+    });
+
+    it('can attach a retained reading tab while leaving an editable document', () => {
+        const muya = bootMuya('Live');
+        muya.bindActiveDocument('active', 'Live', { id: 'active' });
+        const target = { id: 'next', context: { id: 'next' }, markdown: '# Heading', readOnly: true };
+        muya.prewarmDocument(target);
+        expect(muya.isReadOnly).toBe(false);
+        expect(muya.canActivateRetainedDocument(target)).toBe(true);
+        expect(muya.activateDocument(target).hotHit).toBe(true);
+        expect(muya.isReadOnly).toBe(true);
+    });
+
+    it('bounds state-only snapshots on both prewarm and switch without evicting ordinary tabs', () => {
+        const muya = bootMuya('First document');
+        const pool = new DocumentSessionPool(muya, { maxChars: 8 });
+        const onEvict = vi.fn();
+        const tab = (id: string, markdown = `Large document ${id}`) => ({ id, markdown, context: { id }, readOnly: false, onEvict });
+        pool.bindActive('first', 'First document', { id: 'first' });
+        muya.replaceContent('Edited document');
+        pool.markActiveModified(muya.getMarkdown());
+        const edited = tab('first', muya.getMarkdown());
+        const small = tab('small', 'OK');
+        pool.activate(small);
+        pool.prewarm(tab('second'));
+        expect(pool.requiresDocumentParsing(edited)).toBe(false);
+        pool.prewarm(tab('third'));
+        expect(onEvict).toHaveBeenCalledWith('first', expect.objectContaining({ stack: expect.anything() }));
+        expect(pool.requiresDocumentParsing(edited)).toBe(true);
+        pool.activate(tab('fourth'));
+        pool.activate(tab('fifth'));
+        expect(pool.requiresDocumentParsing(tab('second'))).toBe(true);
+        expect(pool.requiresDocumentParsing(tab('fourth'))).toBe(false);
+        expect(pool.activate(small).hotHit).toBe(true);
+        pool.dispose();
     });
 
     it('isolates per-tab undo stacks and serializes evicted history via onEvict', () => {

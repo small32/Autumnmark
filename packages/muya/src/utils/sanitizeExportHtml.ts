@@ -2,6 +2,7 @@ import type { UponSanitizeAttributeHook, UponSanitizeElementHook } from 'dompuri
 import { EXPORT_DOMPURIFY_CONFIG } from '../config';
 import { addHook, removeHook } from './dompurify';
 import { resolveExportImageSrc } from './fileUrl';
+import { imageLayout, layoutAttributes } from './imageLayout';
 import { sanitize } from './index';
 
 // MathML is removed on export; retain its TeX annotation for accessible and plain-text labels.
@@ -18,6 +19,18 @@ const preserveMathSource: UponSanitizeElementHook = (node) => {
 export function sanitizeExportHtml(html: string, localDirectory?: string, preserveFootnoteIdentifiers = false): string {
     // Resolve Windows drive paths before DOMPurify would reject the drive as a scheme.
     const resolveImageSrc: UponSanitizeAttributeHook = (node, data) => {
+        if (data.attrName === 'data-am-layout' || data.attrName === 'data-am-opacity' || (node.nodeName === 'IMG' && data.attrName === 'data-align')) {
+            if (node.nodeName !== 'IMG') {
+                data.keepAttr = false;
+                return;
+            }
+            const attrs = { 'data-align': node.getAttribute('data-align'), 'data-am-layout': node.getAttribute('data-am-layout') };
+            const value = layoutAttributes(imageLayout(attrs), data.attrValue)[data.attrName];
+            if (value)
+                data.attrValue = value;
+            else
+                data.keepAttr = false;
+        }
         if (node.nodeName === 'IMG' && data.attrName === 'src')
             data.attrValue = resolveExportImageSrc(data.attrValue, localDirectory);
     };

@@ -229,6 +229,11 @@ del.mu-inline-diff-deletion {
     display: block;
 }
 
+/* 行尾空格即使隐藏，也要让 End 键能到达软换行后的最后一行。 */
+.mu-soft-line-break:not(.mu-soft-newline-as-space) + .mu-hide.mu-remove:last-child {
+    white-space: pre-wrap;
+}
+
 /* When softNewlineAsSpace is on, collapse the \n inside a soft break span
    to a space. white-space: normal inside a pre-wrap block causes the inner
    span to ignore the parent's pre-wrap, collapsing the newline to a space. */
@@ -524,7 +529,7 @@ blockquote .mu-hide.mu-math > .mu-math-render {
 
 :is(.mu-inline-image, .mu-embedded-picture):is(.left, .center, .right) {
     display: block;
-    margin: 30px auto 40px;
+    margin: 0.5rem auto;
 }
 
 :is(.mu-inline-image, .mu-embedded-picture).left {

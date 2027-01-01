@@ -1,4 +1,4 @@
-import type { Middleware, Placement, ReferenceElement } from '@floating-ui/dom';
+import type { Middleware, MiddlewareData, Placement, ReferenceElement } from '@floating-ui/dom';
 import type { Muya } from '../../index';
 import type { IBaseOptions } from '../types';
 import type { Ui } from '../ui';
@@ -175,6 +175,19 @@ abstract class BaseFloat {
         return [offset(this.options.offsetOptions), flip(), shift({ padding: 8 })];
     }
 
+    protected startAutoUpdate(
+        reference: ReferenceElement,
+        floatBox: HTMLElement,
+        update: () => void,
+    ): () => void {
+        return autoUpdate(reference, floatBox, update);
+    }
+
+    protected isPositionValid(middlewareData: MiddlewareData): boolean {
+        const constraint = middlewareData[EDITOR_VIEWPORT_MIDDLEWARE_NAME] as IEditorViewportConstraintData | undefined;
+        return !middlewareData.hide?.referenceHidden && !constraint?.clipped;
+    }
+
     // `cb` is a generic "selection made" callback. Concrete floats invoke it
     // with their own argument tuple (e.g. emojiSelector → `(item)`,
     // tableChessboard → `(row, column)`). `never[]` in the contravariant
@@ -199,20 +212,17 @@ abstract class BaseFloat {
         // `unknown[]` so internal call sites can forward arbitrary args.
         this.cb = cb as (...args: unknown[]) => void;
 
-        const cleanup = autoUpdate(reference, floatBox, () => {
+        let pass = 0;
+        const cleanup = this.startAutoUpdate(reference, floatBox, () => {
+            const currentPass = ++pass;
             computePosition(reference, floatBox, {
                 placement,
                 middleware: this.getPositionMiddleware(),
             }).then(({ x, y, middlewareData }) => {
-                // `computePosition` is async: a `hide()` (or a newer `show()`)
-                // can land before this resolves. Applying it then would set
-                // `opacity: 1` on an already-hidden float without restoring
-                // `status`, so the next `hide()` early-returns and the float is
-                // stuck visible. Bail unless this pass is still the active one.
-                if (this._cleanup !== cleanup)
+                // 异步定位可能乱序返回，旧结果不能覆盖新位置或重新显示已关闭的浮层。
+                if (this._cleanup !== cleanup || currentPass !== pass)
                     return;
-                const constraint = middlewareData[EDITOR_VIEWPORT_MIDDLEWARE_NAME] as IEditorViewportConstraintData | undefined;
-                if (middlewareData.hide?.referenceHidden || constraint?.clipped) {
+                if (!this.isPositionValid(middlewareData)) {
                     this.hide();
                     return;
                 }

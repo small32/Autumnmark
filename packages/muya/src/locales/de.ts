@@ -129,6 +129,11 @@ export const de = {
         'HTML': 'HTML',
         'Rich Text': 'Rich Text',
         // imageToolbar
+        'Image layout': 'Bildlayout',
+        'Image left, text right': 'Bild links, Text rechts',
+        'Image right, text left': 'Bild rechts, Text links',
+        'Place the image at the start of a paragraph to wrap text': 'Für Textumfluss das Bild an den Absatzanfang setzen',
+        'Not enough room to wrap text': 'Zu wenig Platz für Textumfluss',
         'Same width': 'Gleiche Breite',
         'Same height': 'Gleiche Höhe',
         'Embedded in this document': 'In dieses Dokument eingebettet',

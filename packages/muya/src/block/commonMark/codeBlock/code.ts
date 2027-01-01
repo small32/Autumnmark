@@ -119,19 +119,37 @@ class Code extends Parent {
                 return;
             }
 
-            if (!codeContent.text)
-                return;
             const button = this.copyButton;
             if (!button)
                 return;
             const writer = this.muya.options.clipboardWriteText;
-            if (!writer) {
-                editor.clipboard.copy(CopyType.COPY_CODE_CONTENT, codeContent.text);
-                return;
+            const label = this.muya.i18n.t('Copy content');
+            const write = (text: string | null) => {
+                if (!text) {
+                    if (writer)
+                        showCopyFeedback(button, false, label, this.muya.i18n);
+                    return;
+                }
+                if (!writer) {
+                    editor.clipboard.copy(CopyType.COPY_CODE_CONTENT, text);
+                    return;
+                }
+                void writer(text).catch(() => false).then((ok) => {
+                    showCopyFeedback(button, ok, label, this.muya.i18n);
+                });
+            };
+            const block = this.parent?.domNode;
+            const resolved = block ? this.muya.options.resolveCodeBlockText?.(block) : undefined;
+            if (resolved === undefined) {
+                if (codeContent.text)
+                    write(codeContent.text);
             }
-            void writer(codeContent.text).catch(() => false).then((ok) => {
-                showCopyFeedback(button, ok, this.muya.i18n.t('Copy content'), this.muya.i18n);
-            });
+            else if (resolved === null || typeof resolved === 'string') {
+                write(resolved);
+            }
+            else {
+                void resolved.then(write, () => write(null));
+            }
         };
 
         const mousedownHandler = (event: Event) => {

@@ -1,4 +1,5 @@
 import { decodeHTMLAttribute } from 'entities';
+import { imageLayout, setLayoutAttributes } from '../../utils/imageLayout';
 
 // selected from https://developer.mozilla.org/en-US/docs/Web/HTML/Attributes
 export const WHITELIST_ATTRIBUTES = [
@@ -27,10 +28,9 @@ export const WHITELIST_ATTRIBUTES = [
     'type',
     'value',
     'width',
-    'data-align',
 ];
 
-function validDimension(value: string, allowFullPercent: boolean) {
+export function validDimension(value: string, allowFullPercent: boolean) {
     if (allowFullPercent && value.trim() === '100%')
         return '100%';
     if (!/^\d+$/.test(value))
@@ -50,7 +50,9 @@ export function getAttributes(html: string): Record<string, string> {
     attributes.lastIndex = name[0].length;
     for (const match of html.matchAll(attributes)) {
         const attribute = match[1].toLowerCase();
-        const allowed = WHITELIST_ATTRIBUTES.includes(attribute) || (tagName === 'u' && attribute === 'data-blank');
+        const allowed = WHITELIST_ATTRIBUTES.includes(attribute)
+            || (tagName === 'u' && attribute === 'data-blank')
+            || (tagName === 'img' && ['data-align', 'data-am-layout', 'data-am-opacity'].includes(attribute));
         if (!allowed || seen.has(attribute))
             continue;
         seen.add(attribute);
@@ -59,5 +61,7 @@ export function getAttributes(html: string): Record<string, string> {
             ? validDimension(value, tagName === 'img' && attribute === 'width')
             : value;
     }
+    if (tagName === 'img')
+        setLayoutAttributes(attrs, imageLayout(attrs), attrs['data-am-opacity']);
     return attrs;
 }

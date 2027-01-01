@@ -369,13 +369,11 @@ class Format extends Content {
         if (!anchor || !focus)
             return false;
         const offsets = [anchor.offset, focus.offset];
-        const NO_NEED_TOKEN_REG = /text|soft_line_break/;
-
         for (const token of parseInline(text, {
             labels,
             options: this.muya.options,
         })) {
-            if (NO_NEED_TOKEN_REG.test(token.type))
+            if (token.type === 'text' || (token.type === 'soft_line_break' && token.raw === token.lineBreak))
                 continue;
 
             const { start, end } = token.range;

@@ -15,7 +15,6 @@ import { tokenizer } from '../lexer';
 
 function makeRenderer(blocks: TState[]) {
     const muya = {
-        domNode: document.createElement('div'),
         options: {
             footnote: false,
             trimUnnecessaryCodeBlockEmptyLines: false,

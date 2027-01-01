@@ -858,7 +858,11 @@ class Content extends TreeNode {
                 needRender = collapsed.needRender || needRender;
             }
 
-            text = lineBreakAutoPair(event, text, start, end, oldStart, this.text);
+            const pairedText = lineBreakAutoPair(event, text, start, end, oldStart, this.text);
+            if (pairedText !== text) {
+                text = pairedText;
+                needRender = true;
+            }
         }
 
         return { text, needRender };
