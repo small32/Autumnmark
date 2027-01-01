@@ -2,6 +2,22 @@ import { describe, expect, it } from 'vitest';
 import { embeddedImageDestination, findDocumentImages, findLinkedDocumentMedia, findPastedImageSources } from '../pastedImageSources';
 
 describe('pasted image destinations', () => {
+    it.each(['left | right', 'left \\| right', 'left\nright'])('keeps reference titles in their table cell: %s', (title) => {
+        const input = `| A | B |\n|---|---|\n| ![pic][art] | KEEP |\n\n![pic][art]\n\n[art]: pic.png "${title}"`;
+        const [image, plain] = findLinkedDocumentMedia(input);
+        const replacement = embeddedImageDestination(image!, 'data:image/png;base64,AA==');
+        expect(replacement).not.toMatch(/[|\n]/);
+        expect(replacement).toContain(title.includes('\n') ? 'left&#10;right' : 'left &#124; right');
+        expect(plain?.referenceTitle).toBe(`"${title}"`);
+    });
+
+    it('quotes apostrophes only inside single-quoted HTML attributes', () => {
+        const [single, double] = findLinkedDocumentMedia('<img src=\'pic.png\'> <img src="pic.png">');
+        const url = 'https://example.com/a\'b';
+        expect(embeddedImageDestination(single!, url)).toBe('https://example.com/a&#39;b');
+        expect(embeddedImageDestination(double!, url)).toBe(url);
+    });
+
     it('finds linked media in document order without including code, audio or embedded sources', () => {
         const markdown = [
             `![existing](data:image/png;base64,${'A'.repeat(2000)})`,

@@ -1,10 +1,12 @@
 import type Content from '../block/base/content';
 import type { IEmbeddedImage } from '../utils/embeddedImage';
 import { getOffsetOfParagraph } from '../selection/dom';
-import { bindEmbeddedImageEvents, embeddedImageSource, embeddedImageWidths, findEmbeddedMedia, replaceEmbeddedImage } from '../utils/embeddedImage';
+import { bindEmbeddedImageEvents, embeddedImageSource, embeddedImageWidths, embeddedPictureAttributes, findEmbeddedMedia, replaceEmbeddedImage } from '../utils/embeddedImage';
 import { resolveVideoSource } from '../utils/fileUrl';
 import { imageToHtml, isFullImageWidth, isImageToken, replaceImageMarkup } from '../utils/image';
+import { imageLayout, layoutAttributes } from '../utils/imageLayout';
 import { embeddedPictureSize } from './imageDimensions';
+import { imageLayoutAt } from './imageLayoutTarget';
 import { parseInline } from './parser/lexer';
 
 function stopEditorEvent(event: Event) {
@@ -42,6 +44,9 @@ export function openEmbeddedMedia(block: Content, image: IEmbeddedImage, raw: st
         kind: image.kind,
         name,
         readOnly: block.muya.isReadOnly,
+        layout: event.type === 'contextmenu' && event.target instanceof Element
+            ? imageLayoutAt(block.muya, event.target)?.menu
+            : undefined,
         size: embeddedPictureSize(raw, image, (markup, expected) => {
             replaceImageMarkup(block, start, replaceEmbeddedImage(raw, image, expected), markup);
         }),
@@ -71,9 +76,14 @@ function imagePreview(block: Content, node: HTMLElement, image: IEmbeddedImage, 
     const token = parseInline(replaceEmbeddedImage(raw, image, 'image.png'))[0];
     node.classList.add('mu-embedded-picture');
     if (isImageToken(token)) {
-        const align = token.attrs['data-align'];
-        if (align && ['left', 'center', 'right', 'inline'].includes(align))
-            node.classList.add(align);
+        embeddedPictureAttributes.set(node, { ...token.attrs, src: image.src });
+        const layout = layoutAttributes(imageLayout(token.attrs), token.attrs['data-am-opacity']);
+        for (const [key, value] of Object.entries(layout))
+            node.setAttribute(key, value);
+        if (layout['data-align'])
+            node.classList.add(layout['data-align']);
+        if (layout['data-am-layout'] && token.attrs.width)
+            node.dataset.imageWidth = token.attrs.width;
         const fullWidth = isFullImageWidth(token.attrs.width);
         if (fullWidth)
             node.classList.add('mu-image-full-width');

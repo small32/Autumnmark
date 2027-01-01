@@ -1,3 +1,4 @@
+import type { IImageLayoutMenu } from '../inline/imageLayoutTarget';
 import type { TImageWidth } from './image';
 
 /** UTF-16 source offsets include the owning image syntax so a single delete removes it. */
@@ -17,6 +18,7 @@ export interface IEmbeddedImageEdit {
     src: string;
     name: string;
     readOnly: boolean;
+    layout?: IImageLayoutMenu;
     size?: IImageDimensions & { apply: (dimensions: IImageDimensions, expected: string) => void };
     matches: (expected: string) => boolean;
     apply: (src: string | null, expected?: string) => void;
@@ -33,6 +35,7 @@ const dataImage = /data:image\/[\w.+-]+(?:;[\w-]+=[\w.+-]+)*;base64,[a-z\d+/]+={
 const videoData = /data:video\/[\w.+-]+(?:;[\w-]+=[\w.+-]+)*;base64,(?:[a-z\d+/]+={0,2}|\uE200[\uE300-\uE3FF]{16}\uE201)/gi;
 
 export const embeddedImageWidths = new WeakMap<HTMLImageElement, (width: TImageWidth, height?: number) => void>();
+export const embeddedPictureAttributes = new WeakMap<HTMLElement, Record<string, string | null>>();
 export const embeddedImageSource = new WeakMap<Node, string>();
 
 /** A native file drag can end in a click on the originating editor widget. */

@@ -7,6 +7,7 @@ import ImageIcon from '../../assets/icons/image/2.png';
 import ImageFailIcon from '../../assets/icons/image_fail/2.png';
 import { CLASS_NAMES } from '../../config';
 import { getImageSrc, isFullImageWidth, usesDefaultObjectSize } from '../../utils/image';
+import { imageLayout, layoutAttributes } from '../../utils/imageLayout';
 
 function renderIcon(h: H, className: string, icon: string) {
     // A `<span>`, not an `<a>`: these hover controls carry no href, and an `<a>`
@@ -167,8 +168,12 @@ export default function image(
         return h(`span.${CLASS_NAMES.MU_IMAGE_CONTAINER}`, data, args);
     };
 
-    if (typeof token.attrs['data-align'] === 'string')
-        wrapperSelector += `.${token.attrs['data-align']}`;
+    const layout = layoutAttributes(imageLayout(token.attrs), token.attrs['data-am-opacity']);
+    Object.assign(data.attrs, layout);
+    if (layout['data-align'])
+        wrapperSelector += `.${layout['data-align']}`;
+    if (layout['data-am-layout'] && width)
+        Object.assign(data.attrs, { 'data-image-width': width });
 
     if (fullWidth)
         wrapperSelector += '.mu-image-full-width';

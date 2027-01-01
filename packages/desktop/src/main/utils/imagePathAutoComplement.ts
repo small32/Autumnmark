@@ -6,104 +6,85 @@ import { isDirectory, isFile } from 'common/filesystem'
 import { IMAGE_EXTENSIONS } from 'common/filesystem/paths'
 import { BLACK_LIST } from '../config'
 
-// TODO(need::refactor): Refactor this file. Just return an array of directories and files without caching and watching?
-
 interface DirOrImageEntry {
   file: string
   type: string
 }
 
-// TODO: rebuild cache @jocs
-const IMAGE_PATH: Map<string, DirOrImageEntry[]> = new Map()
-export const watchers: Map<string, fs.FSWatcher> = new Map()
-
+const MAX_DIRECTORIES = 32
+let generation = 0
+const entries = new WeakMap<fs.FSWatcher, DirOrImageEntry[]>()
+export const watchers = new Map<string, fs.FSWatcher>()
 const IMAGE_REG = new RegExp('(' + IMAGE_EXTENSIONS.join('|') + ')$', 'i')
 
-const filesHandler = (
-  files: string[],
-  directory: string,
-  key?: string
-): DirOrImageEntry[] | undefined => {
-  const onlyDirAndImage: DirOrImageEntry[] = files
-    .map((file): DirOrImageEntry => {
-      const fullPath = path.join(directory, file)
-      let type = ''
-      if (isDirectory(fullPath)) {
-        type = 'directory'
-      } else if (isFile(fullPath) && IMAGE_REG.test(file)) {
-        type = 'image'
-      }
-      return {
-        file,
-        type
-      }
-    })
-    .filter(({ file, type }) => {
-      if ((BLACK_LIST as readonly string[]).includes(file)) return false
-      return type === 'directory' || type === 'image'
-    })
-
-  IMAGE_PATH.set(directory, onlyDirAndImage)
-  if (key !== undefined) {
-    return filter(onlyDirAndImage, key, {
-      key: 'file'
-    })
+function listImages(files: string[], directory: string): DirOrImageEntry[] {
+  const items: DirOrImageEntry[] = []
+  for (const file of files) {
+    if ((BLACK_LIST as readonly string[]).includes(file)) continue
+    const fullPath = path.join(directory, file)
+    if (isDirectory(fullPath)) items.push({ file, type: 'directory' })
+    else if (IMAGE_REG.test(file) && isFile(fullPath)) items.push({ file, type: 'image' })
   }
-  return undefined
+  return items
 }
 
-const rebuild = (directory: string): void => {
-  fs.readdir(directory, (err, files) => {
-    if (err) {
-      log.error('imagePathAutoComplement::rebuild:', err)
-    } else {
-      filesHandler(files, directory)
-    }
-  })
+function forget(directory: string, watcher: fs.FSWatcher): void {
+  if (watchers.get(directory) !== watcher) return
+  watchers.delete(directory)
+  entries.delete(watcher)
+  watcher.close()
 }
 
-const watchDirectory = (directory: string): void => {
+export function closeImagePathWatchers(): void {
+  generation++
+  for (const [directory, watcher] of watchers) forget(directory, watcher)
+}
+
+function watchDirectory(directory: string, items: DirOrImageEntry[]): void {
   if (watchers.has(directory)) return
   try {
-    const watcher = fs.watch(directory, (eventType, _filename) => {
-      if (eventType === 'rename') {
-        rebuild(directory)
-      }
+    const watcher = fs.watch(directory, eventType => {
+      if (eventType !== 'rename') return
+      fs.readdir(directory, (err, files) => {
+        // A slow network read can outlive eviction or a new watch on the same path.
+        if (watchers.get(directory) !== watcher) return
+        if (err) {
+          forget(directory, watcher)
+          return
+        }
+        entries.set(watcher, listImages(files, directory))
+      })
     })
-    // Some directories become unwatchable after construction (network mounts
-    // dropping, permission changes); swallow the error and stop watching
-    // rather than leaking an uncaught exception into the main process.
-    watcher.on('error', (err) => {
+    watcher.on('error', err => {
       log.error('imagePathAutoComplement::watchDirectory:', err)
-      watcher.close()
-      watchers.delete(directory)
+      forget(directory, watcher)
     })
+    watcher.once('close', () => {
+      if (watchers.get(directory) === watcher) watchers.delete(directory)
+    })
+    if (watchers.size >= MAX_DIRECTORIES) {
+      const oldest = watchers.entries().next().value
+      if (oldest) forget(...oldest)
+    }
+    entries.set(watcher, items)
     watchers.set(directory, watcher)
   } catch (err) {
-    // `fs.watch` throws synchronously for directories the OS can't watch —
-    // e.g. UNC / \\wsl.localhost network paths on Windows (EISDIR). Image-path
-    // auto-complete must degrade to "not watching" instead of crashing the
-    // main process with an "Unexpected error" dialog (#3779).
+    // UNC and WSL paths can be readable but unwatchable. Return the results without caching them.
     log.error('imagePathAutoComplement::watchDirectory:', err)
   }
 }
 
-export const searchFilesAndDir = (directory: string, key: string): Promise<DirOrImageEntry[]> => {
-  let result: DirOrImageEntry[] = []
-  if (IMAGE_PATH.has(directory)) {
-    result = filter(IMAGE_PATH.get(directory), key, { key: 'file' })
-    return Promise.resolve(result)
-  } else {
-    return new Promise((resolve, reject) => {
-      fs.readdir(directory, (err, files) => {
-        if (err) {
-          reject(err)
-        } else {
-          result = filesHandler(files, directory, key) ?? []
-          watchDirectory(directory)
-          resolve(result)
-        }
-      })
-    })
+export async function searchFilesAndDir(directory: string, key: string): Promise<DirOrImageEntry[]> {
+  const watcher = watchers.get(directory)
+  const cached = watcher && entries.get(watcher)
+  if (watcher && cached) {
+    watchers.delete(directory)
+    watchers.set(directory, watcher)
+    return filter(cached, key, { key: 'file' })
   }
+  const started = generation
+  const files = await fs.promises.readdir(directory)
+  const items = listImages(files, directory)
+  if (started === generation) watchDirectory(directory, items)
+  return filter(items, key, { key: 'file' })
 }

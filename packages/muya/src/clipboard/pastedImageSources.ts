@@ -2,13 +2,14 @@ import type { DefaultTreeAdapterTypes } from 'parse5';
 import { parse, postprocess, preprocess } from 'micromark';
 import { parseFragment } from 'parse5';
 import { findEmbeddedImages } from '../utils/embeddedImage';
-import { decodeMarkdownString } from '../utils/markdownEscape';
+import { decodeMarkdownString, encodeLinkTitle } from '../utils/markdownEscape';
 
 export interface IPastedImageSource {
     src: string;
     start: number;
     end: number;
     unquotedAttribute?: boolean;
+    singleQuotedAttribute?: boolean;
     referenceTitle?: string;
     markup?: { start: number; end: number };
 }
@@ -16,6 +17,8 @@ export interface IPastedImageSource {
 export function embeddedImageDestination(image: IPastedImageSource, dataUrl: string) {
     if (image.referenceTitle !== undefined)
         return `(${dataUrl}${image.referenceTitle ? ` ${image.referenceTitle}` : ''})`;
+    if (image.singleQuotedAttribute)
+        return dataUrl.replaceAll('\'', '&#39;');
     // Base64 padding is not valid inside an unquoted CommonMark HTML attribute.
     return image.unquotedAttribute ? `"${dataUrl}"` : dataUrl;
 }
@@ -32,8 +35,15 @@ function htmlMedia(html: string, offset: number, images: IPastedImageSource[], v
             if (attr && src) {
                 const raw = html.slice(attr.startOffset, attr.endOffset);
                 const prefix = /^src\s*=\s*(["']?)/i.exec(raw);
-                if (prefix)
-                    targets.push({ src, start: offset + attr.startOffset + prefix[0].length, end: offset + attr.endOffset - prefix[1].length, unquotedAttribute: !prefix[1] });
+                if (prefix) {
+                    targets.push({
+                        src,
+                        start: offset + attr.startOffset + prefix[0].length,
+                        end: offset + attr.endOffset - prefix[1].length,
+                        unquotedAttribute: !prefix[1],
+                        ...(prefix[1] === '\'' ? { singleQuotedAttribute: true } : {}),
+                    });
+                }
             }
         }
         if ('childNodes' in node) {
@@ -132,6 +142,23 @@ function finishImageUse(owners: IImageUse[], end: number, references: { key: str
     }
 }
 
+function containsTable(block: string) {
+    const rows = block.split(/\r?\n/);
+    for (let i = 1; i < rows.length; i++) {
+        const line = rows[i]!;
+        if (!line.includes('|') || !line.includes('-'))
+            continue;
+        const delimiter = line.replace(/^(?: {0,3}>[ \t]?)+/, '').trim().replace(/^\||\|$/g, '');
+        const fields = delimiter.split('|');
+        if (!fields.every(cell => /^:?-+:?$/.test(cell.trim())))
+            continue;
+        const header = rows[i - 1]!.trim().replace(/^(?: {0,3}>[ \t]?)+/, '').trim().replace(/^\||\|$/g, '');
+        if (header.split(/(?<!\\)\|/).length === fields.length)
+            return true;
+    }
+    return false;
+}
+
 function documentSources(markdown: string, includeVideos: boolean) {
     const images: IPastedImageSource[] = [];
     const videos: IPastedImageSource[] = [];
@@ -142,6 +169,9 @@ function documentSources(markdown: string, includeVideos: boolean) {
     const owners: IImageUse[] = [];
     const definitions = new Map<string, { src: string; title: string }>();
     const references: { key: string; image: IPastedImageSource }[] = [];
+    // Micromark 将整张表识别为段落，引用标题内联时不能引入新的行或列。
+    const tableReferences = new Set<IPastedImageSource>();
+    let paragraphStart = 0;
     const events = postprocess(parse().document().write(preprocess()(text, undefined, true))).values();
     function collect(token: TMediaToken) {
         const { type, start, end } = token;
@@ -175,16 +205,28 @@ function documentSources(markdown: string, includeVideos: boolean) {
                 finishImageUse(owners, end.offset, references);
         }
         else if (event === 'enter') {
+            if (type === 'paragraph')
+                paragraphStart = references.length;
             collect(token);
         }
         else if (type === 'paragraph') {
+            if (references.length > paragraphStart && containsTable(text.slice(start.offset, end.offset))) {
+                for (const { image } of references.slice(paragraphStart))
+                    tableReferences.add(image);
+            }
             inlineVideo = false;
         }
     }
     for (const { key, image } of references) {
         const def = definitions.get(key);
-        if (def)
-            images.push({ ...image, src: def.src, referenceTitle: def.title });
+        if (!def)
+            continue;
+        let title = def.title;
+        if (tableReferences.has(image) && /[|\r\n]/.test(title)) {
+            const content = decodeMarkdownString(title.slice(1, -1));
+            title = `"${encodeLinkTitle(content).replaceAll('|', '&#124;')}"`;
+        }
+        images.push({ ...image, src: def.src, referenceTitle: title });
     }
     const restoreOffsets = (sources: IPastedImageSource[]) => sources.sort((a, b) => a.start - b.start).map(image => ({
         ...image,

@@ -44,7 +44,7 @@ export function imageClipboardData(clipboard: Clipboard): IClipboardImageCopy | 
     const marker = getUniqueId();
     const attrs = { ...token.attrs, src };
     const html = `<img ${Object.entries(attrs)
-        .filter(([key, value]) => /^(?:src|alt|title|width|height|data-align)$/.test(key) && value != null)
+        .filter(([key, value]) => /^(?:src|alt|title|width|height|data-align|data-am-layout|data-am-opacity)$/.test(key) && value != null)
         .map(([key, value]) => `${key}="${escapeHTML(String(value))}"`)
         .join(' ')} data-marktext-image="${escapeHTML(JSON.stringify(data))}" data-marktext-copy="${marker}">`;
     return { src, text: token.raw, html, marker };

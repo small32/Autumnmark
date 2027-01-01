@@ -1,4 +1,7 @@
 .mu-float-wrapper.mu-format-picker-container {
+    width: max-content;
+    min-width: max-content;
+    max-width: max-content;
     overflow: visible;
 
     border-radius: 2px;
@@ -7,7 +10,7 @@
 .mu-format-picker {
     position: relative;
 
-    width: 265px;
+    width: max-content;
     height: 28px;
 }
 

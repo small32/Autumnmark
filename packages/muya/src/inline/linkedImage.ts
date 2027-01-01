@@ -8,7 +8,7 @@ import { imageToHtml, imageToMarkdown, isFullImageWidth, isImageToken, replaceIm
 import { parseInline } from './parser/lexer';
 import { normalizeReferenceLabel } from './referenceLabel';
 
-function linkedImageSource(raw: string, labels: Labels) {
+export function linkedImageSource(raw: string, labels: Labels) {
     const [token] = parseInline(raw, { labels });
     if (isImageToken(token)) {
         const source = findDocumentImages(raw)[0];

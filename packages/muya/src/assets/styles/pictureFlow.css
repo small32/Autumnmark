@@ -1,0 +1,67 @@
+/* The editor positions the image wrapper. Export uses the img itself. */
+.markdown-body:has(.mu-wrap-image) {
+    container-type: inline-size;
+}
+
+:is(.mu-container, .markdown-body):has(.mu-wrap-image)::after,
+:is(.mu-container, .markdown-body) :is(li, blockquote, details, .mu-export-panel):has(.mu-wrap-image)::after {
+    display: block;
+    clear: both;
+
+    content: '';
+}
+
+:is(.mu-container, .markdown-body) p:has(.mu-wrap-image) {
+    min-height: 1px;
+}
+
+:is(.mu-container, .markdown-body) p:has(.mu-wrap-image) ~ :is(:not(p), p:has([data-align], [data-am-layout])) {
+    clear: both;
+}
+
+:is(.mu-container, .markdown-body) .mu-wrap-image {
+    --mu-wrap-gap: 1rem;
+    display: block;
+    max-width: 50%;
+    margin: 0 0 0.5rem;
+    break-inside: avoid;
+}
+
+/* Reserve the rest of the line when a fixed-width picture leaves less than 12rem for text. */
+:is(.mu-container, .markdown-body) .mu-wrap-image.mu-wrap-sized {
+    --mu-wrap-gap: max(0px, min(100% - var(--mu-wrap-width), max(1rem, (var(--mu-wrap-width) + 13rem - 100%) * 1000)));
+    max-width: 100%;
+}
+
+:is(.mu-container, .markdown-body) .mu-wrap-image[data-am-layout='wrap-left'] {
+    float: left;
+    margin-right: var(--mu-wrap-gap);
+}
+
+:is(.mu-container, .markdown-body) .mu-wrap-image[data-am-layout='wrap-right'] {
+    float: right;
+    margin-left: var(--mu-wrap-gap);
+}
+
+:is(.mu-container, .markdown-body) :is(td, th) [data-am-layout^='wrap-'],
+:is(.mu-container, .markdown-body) .mu-wrap-block {
+    display: block;
+    max-width: 100%;
+    margin: 0.5rem auto;
+
+    text-align: center;
+}
+
+@container (max-width: 480px) {
+    :is(.mu-container, .markdown-body) .mu-wrap-image[data-am-layout] {
+        float: none;
+        max-width: 100%;
+        margin: 0.5rem auto;
+
+        text-align: center;
+    }
+}
+
+.mu-container .mu-wrap-image:has(img[width]) {
+    max-width: 100%;
+}

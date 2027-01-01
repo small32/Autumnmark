@@ -1,21 +1,93 @@
+import type { Boundary, ClientRectObject, Middleware, MiddlewareData, ReferenceElement, VirtualElement } from '@floating-ui/dom';
 import type { VNode } from 'snabbdom';
 import type { Muya } from '../../index';
 import type { Token } from '../../inline/model/types';
-import type { TSelection, TSelectionState } from '../../selection/types';
+import type { TSelection, TSelectionCoords, TSelectionState } from '../../selection/types';
 import type { ColorFormatType, IColorStyle } from '../../utils/colorSpan';
 import type { IBaseOptions, IKeyboardShortcutOptions } from '../types';
 
 import type { FormatToolIcon, IColorSection, IColorSwatch } from './config';
+import { flip, hide, offset, shift } from '@floating-ui/dom';
 import Format from '../../block/base/format';
 import { copySelectionState, createTextSelectionState, equalSelections } from '../../selection/state';
 import { SelectionType } from '../../selection/types';
 import { isKeyboardEvent } from '../../utils';
 import { parseColorStyle } from '../../utils/colorSpan';
+import { findScrollContainer } from '../../utils/dom';
 import { h, patch } from '../../utils/snabbdom';
 import BaseFloat from '../baseFloat';
 import { getShortcutHint } from '../shortcuts';
 import icons, { COLOR_SECTIONS } from './config';
 import './index.css';
+
+const EMPTY_RECT: ClientRectObject = {
+    x: 0,
+    y: 0,
+    width: 0,
+    height: 0,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+};
+
+const VALID_REFERENCE_MIDDLEWARE_NAME = 'requireValidReference';
+const SCROLLPORT_Y_MIDDLEWARE_NAME = 'constrainScrollportY';
+const SUBPIXEL_EPSILON = 0.01;
+
+interface IValidReferenceData {
+    invalid: boolean;
+}
+
+interface IAnchorSession {
+    reference: VirtualElement;
+    attachReposition: (reposition: () => void) => void;
+    dispose: () => void;
+}
+
+function isUsableRect(
+    rect: TSelectionCoords | ClientRectObject | null | undefined,
+): rect is ClientRectObject {
+    return rect != null && (rect.width > 0 || rect.height > 0);
+}
+
+function requireValidReference(): Middleware {
+    return {
+        name: VALID_REFERENCE_MIDDLEWARE_NAME,
+        fn({ rects }) {
+            const invalid = rects.reference.width <= 0 && rects.reference.height <= 0;
+            return {
+                data: { invalid } satisfies IValidReferenceData,
+            };
+        },
+    };
+}
+
+function constrainScrollportY(boundary: Boundary): Middleware {
+    return {
+        name: SCROLLPORT_Y_MIDDLEWARE_NAME,
+        async fn(state) {
+            const overflow = await state.platform.detectOverflow(state, {
+                boundary,
+                padding: 0,
+            });
+            if (overflow.top + overflow.bottom > SUBPIXEL_EPSILON) {
+                return {
+                    data: { invalid: true } satisfies IValidReferenceData,
+                };
+            }
+            let nextY = state.y;
+            if (overflow.top > SUBPIXEL_EPSILON)
+                nextY += overflow.top;
+            else if (overflow.bottom > SUBPIXEL_EPSILON)
+                nextY -= overflow.bottom;
+            return {
+                y: nextY,
+                data: { invalid: false } satisfies IValidReferenceData,
+            };
+        },
+    };
+}
 
 /** Default float options for inline format toolbar */
 const defaultOptions = {
@@ -90,6 +162,8 @@ export class InlineFormatToolbar extends BaseFloat {
 
     private _colorPanelCloseTimer: number | null = null;
 
+    private _anchorSession: IAnchorSession | null = null;
+
     /**
      * Create inline format toolbar instance
      * @param muya - Muya editor instance
@@ -122,6 +196,8 @@ export class InlineFormatToolbar extends BaseFloat {
             this.hide();
         });
         eventCenter.attachDOMEvent(document, 'mouseup', () => {
+            if (!this._dragging)
+                return;
             this._dragging = false;
             requestAnimationFrame(() => {
                 if (this.container?.isConnected)
@@ -160,6 +236,196 @@ export class InlineFormatToolbar extends BaseFloat {
             && !this.muya.domNode.contains(focused) && !this.container?.contains(focused);
     }
 
+    private _scrollBoundary(): HTMLElement | null {
+        const scrollContainer = findScrollContainer(this.muya.domNode, document.documentElement);
+        return scrollContainer === document.documentElement ? null : scrollContainer;
+    }
+
+    private _scrollportVerticalBounds(scrollContainer: HTMLElement | null): { top: number; bottom: number } {
+        const viewportHeight = document.documentElement.clientHeight || window.innerHeight;
+        if (!scrollContainer)
+            return { top: 0, bottom: viewportHeight };
+
+        const bounds = scrollContainer.getBoundingClientRect();
+        const top = Math.max(0, bounds.top + scrollContainer.clientTop);
+        const bottom = Math.min(viewportHeight, bounds.top + scrollContainer.clientTop + scrollContainer.clientHeight);
+        return { top, bottom };
+    }
+
+    protected override getPositionMiddleware(): Middleware[] {
+        const scrollContainer = this._scrollBoundary();
+        const boundary: Boundary = scrollContainer ?? 'clippingAncestors';
+        const middlewares: Middleware[] = [
+            requireValidReference(),
+            offset(this.options.offsetOptions),
+            flip({ boundary, padding: 8 }),
+            shift({ boundary, padding: 8, crossAxis: true }),
+        ];
+        if (scrollContainer)
+            middlewares.push(shift({ padding: 8 }));
+        middlewares.push(constrainScrollportY(boundary));
+        middlewares.push(hide({ boundary }));
+        return middlewares;
+    }
+
+    protected override isPositionValid(middlewareData: MiddlewareData): boolean {
+        const reference = middlewareData[VALID_REFERENCE_MIDDLEWARE_NAME] as IValidReferenceData | undefined;
+        const vertical = middlewareData[SCROLLPORT_Y_MIDDLEWARE_NAME] as IValidReferenceData | undefined;
+        if (reference?.invalid || vertical?.invalid)
+            return false;
+        return super.isPositionValid(middlewareData);
+    }
+
+    protected override startAutoUpdate(
+        reference: ReferenceElement,
+        floatBox: HTMLElement,
+        update: () => void,
+    ): () => void {
+        const session = this._anchorSession;
+        session?.attachReposition(update);
+        const stopAutoUpdate = super.startAutoUpdate(reference, floatBox, update);
+        const blockDom = this._block?.domNode;
+        if (!blockDom || typeof MutationObserver === 'undefined') {
+            return () => {
+                session?.dispose();
+                if (this._anchorSession === session)
+                    this._anchorSession = null;
+                stopAutoUpdate();
+            };
+        }
+
+        let active = true;
+        let pending = false;
+        const observer = new MutationObserver(() => {
+            if (!active || pending)
+                return;
+            pending = true;
+            queueMicrotask(() => {
+                pending = false;
+                if (active)
+                    update();
+            });
+        });
+        observer.observe(blockDom, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['class', 'style'],
+        });
+
+        return () => {
+            active = false;
+            observer.disconnect();
+            session?.dispose();
+            if (this._anchorSession === session)
+                this._anchorSession = null;
+            stopAutoUpdate();
+        };
+    }
+
+    private _activeSelectionRange(liveBlockDom: HTMLElement): Range | null {
+        const native = document.getSelection();
+        if (
+            !native
+            || native.rangeCount === 0
+            || native.isCollapsed
+            || !native.anchorNode
+            || !native.focusNode
+            || !this.muya.domNode.contains(native.anchorNode)
+            || !this.muya.domNode.contains(native.focusNode)
+        ) {
+            return null;
+        }
+
+        const range = native.getRangeAt(0);
+        const scopeDom = this._block?.parent?.domNode ?? liveBlockDom;
+        if (
+            range.collapsed
+            || !scopeDom.contains(range.startContainer)
+            || !scopeDom.contains(range.endContainer)
+        ) {
+            return null;
+        }
+
+        return range;
+    }
+
+    private _createAnchorSession(
+        anchorBlock: Format,
+        selectionCoords: TSelectionCoords,
+    ): IAnchorSession {
+        let lastValidRect: ClientRectObject | null = isUsableRect(selectionCoords)
+            ? selectionCoords
+            : null;
+        // 行内节点重绘可能短暂丢失选区尺寸，旧坐标最多沿用一帧。
+        let fallbackState: 'idle' | 'pending' | 'expired' = 'idle';
+        let fallbackFrame: number | null = null;
+        let reposition: (() => void) | null = null;
+        const blockDom = anchorBlock.domNode ?? this.muya.domNode;
+
+        const cancelFallback = () => {
+            if (fallbackFrame !== null) {
+                cancelAnimationFrame(fallbackFrame);
+                fallbackFrame = null;
+            }
+        };
+
+        const dropAnchor = (): ClientRectObject => {
+            cancelFallback();
+            lastValidRect = null;
+            return EMPTY_RECT;
+        };
+
+        const readRect = (): ClientRectObject => {
+            const liveBlockDom = this._block?.domNode;
+            if (!liveBlockDom?.isConnected)
+                return dropAnchor();
+
+            const range = this._activeSelectionRange(liveBlockDom);
+            if (!range)
+                return dropAnchor();
+
+            const liveRect = range.getBoundingClientRect();
+            if (isUsableRect(liveRect)) {
+                cancelFallback();
+                fallbackState = 'idle';
+                lastValidRect = liveRect;
+                return liveRect;
+            }
+
+            if (liveBlockDom.getClientRects().length === 0)
+                return dropAnchor();
+
+            if (!lastValidRect || fallbackState === 'expired')
+                return dropAnchor();
+
+            if (fallbackState === 'idle') {
+                fallbackState = 'pending';
+                fallbackFrame = requestAnimationFrame(() => {
+                    fallbackFrame = null;
+                    fallbackState = 'expired';
+                    reposition?.();
+                });
+            }
+
+            return lastValidRect;
+        };
+
+        return {
+            reference: {
+                getBoundingClientRect: readRect,
+                contextElement: blockDom,
+            },
+            attachReposition(nextReposition: () => void) {
+                reposition = nextReposition;
+            },
+            dispose() {
+                reposition = null;
+                cancelFallback();
+            },
+        };
+    }
+
     private _syncSelection(selection: TSelection | null) {
         if (selection?.kind !== SelectionType.TEXT) {
             this._searchSelection = null;
@@ -182,16 +448,16 @@ export class InlineFormatToolbar extends BaseFloat {
         }
         this._block = anchorBlock;
         this._formats = [...formats];
-        const native = document.getSelection();
-        const range = native?.rangeCount ? native.getRangeAt(0).cloneRange() : null;
         this._render();
-        this.show({
-            getBoundingClientRect: () => range?.getBoundingClientRect() ?? selectionCoords,
-        });
+        const session = this._createAnchorSession(anchorBlock, selectionCoords);
+        this._anchorSession = session;
+        this.show(session.reference);
     }
 
     override hide() {
         this._closeColorPanelNow();
+        this._anchorSession?.dispose();
+        this._anchorSession = null;
         super.hide();
     }
 
@@ -479,7 +745,6 @@ export class InlineFormatToolbar extends BaseFloat {
             .remove('mu-color-open');
     }
 
-    /** Prefer above the toolbar; drop below when there is no room. */
     private _positionColorPanel(li: HTMLElement) {
         if (!li.classList.contains('mu-color-open') || !this.container)
             return;
@@ -489,10 +754,15 @@ export class InlineFormatToolbar extends BaseFloat {
             if (!panel || !this.container)
                 return;
 
-            const spaceAbove = this.container.getBoundingClientRect().top;
+            const { top: topBound, bottom: bottomBound } = this._scrollportVerticalBounds(this._scrollBoundary());
+
+            const toolbarRect = this.container.getBoundingClientRect();
+            const needed = panel.offsetHeight + 6;
+            const spaceAbove = toolbarRect.top - topBound;
+            const spaceBelow = bottomBound - toolbarRect.bottom;
             li.classList.toggle(
                 'mu-color-panel-below',
-                spaceAbove < panel.offsetHeight + 6,
+                spaceAbove < needed && spaceBelow >= Math.min(needed, spaceAbove),
             );
         });
     }

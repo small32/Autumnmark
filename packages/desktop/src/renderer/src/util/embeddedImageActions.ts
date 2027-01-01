@@ -17,6 +17,7 @@ import {
   validateVideo
 } from './video'
 import { embeddedImageExtension, embeddedImageFilename } from '@shared/embeddedImage'
+import { imageLayoutMenu } from '@/contextMenu/imageLayout'
 import { popupContextMenu } from '@/contextMenu/popupMenu'
 import { t } from '@/i18n'
 import notice from '@/services/notification'
@@ -258,6 +259,7 @@ export async function showImageMenu(
           }
         ]),
       { label: label('saveAs'), click: action(() => saveImage(image)) },
+      image.layout && !image.readOnly ? imageLayoutMenu(image.layout, current) : null,
       ...(image.size && !image.readOnly ? [{ label: t('embeddedImage.setSize'), click: action(() => open('size')) }] : []),
       {
         label: video && !isVideoData(image.src) ? t('video.toEmbedded') : label('convert'),
