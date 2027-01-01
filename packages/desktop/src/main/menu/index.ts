@@ -1,6 +1,6 @@
 import { applyReadingMenu } from './readingMode'
 import path from 'path'
-import { app, Menu, ipcMain, BrowserWindow } from 'electron'
+import { app, Menu, ipcMain, BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import log from 'electron-log'
 import { isOsx, isWindows } from '../config'
 import { updateFormatMenu } from '../menu/actions/format'
@@ -14,7 +14,8 @@ import type Keybindings from '../keyboard/shortcutHandler'
 import type { UserPreferencesPatch } from '@shared/types/preferences'
 import { RecentDocumentsStore, type RecentDocument } from './recentDocuments'
 import type { ResourceMove } from 'common/filesystem/resourceMove'
-import type { ApplicationMenuCategory, MenuPopupPosition } from '@shared/types/menu'
+import type { ApplicationMenuCategory } from '@shared/types/menu'
+import { ApplicationMenuSessions } from './applicationMenu'
 
 const RECENTLY_USED_DOCUMENTS_FILE_NAME = 'recently-used-documents.json'
 
@@ -61,6 +62,7 @@ const SOURCE_MODE_ENABLED_MENU_ITEMS: ReadonlySet<string> = new Set([
 ])
 
 class AppMenu {
+  private readonly sessions = new ApplicationMenuSessions()
   private _documentModes = new Map<number, boolean>()
   private _documentPresence = new Map<number, boolean>()
 
@@ -255,6 +257,7 @@ class AppMenu {
 
       this._copyRuntimeMenuState(oldMenu, newMenu)
 
+      this.sessions.invalidate(oldMenu)
       value.menu = newMenu
     })
 
@@ -460,38 +463,33 @@ class AppMenu {
   }
 
   _listenForIpcMain(): void {
+    const menuFor = (event: IpcMainInvokeEvent) => {
+      const { sender, senderFrame } = event
+      if (isOsx || !senderFrame || senderFrame !== sender.mainFrame) return
+      const window = BrowserWindow.fromWebContents(sender)
+      if (!window || window.isDestroyed() || window.webContents !== sender) return
+      const entry = this.windowMenus.get(window.id)
+      if (entry?.type === MenuType.EDITOR && entry.menu) return { window, menu: entry.menu }
+    }
     ipcMain.handle('mt::menu::application-categories', (event): ApplicationMenuCategory[] => {
-      const window = BrowserWindow.fromWebContents(event.sender)
-      const menu = window && this.windowMenus.get(window.id)?.menu
-      return menu?.items.flatMap((item, index) =>
+      const target = menuFor(event)
+      return target?.menu.items.flatMap((item, index) =>
         item.visible && item.submenu ? [{ index, label: item.label, enabled: item.enabled }] : []
       ) ?? []
     })
-    ipcMain.handle(
-      'mt::menu::popup-application-category',
-      async(event, index: number, position: MenuPopupPosition): Promise<void> => {
-        const window = BrowserWindow.fromWebContents(event.sender)
-        if (!window || !Number.isInteger(index)) return
-        const item = this.windowMenus.get(window.id)?.menu?.items[index]
-        if (!item?.visible || !item.enabled || !item.submenu) return
-        if (!Number.isFinite(position?.x) || !Number.isFinite(position?.y)) return
-
-        // Renderer bounds are CSS pixels; native menus use device-independent pixels.
-        const zoom = event.sender.getZoomFactor()
-        const submenu = item.submenu
-        await new Promise<void>((resolve) => {
-          submenu.popup({
-            window,
-            x: Math.round(position.x * zoom),
-            y: Math.round(position.y * zoom),
-            callback: resolve
-          })
-        })
-      }
-    )
+    ipcMain.handle('mt::menu::open-application', event => {
+      const target = menuFor(event)
+      if (!target || !target.window.isFocused()) return null
+      return this.sessions.begin(target.window, target.menu)
+    })
+    ipcMain.handle('mt::menu::finish-application', (event, serial: number, command: number | null) => {
+      const target = menuFor(event)
+      if (target) this.sessions.finish(target.window, target.menu, serial, command)
+    })
     ipcMain.on('mt::update-document-mode', (event, readOnly: boolean, hasDocument = true) => {
       const win = BrowserWindow.fromWebContents(event.sender)
       if (!win) return
+      if (this._documentModes.get(win.id) === readOnly && this._documentPresence.get(win.id) === hasDocument) return
       this._documentModes.set(win.id, readOnly)
       this._documentPresence.set(win.id, hasDocument)
       this._applyDocumentMode(win.id)

@@ -19,7 +19,7 @@ interface FakeMenu {
     label: string
     visible: boolean
     enabled: boolean
-    submenu?: { popup: ReturnType<typeof vi.fn> }
+    submenu?: { items: unknown[] }
   }>
 }
 
@@ -39,6 +39,8 @@ const {
   const createWindow = (id: number) => {
     const win = {
       id,
+      once: vi.fn(),
+      removeListener: vi.fn(),
       menu: applicationMenu,
       setMenu: vi.fn(function(this: { menu: unknown }, menu: unknown) {
         this.menu = menu
@@ -194,23 +196,43 @@ describe('Title bar menus use the requesting window', () => {
     const appMenu = makeAppMenu()
     const editor = createWindow(1)
     appMenu.addEditorMenu(editor as never)
-    const menu = editor.menu as FakeMenu
-    const popup = vi.fn(({ callback }: { callback: () => void }) => callback())
+    const menu = appMenu.getWindowMenuById(1) as unknown as FakeMenu
+    const click = vi.fn()
+    const command = { commandId: 11, label: 'Open', type: 'normal', visible: true, enabled: true, click, accelerator: 'Ctrl+O' }
+    const separator = { ...command, commandId: 12, type: 'separator', label: '' }
+    const group = {
+      ...command, commandId: 10, type: 'submenu', label: 'Recent',
+      submenu: { items: [command] }
+    }
+    const file = {
+      label: 'File', visible: true, enabled: true,
+      submenu: { items: [
+        separator, group, separator,
+        { ...command, commandId: 13, visible: false },
+        { ...command, commandId: 14, enabled: false },
+        { ...command, commandId: 15, type: 'checkbox', checked: true }, separator
+      ] }
+    }
     menu.items = [
-      { label: 'File', visible: true, enabled: true, submenu: { popup } },
-      { label: 'Hidden', visible: false, enabled: true, submenu: { popup } },
-      { label: 'Format', visible: true, enabled: false, submenu: { popup } }
+      file,
+      { ...file, label: 'Hidden', visible: false },
+      { ...file, label: 'Format', enabled: false }
     ]
     const settings = createWindow(2)
     appMenu.addSettingMenu(settings as never)
     appMenu.setActiveWindow(2)
-    const event = { sender: { window: editor, getZoomFactor: () => 1.5 } }
+    const sender = { window: editor, mainFrame: {}, send: vi.fn(), isDestroyed: () => false }
+    const isFocused = vi.fn(() => true)
+    Object.assign(editor, { webContents: sender, isFocused })
+    const event = { sender, senderFrame: sender.mainFrame }
     const handler = (channel: string) => {
       const registration = vi.mocked(ipcMain.handle).mock.calls.find(([name]) => name === channel)
-      if (!registration) throw new Error(`Missing handler: ${channel}`)
+      if (!registration) throw new Error('Missing handler: ' + channel)
       return registration[1]
     }
-    return { editor, event, handler, popup }
+    const open = () => handler('mt::menu::open-application')(event as never)
+    const finish = (serial: number, id: number | null) => handler('mt::menu::finish-application')(event as never, serial, id)
+    return { editor, event, handler, click, command, group, file, open, finish, appMenu, isFocused }
   }
 
   it('lists visible categories even when another window is active', () => {
@@ -222,24 +244,47 @@ describe('Title bar menus use the requesting window', () => {
     ])
   })
 
-  it('opens the existing submenu with zoom-corrected bounds', async() => {
-    const { editor, event, handler, popup } = setup()
-    await handler('mt::menu::popup-application-category')(event as never, 0, { x: 10, y: 32 })
-    expect(popup).toHaveBeenCalledWith({
-      window: editor,
-      x: 15,
-      y: 48,
-      callback: expect.any(Function)
-    })
+  it('snapshots the requesting editor and executes a nested command once on that window', () => {
+    const { editor, event, open, finish, click } = setup()
+    const { serial, categories } = open()
+    expect(categories).toHaveLength(1)
+    expect(categories[0].items.map((entry: { command: number }) => entry.command)).toEqual([10, 12, 14, 15])
+    expect(categories[0].items[0].children[0]).toMatchObject({ label: 'Open', accelerator: 'Ctrl+O' })
+    expect(categories[0].items[0].children[0]).not.toHaveProperty('click')
+    expect(categories[0].items[2].enabled).toBe(false)
+    expect(categories[0].items[3]).toMatchObject({ type: 'checkbox', checked: true })
+    finish(serial, 11)
+    finish(serial, 11)
+    expect(click).toHaveBeenCalledExactlyOnceWith(undefined, editor, event.sender)
   })
 
-  it('ignores unavailable categories and invalid positions', async() => {
-    const { event, handler, popup } = setup()
-    const open = handler('mt::menu::popup-application-category')
-    for (const index of [-1, 1, 2, 9, 0.5]) {
-      await open(event as never, index, { x: 10, y: 32 })
-    }
-    await open(event as never, 0, { x: NaN, y: 32 })
-    expect(popup).not.toHaveBeenCalled()
+  it('rejects subframes, other senders, disabled and stale commands', () => {
+    const { event, handler, command, group, file, open, finish, click, appMenu, isFocused } = setup()
+    const snapshot = handler('mt::menu::open-application')
+    expect(snapshot({ ...event, senderFrame: {} } as never)).toBeNull()
+    expect(snapshot({ ...event, sender: { ...event.sender } } as never)).toBeNull()
+    for (const id of [null, 10, 12, 13, 14, 42, 11.5]) finish(open().serial, id)
+    const older = open()
+    const newer = open()
+    finish(older.serial, 11)
+    group.enabled = false
+    finish(newer.serial, 11)
+    group.enabled = true
+    const hidden = open()
+    file.visible = false
+    finish(hidden.serial, 11)
+    file.visible = true
+    const disabled = open()
+    command.enabled = false
+    finish(disabled.serial, 11)
+    command.enabled = true
+    const blurred = open()
+    isFocused.mockReturnValue(false)
+    finish(blurred.serial, 11)
+    isFocused.mockReturnValue(true)
+    const previous = open()
+    appMenu.updateAppMenu([])
+    finish(previous.serial, 11)
+    expect(click).not.toHaveBeenCalled()
   })
 })

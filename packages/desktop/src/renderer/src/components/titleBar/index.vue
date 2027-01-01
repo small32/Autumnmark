@@ -366,7 +366,10 @@ onBeforeUnmount(() => {
   box-shadow: 0 2px 8px var(--floatBorderColor);
   transition: transform 140ms ease-out;
 }
-/* Keyboard-opened native menus read their anchor bounds immediately. */
+/* 菜单展开期间标题栏拖动区保持 no-drag，避免点击被原生窗口拖动吞掉。 */
+.title-bar:has(.application-menubar [aria-expanded="true"]) {
+  -webkit-app-region: no-drag;
+}
 .full-screen:focus-within .title-bar {
   transition: none;
 }

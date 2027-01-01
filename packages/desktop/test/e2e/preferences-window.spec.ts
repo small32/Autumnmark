@@ -316,8 +316,8 @@ test('the split divider resizes both panes and keeps its width across tabs and p
 })
 
 test('split panes follow the same Markdown blocks when either pane scrolls', async() => {
-  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="800"/>').toString('base64')
-  const paragraphs = Array.from({ length: 45 }, (_, i) => `Paragraph ${i}.`)
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="1200"><rect width="160" height="1200"/></svg>').toString('base64')
+  const paragraphs = Array.from({ length: 48 }, (_, i) => `Paragraph ${i}.`)
   const markdown = [`![Tall image](data:image/svg+xml;base64,${svg})`, '- Item\n- [x] Task\n- Another item', ...paragraphs].join('\n\n')
   const { app, page } = await launchWithMarkdown(markdown, {
     preferences: { language: 'en', editorLayout: 'split', compactMode: false },
@@ -340,26 +340,35 @@ test('split panes follow the same Markdown blocks when either pane scrolls', asy
   const distanceFromBottom = (pane: Locator) => pane.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)
 
   try {
+    const win = await app.browserWindow(page)
+    await win.evaluate(window => window.setSize(1050, 700))
     await expect.poll(() => preview.locator('img').evaluate(img => img.getBoundingClientRect().height)).toBeGreaterThan(500)
-    await scrollTo(sourceText('Paragraph 5.'))
-    await expect.poll(() => offset(previewText('Paragraph 5.'))).toBeLessThan(3)
-    await scrollTo(previewText('Paragraph 2.'))
-    await expect.poll(() => offset(sourceText('Paragraph 2.'))).toBeLessThan(3)
+    await page.locator('.source-code .CodeMirror').evaluate(el => {
+      const { CodeMirror: cm } = el as Element & { CodeMirror?: CodeMirror.Editor }
+      if (!cm) throw new Error('Source editor was not initialized')
+      const at = cm.getValue().indexOf('Paragraph 22.')
+      if (at < 0) throw new Error('Scroll target is outside the source window')
+      cm.scrollTo(null, cm.heightAtLine(cm.posFromIndex(at).line, 'local'))
+    })
+    await expect.poll(() => offset(previewText('Paragraph 22.'))).toBeLessThan(3)
+    await scrollTo(previewText('Paragraph 12.'))
+    await expect.poll(() => offset(sourceText('Paragraph 12.'))).toBeLessThan(3)
 
     await page.locator('.source-code .CodeMirror').evaluate(el => {
       const { CodeMirror: cm } = el as Element & { CodeMirror?: CodeMirror.Editor }
       if (!cm) throw new Error('Source editor was not initialized')
-      const at = cm.getValue().indexOf('Paragraph 2.')
+      const at = cm.getValue().indexOf('Paragraph 12.')
+      if (at < 0) throw new Error('Edit target is outside the source window')
       cm.replaceRange('## Inserted heading\n\n', cm.posFromIndex(at))
     })
     await expect(preview.getByRole('heading', { name: 'Inserted heading' })).toBeVisible()
-    await scrollTo(previewText('Paragraph 5.'))
-    await expect.poll(() => offset(sourceText('Paragraph 5.'))).toBeLessThan(3)
+    await scrollTo(previewText('Paragraph 22.'))
+    await expect.poll(() => offset(sourceText('Paragraph 22.'))).toBeLessThan(3)
 
     await sendIpcToRenderer(app, 'mt::new-untitled-tab', true, '# Other tab\n')
     await expect(preview.getByRole('heading', { name: 'Other tab' })).toBeVisible()
     await page.locator('.tabs-container > li').first().click()
-    await expect.poll(() => offset(previewText('Paragraph 5.'))).toBeLessThan(3)
+    await expect.poll(() => offset(previewText('Paragraph 22.'))).toBeLessThan(3)
 
     await source.evaluate(el => { el.scrollTop = el.scrollHeight })
     await expect.poll(() => distanceFromBottom(preview)).toBeLessThan(2)
@@ -406,13 +415,8 @@ test('split preview aligns the caret block at the same viewport proportion', asy
     await expect.poll(() => source.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0)
     await expect(paragraph).not.toBeInViewport()
 
-    await editor.evaluate(el => {
-      const { CodeMirror: cm } = el as Element & { CodeMirror?: CodeMirror.Editor }
-      if (!cm) throw new Error('Source editor was not initialized')
-      const line = cm.lastLine()
-      cm.focus()
-      cm.setCursor(line, cm.getLine(line).length)
-    })
+    await source.locator('.CodeMirror-line').filter({ hasText: 'Below the image.' }).click()
+    await page.keyboard.press('End')
     await expect(paragraph).toBeInViewport({ ratio: 1 })
     await expect.poll(() => positionDifference(paragraph)).toBeLessThan(0.02)
     await expect.poll(() => page.locator('.split-preview-caret-highlight').evaluate(el => {
@@ -481,12 +485,7 @@ test('split preview follows the first source click at a restored caret after swi
     await expect.poll(() => tallImage.evaluate(img => img.getBoundingClientRect().height)).toBeGreaterThan(700)
 
     const initialPoint = await headingPoint()
-    await source.evaluate((el, point) => {
-      const { CodeMirror: cm } = el as Element & { CodeMirror?: CodeMirror.Editor }
-      if (!cm) throw new Error('Source editor was not initialized')
-      cm.focus()
-      cm.setCursor(cm.coordsChar(point, 'window'))
-    }, initialPoint)
+    await page.mouse.click(initialPoint.left, initialPoint.top)
     await expect(heading).toBeInViewport({ ratio: 1 })
     const selectedCaret = await caret()
     expect(selectedCaret).toMatchObject({ line: 4, ch: 0 })
@@ -504,6 +503,19 @@ test('split preview follows the first source click at a restored caret after swi
     await page.mouse.click(point.left, point.top)
     expect(await caret()).toEqual(selectedCaret)
     await expect(heading).toBeInViewport({ ratio: 1 })
+
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Shift+ArrowLeft')
+    const selection = () => source.evaluate(el => {
+      const { CodeMirror: cm } = el as HTMLElement & { CodeMirror: CodeMirror.Editor }
+      return [cm.getCursor('anchor'), cm.getCursor('head')].map(({ line, ch }) => ({ line, ch }))
+    })
+    const backward = [{ line: 4, ch: 1 }, { line: 4, ch: 0 }]
+    await expect.poll(selection).toEqual(backward)
+    await page.locator('.tabs-container > li').last().click()
+    await expect(preview.getByRole('heading', { name: 'Other tab' })).toBeVisible()
+    await page.locator('.tabs-container > li').first().click()
+    await expect.poll(selection).toEqual(backward)
     await expectNoRendererErrors(app)
   } finally {
     await app.close()
@@ -530,12 +542,7 @@ test('split preview highlights the current block and saves the chosen style and 
     await expect(pane).toHaveAttribute('data-caret-highlight', 'edge')
     await expect(indicator).toHaveCSS('width', '2px')
     await expect(indicator).toHaveCSS('background-color', 'rgb(244, 157, 27)')
-    await page.locator('.source-code .CodeMirror').evaluate(el => {
-      const { CodeMirror: cm } = el as Element & { CodeMirror?: CodeMirror.Editor }
-      if (!cm) throw new Error('Source editor was not initialized')
-      cm.focus()
-      cm.setCursor(2, 0)
-    })
+    await page.locator('.source-code .CodeMirror-line').filter({ hasText: 'Second paragraph.' }).click()
     await expect(activeBlock).toHaveText('Second paragraph.')
     const geometry = await indicator.evaluate(el => {
       const wrapper = el.parentElement

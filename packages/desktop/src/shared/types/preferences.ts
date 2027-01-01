@@ -80,6 +80,7 @@ export interface UserPreferences extends RecoveryPreferences {
   endOfLine: 'default' | 'lf' | 'crlf'
   defaultEncoding:
     | 'ascii'
+    | 'iso88591'
     | 'utf8'
     | 'utf16be'
     | 'utf16le'

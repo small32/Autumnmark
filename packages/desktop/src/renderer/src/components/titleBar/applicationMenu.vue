@@ -19,24 +19,46 @@
       :aria-expanded="openIndex === category.index"
       @mousedown.prevent
       @focus="focusedIndex = index"
-      @click="openMenu(category, $event)"
+      @pointerenter="hoverCategory(category)"
+      @click="openMenu(category, $event.detail ? null : 'first')"
       @keydown="handleKeydown($event, index)"
     >
       {{ displayLabel(category.label) }}
     </button>
   </div>
+  <Teleport to="body">
+    <application-dropdown
+      v-if="anchor && currentItems?.length"
+      ref="dropdown"
+      :items="currentItems"
+      :anchor="anchor"
+      :edge="initialEdge"
+      @choose="close($event, 'dismiss')"
+      @escape="close(null, 'escape')"
+      @switch="moveCategory"
+      @dismiss="dismiss"
+    />
+  </Teleport>
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import { computed, ref, shallowRef, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { ApplicationMenuCategory } from '@shared/types/menu'
+import type { ApplicationMenuCategory, ApplicationMenuSnapshot } from '@shared/types/menu'
+import ApplicationDropdown from './applicationDropdown.vue'
+import { displayLabel } from './menuLabel'
 
 const { t, locale } = useI18n()
 const categories = ref<ApplicationMenuCategory[]>([])
 const menubar = ref<HTMLElement | null>(null)
 const focusedIndex = ref(0)
 const openIndex = ref<number | null>(null)
+const anchor = shallowRef<HTMLButtonElement | null>(null)
+const initialEdge = ref<'first' | 'last' | null>(null)
+const snapshot = shallowRef<ApplicationMenuSnapshot | null>(null)
+const dropdown = ref<InstanceType<typeof ApplicationDropdown>>()
+const currentItems = computed(() => snapshot.value?.categories.find(item => item.index === openIndex.value)?.items)
+let request = 0
 
 interface MenuFocus {
   element: HTMLElement
@@ -47,10 +69,8 @@ interface MenuFocus {
 let altPending = false
 let returnFocus: MenuFocus | undefined
 
-const displayLabel = (label: string): string =>
-  label.replace(/\(&.\)/g, '').replace(/&&|&/g, (marker) => (marker === '&&' ? '&' : ''))
-
 const loadCategories = async (): Promise<void> => {
+  dismiss()
   try {
     categories.value = await window.electron.windowControl.getApplicationMenuCategories()
     if (!categories.value[focusedIndex.value]?.enabled) {
@@ -117,7 +137,7 @@ const leaveMenu = (): void => {
 }
 
 const handleFocusOut = (event: FocusEvent): void => {
-  if (event.relatedTarget instanceof Node && !menubar.value?.contains(event.relatedTarget)) {
+  if (openIndex.value === null && event.relatedTarget instanceof Node && !menubar.value?.contains(event.relatedTarget)) {
     returnFocus = undefined
   }
 }
@@ -149,6 +169,7 @@ const handleAltUp = (event: KeyboardEvent): void => {
 
   if (menubar.value?.contains(active)) {
     event.preventDefault()
+    event.stopPropagation()
     leaveMenu()
     return
   }
@@ -156,41 +177,142 @@ const handleAltUp = (event: KeyboardEvent): void => {
   const first = menubar.value?.querySelector<HTMLButtonElement>('button:enabled')
   if (first) {
     event.preventDefault()
+    event.stopPropagation()
     rememberFocus(active)
     first.focus()
   }
 }
 
-onMounted(() => {
-  window.addEventListener('keydown', handleAltDown, true)
-  window.addEventListener('keyup', handleAltUp, true)
-  window.addEventListener('pointerdown', cancelAlt, true)
-  window.addEventListener('blur', cancelAlt)
-})
-onBeforeUnmount(() => {
-  offCategoriesChanged()
-  window.removeEventListener('keydown', handleAltDown, true)
-  window.removeEventListener('keyup', handleAltUp, true)
-  window.removeEventListener('pointerdown', cancelAlt, true)
-  window.removeEventListener('blur', cancelAlt)
-})
+const openMenu = async (category: ApplicationMenuCategory, edge: 'first' | 'last' | null = null): Promise<void> => {
+  if (!category.enabled || openIndex.value === category.index) return
+  const index = categories.value.indexOf(category)
+  const button = menubar.value?.querySelectorAll('button')[index]
+  if (!button) return
+  if (edge) button.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+  const opening = openIndex.value === null
+  if (opening && !menubar.value?.contains(document.activeElement)) rememberFocus(document.activeElement)
 
-const openMenu = async (category: ApplicationMenuCategory, event: Event): Promise<void> => {
-  if (!category.enabled || openIndex.value !== null) return
-  const button = event.currentTarget as HTMLButtonElement
-  const { left, bottom } = button.getBoundingClientRect()
   openIndex.value = category.index
+  anchor.value = button
+  initialEdge.value = edge
+  if (!opening) return
+
+  const ticket = ++request
   try {
-    await window.electron.windowControl.popupApplicationMenuCategory(category.index, {
-      x: left,
-      y: bottom
-    })
+    const tree = await window.electron.windowControl.openApplicationMenu()
+    if (ticket !== request) {
+      if (tree) finish(tree.serial, null)
+      return
+    }
+    snapshot.value = tree
+    if (!currentItems.value?.length) dismiss()
   } catch (error) {
+    if (ticket === request) dismiss()
     console.error('Failed to open application menu', error)
-  } finally {
-    openIndex.value = null
   }
 }
+
+function hoverCategory(category: ApplicationMenuCategory): void {
+  if (openIndex.value !== null) void openMenu(category)
+}
+
+function finish(serial: number, command: number | null): void {
+  void window.electron.windowControl.finishApplicationMenu(serial, command)
+    .catch(error => console.error('Failed to finish application menu', error))
+}
+
+function close(command: number | null, reason: 'dismiss' | 'escape' | 'blur'): void {
+  if (openIndex.value === null) return
+  const tree = snapshot.value
+  const button = anchor.value
+  const active = document.activeElement
+  const inMenu = menubar.value?.contains(active) || dropdown.value?.contains(active)
+  request++
+  openIndex.value = null
+  snapshot.value = null
+  anchor.value = null
+  if (inMenu && reason === 'escape') {
+    button?.focus({ preventScroll: true })
+  } else if ((inMenu || (command !== null && returnFocus && active !== returnFocus.element)) && reason !== 'blur') {
+    // 剪贴板类菜单动作在主进程收到命令时立即读取当前焦点控件。
+    leaveMenu()
+  } else {
+    returnFocus = undefined
+  }
+  if (tree) finish(tree.serial, command)
+}
+
+function dismiss(): void {
+  close(null, 'dismiss')
+}
+
+function outside(event: PointerEvent): void {
+  cancelAlt()
+  if (openIndex.value === null || !(event.target instanceof Node)) return
+  if (menubar.value?.contains(event.target) || dropdown.value?.contains(event.target)) return
+  dismiss()
+}
+
+function blurMenu(): void {
+  cancelAlt()
+  close(null, 'blur')
+}
+
+function moveCategory(direction: number): void {
+  const enabled = categories.value.filter(item => item.enabled)
+  const current = enabled.findIndex(item => item.index === openIndex.value)
+  if (current < 0) return
+  const next = enabled[(current + direction + enabled.length) % enabled.length]
+  void openMenu(next, 'first')
+}
+
+function handleMenuKey(event: KeyboardEvent): void {
+  if (openIndex.value === null || event.isComposing) return
+  if (event.key === 'Tab' || isPlainAlt(event)) {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    dismiss()
+    return
+  }
+  if (event.ctrlKey || event.metaKey || event.altKey) {
+    dismiss()
+    return
+  }
+  // 鼠标打开菜单时焦点仍留在编辑器，退格和删除键不应改动文档。
+  if (event.key === 'Backspace' || event.key === 'Delete') {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    return
+  }
+  if (event.key.length > 1 && !['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter', 'Escape'].includes(event.key)) return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+  if (dropdown.value) dropdown.value.keydown(event.key)
+  else if (event.key === 'Escape') close(null, 'escape')
+}
+
+const stopWindowEvents = (['mt::window-maximize', 'mt::window-unmaximize', 'mt::window-enter-full-screen',
+  'mt::window-leave-full-screen'] as const).map(channel => window.electron.ipcRenderer.on(channel, dismiss))
+
+onMounted(() => {
+  window.addEventListener('keydown', handleAltDown, true)
+  window.addEventListener('keydown', handleMenuKey, true)
+  window.addEventListener('keyup', handleAltUp, true)
+  window.addEventListener('pointerdown', outside, true)
+  window.addEventListener('blur', blurMenu)
+  window.addEventListener('resize', dismiss)
+})
+onBeforeUnmount(() => {
+  blurMenu()
+  offCategoriesChanged()
+  for (const stop of stopWindowEvents) stop()
+  window.removeEventListener('keydown', handleAltDown, true)
+  window.removeEventListener('keydown', handleMenuKey, true)
+  window.removeEventListener('keyup', handleAltUp, true)
+  window.removeEventListener('pointerdown', outside, true)
+  window.removeEventListener('blur', blurMenu)
+  window.removeEventListener('resize', dismiss)
+})
 
 const handleKeydown = (event: KeyboardEvent, index: number): void => {
   if (openIndex.value !== null) return
@@ -218,10 +340,13 @@ const handleKeydown = (event: KeyboardEvent, index: number): void => {
     case 'End':
       next = buttons.length - 1
       break
+    case 'Enter':
+    case ' ':
     case 'ArrowDown':
     case 'ArrowUp':
       event.preventDefault()
-      void openMenu(categories.value[index], event)
+      event.stopPropagation()
+      void openMenu(categories.value[index], event.key === 'ArrowUp' ? 'last' : 'first')
       return
     default:
       return

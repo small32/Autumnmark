@@ -56,14 +56,10 @@ test.describe('Native title bar keeps the word counter', () => {
     const edit = items.nth(1)
     await expect(edit).toBeFocused()
 
-    await app.evaluate(({ Menu }) => {
-      const submenu = Menu.getApplicationMenu()?.items[1].submenu
-      if (!submenu) throw new Error('Missing Edit menu')
-      // The native popup handles its own Escape; use the same close callback in Playwright.
-      submenu.once('menu-will-show', () => setTimeout(() => submenu.closePopup(), 600))
-    })
     await page.keyboard.press('ArrowDown')
     await expect(edit).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.getByRole('menu', { name: 'Edit' })).toBeVisible()
+    await page.keyboard.press('Escape')
     await expect(edit).toHaveAttribute('aria-expanded', 'false')
     await expect(edit).toBeFocused()
     await page.keyboard.press('Escape')

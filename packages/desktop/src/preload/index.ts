@@ -137,8 +137,9 @@ const windowControlAPI = {
   popupApplicationMenu: (position?: { x: number; y: number }) =>
     send('mt::menu::popup-application', position),
   getApplicationMenuCategories: () => invoke('mt::menu::application-categories'),
-  popupApplicationMenuCategory: (index: number, position: { x: number; y: number }) =>
-    invoke('mt::menu::popup-application-category', index, position)
+  openApplicationMenu: () => invoke('mt::menu::open-application'),
+  finishApplicationMenu: (serial: number, command: number | null) =>
+    invoke('mt::menu::finish-application', serial, command)
 }
 
 // Keep pure path predicates synchronous for tab matching without filesystem IPC.

@@ -12,7 +12,7 @@ import type { UserPreferences } from './preferences'
 
 import type { IKeyboardLayoutInfo, IKeyboardMapping } from 'native-keymap'
 import type { TabOptions, SidebarOpenOptions, PageOptions, ExportType, SerializedStat, LineEnding, FileChangeDetail, FileChangePayload, PandocExportPayload } from './files'
-import type { MenuTemplate, MenuPopupPosition, ContextMenuPopupOptions, ApplicationMenuCategory } from './menu'
+import type { MenuTemplate, MenuPopupPosition, ContextMenuPopupOptions, ApplicationMenuCategory, ApplicationMenuSnapshot } from './menu'
 import type { PandocCommandInfo } from './pandoc'
 import type { BufferedPdfRequest } from './pdfExport'
 
@@ -76,10 +76,8 @@ export interface IpcInvokeChannels extends StateIpcInvokeChannels {
   'mt::theme::collaboration-write': { args: [id: string, revision: number, files: ThemeCollaborationFiles, baseCss: string]; ret: { saved: boolean; state: ThemeCollaborationState } }
   'mt::theme::collaboration-stop': { args: [id: string]; ret: void }
   'mt::menu::application-categories': { args: []; ret: ApplicationMenuCategory[] }
-  'mt::menu::popup-application-category': {
-    args: [index: number, position: MenuPopupPosition]
-    ret: void
-  }
+  'mt::menu::open-application': { args: []; ret: ApplicationMenuSnapshot | null }
+  'mt::menu::finish-application': { args: [serial: number, command: number | null]; ret: void }
   'mt::get-recently-used-documents': { args: []; ret: RecentDocument[] }
   'mt::read-heading-link-document': { args: [pathname: string, guessEncoding: boolean]; ret: string | null }
   'mt::media::read-document': { args: [pathname: string, guessEncoding: boolean, maxFileBytes?: number]; ret: { markdown: string; hash: string } }

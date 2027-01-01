@@ -37,3 +37,18 @@ export interface ApplicationMenuCategory {
   label: string
   enabled: boolean
 }
+
+export interface ApplicationMenuEntry {
+  command: number
+  label: string
+  type: 'normal' | 'separator' | 'submenu' | 'checkbox' | 'radio'
+  enabled: boolean
+  checked: boolean
+  accelerator?: string
+  children?: ApplicationMenuEntry[]
+}
+
+export interface ApplicationMenuSnapshot {
+  serial: number
+  categories: Array<{ index: number; items: ApplicationMenuEntry[] }>
+}
