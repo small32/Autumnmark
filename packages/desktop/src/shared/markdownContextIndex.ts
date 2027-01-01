@@ -4,16 +4,28 @@ import { parseReferenceDefinition } from '@muyajs/core/inline/referenceDefinitio
 import { normalizeReferenceLabel } from '@muyajs/core/inline/referenceLabel'
 import getFrontMatterInfo from '@muyajs/core/utils/marked/frontMatter'
 import { parseMarkdownWithSourceOffsets } from '@muyajs/core/state/markdownToState'
+import { projectMarkdownMedia } from '@muyajs/core/state/mediaProjection'
+import { lexSourceBlocks } from '@muyajs/core/utils/marked/lexBlock'
 import type { BufferedTextPosition } from './largeFile'
 
 type OutlineLineKind = 'root' | 'boundary' | 'container'
 type OutlineLine = (line: string, position: BufferedTextPosition, kind: OutlineLineKind) => void
+
+// 分页边界只依赖块类型和正文行数，无需构建可编辑单元格。
+function tableRows(input: string): number | undefined {
+  const markdown = input.replace(/\r\n?/g, '\n')
+  const source = projectMarkdownMedia(markdown)?.markdown ?? markdown
+  const first = lexSourceBlocks(source).tokens[0]
+  return first?.type === 'table' ? first.rows.length : undefined
+}
 
 interface Fence {
   marker: string
   length: number
   opening: string
   quoteDepth: number
+  start: BufferedTextPosition
+  bodyStart: BufferedTextPosition
 }
 
 export function splitQuotePrefix(line: string, limit = Number.POSITIVE_INFINITY): { depth: number; text: string } {
@@ -53,7 +65,7 @@ interface ScanCheckpoint {
 type OrderedContinuation = { delimiter: string; next: number; blank: boolean; quoteDepth: number; contentIndent: number; page: number }
 type ListParent = { opening: string; indent: number; markerIndent: number; blank: boolean }
 type PageContext = {
-  fence: string | null; table: string | null; orderedListStart?: number; orderedListQuoteDepth?: number; orderedListOffset?: number
+  fence: string | null; fenceStart?: BufferedTextPosition; fenceBodyStart?: BufferedTextPosition; table: string | null; orderedListStart?: number; orderedListQuoteDepth?: number; orderedListOffset?: number
   openingList?: string; mediaStartPage?: number
 }
 type Definition = { line: string; page: number }
@@ -125,28 +137,46 @@ export class MarkdownContextIndex {
     if (suffix) return suffix.start + suffix.pages.length
   }
 
-  addPage(text: string, final = false): void {
+  get activeFence(): { opening: string; start: BufferedTextPosition; bodyStart: BufferedTextPosition } | undefined {
+    return this._fence ? { opening: this._fence.opening, start: this._fence.start, bodyStart: this._fence.bodyStart } : undefined
+  }
+
+  seedOpeningFence(opening: string, start: BufferedTextPosition, bodyStart: BufferedTextPosition): void {
+    const quote = splitQuotePrefix(opening)
+    const match = fenceLine.exec(quote.text)
+    if (!match || (match[1][0] === '`' && match[2].includes('`'))) return
+    this._fence = { marker: match[1][0], length: match[1].length, opening, quoteDepth: quote.depth, start, bodyStart }
+  }
+
+  addPage(text: string, final = false, pageIndex = this.pagesIndexed): void {
     const page = this.pagesIndexed
     if (page % MARKDOWN_CONTEXT_CHECKPOINT_PAGES === 0) this._resumePoints.push(this._scanCheckpoint())
-    this._checkpoints.push({ fence: this._fence?.opening ?? null, table: this._tablePrefix, mediaStartPage: this._mediaStartPage })
+    this._checkpoints.push({
+      fence: this._fence?.opening ?? null,
+      fenceStart: this._fence?.start,
+      fenceBodyStart: this._fence?.bodyStart,
+      table: this._tablePrefix,
+      mediaStartPage: this._mediaStartPage
+    })
     const originalLength = text.length
     if (page === 0 && this._frontMatter) text = getFrontMatterInfo(text).src
     const frontMatterLength = originalLength - text.length
     const startsLine = !this._pendingLine && !this._lineTooLong
     let start = 0
     for (let end = text.indexOf('\n'); end >= 0; end = text.indexOf('\n', start)) {
-      this._appendLine(text.slice(start, end), page, start + frontMatterLength)
-      this._finishLine(startsLine && start === 0)
+      this._appendLine(text.slice(start, end), pageIndex, start + frontMatterLength)
+      this._finishLine(startsLine && start === 0, page, { page: pageIndex, offset: end + 1 + frontMatterLength })
       start = end + 1
     }
     if (start < text.length) {
       const tail = text.slice(start)
       const continued = this._mediaStartPage !== undefined && mediaPayloadContinuation.test(tail)
       const opening = !this._fence && mediaPayloadAtEnd.test(this._pendingLine + tail)
-      this._appendLine(tail, page, start + frontMatterLength)
+      this._appendLine(tail, pageIndex, start + frontMatterLength)
       this._mediaStartPage = continued || opening ? this._partialLinePage : undefined
     }
-    if (final && (this._pendingLine || this._lineTooLong)) this._finishLine(startsLine && start === 0)
+    if (final && (this._pendingLine || this._lineTooLong))
+      this._finishLine(startsLine && start === 0, page, { page: pageIndex, offset: originalLength })
     if (this._suffix && this.pagesIndexed >= this._suffix.start + this._suffix.pages.length) this._suffix = undefined
   }
 
@@ -299,6 +329,8 @@ export class MarkdownContextIndex {
       this._checkpoints[mediaLast + 1]?.mediaStartPage !== undefined) mediaLast++
     return {
       openingFence: this._checkpoints[first]?.fence ?? null,
+      openingFenceStart: this._checkpoints[first]?.fenceStart,
+      openingFenceBodyStart: this._checkpoints[first]?.fenceBodyStart,
       openingTable: this._checkpoints[first]?.table ?? null,
       orderedListStart: this._checkpoints[first]?.orderedListStart,
       orderedListQuoteDepth: this._checkpoints[first]?.orderedListQuoteDepth,
@@ -321,6 +353,18 @@ export class MarkdownContextIndex {
       this._partialLineOffset = offset
     }
     if (this._pendingLine.length + content.length > 64 * 1024) {
+      // 超长结束围栏只需保留足够的标记和一个空白，后续非空白字符仍会使它失效。
+      if (this._fence) {
+        const line = this._pendingLine + content
+        const quote = splitQuotePrefix(line, this._fence.quoteDepth)
+        const match = fenceLine.exec(quote.text)
+        if (quote.depth === this._fence.quoteDepth && match && match[1][0] === this._fence.marker &&
+            match[1].length >= this._fence.length && blankLine.test(match[2])) {
+          const prefix = line.slice(0, line.length - match[1].length - match[2].length)
+          this._pendingLine = prefix + this._fence.marker.repeat(this._fence.length) + (match[2] ? ' ' : '')
+          return
+        }
+      }
       this._scanHtmlEnd(this._pendingLine)
       this._scanHtmlEnd(content)
       this._pendingLine = ''
@@ -343,7 +387,7 @@ export class MarkdownContextIndex {
     }
   }
 
-  private _finishLine(firstOnPage: boolean): void {
+  private _finishLine(firstOnPage: boolean, checkpointPage: number, nextLineStart: BufferedTextPosition): void {
     const line = this._pendingLine
     const page = this._partialLinePage
     this._pendingLine = ''
@@ -378,7 +422,11 @@ export class MarkdownContextIndex {
       }
       this._fence = null
       this._mayDefine = true
-      if (firstOnPage) this._checkpoints[page].fence = null
+      if (firstOnPage) {
+        this._checkpoints[checkpointPage].fence = null
+        this._checkpoints[checkpointPage].fenceStart = undefined
+        this._checkpoints[checkpointPage].fenceBodyStart = undefined
+      }
     }
     if (this._htmlEnd) {
       if (line.toLowerCase().includes(this._htmlEnd)) this._htmlEnd = null
@@ -395,22 +443,22 @@ export class MarkdownContextIndex {
       if (this._continuesTable(line)) return
       this._tablePrefix = null
       this._mayDefine = true
-      if (firstOnPage) this._checkpoints[page].table = null
+      if (firstOnPage) this._checkpoints[checkpointPage].table = null
     }
     const header = this._tableHeader
     this._tableHeader = undefined
     if (header && tableDelimiter.test(line)) {
       const table = header.line + '\n' + line + '\n'
-      if (parseMarkdownWithSourceOffsets(table, {}).state[0]?.name === 'table') {
+      if (tableRows(table) !== undefined) {
         this._reportOutlineLine('', 'boundary')
         this._tablePrefix = table
-        if (firstOnPage && header.page < page) this._checkpoints[page].table = header.line + '\n'
+        if (firstOnPage && header.page < page) this._checkpoints[checkpointPage].table = header.line + '\n'
         return
       }
     }
     const quote = splitQuotePrefix(line)
-    this._trackOrderedList(quote.text, quote.depth, page)
-    this._trackListParent(line, page, firstOnPage)
+    this._trackOrderedList(quote.text, quote.depth, page, checkpointPage)
+    this._trackListParent(line, checkpointPage, firstOnPage)
     if (blankLine.test(line)) {
       this._reportOutlineLine('', 'boundary')
       this._mayDefine = true
@@ -427,7 +475,14 @@ export class MarkdownContextIndex {
     const match = fenceLine.exec(quote.text)
     if (match && !this._insideList && (match[1][0] === '~' || !match[2].includes('`'))) {
       this._reportOutlineLine('', 'boundary')
-      this._fence = { marker: match[1][0], length: match[1].length, opening: line, quoteDepth: quote.depth }
+      this._fence = {
+        marker: match[1][0],
+        length: match[1].length,
+        opening: line,
+        quoteDepth: quote.depth,
+        start: { page, offset: this._partialLineOffset },
+        bodyStart: nextLineStart
+      }
       return
     }
     if (/^ {0,3}</.test(line) && this._startHtml(line.trimStart())) {
@@ -464,7 +519,7 @@ export class MarkdownContextIndex {
     this._outlineLine?.(line, { page: this._partialLinePage, offset: this._partialLineOffset }, kind)
   }
 
-  private _trackOrderedList(line: string, quoteDepth: number, page: number): void {
+  private _trackOrderedList(line: string, quoteDepth: number, page: number, checkpointPage: number): void {
     const marker = orderedMarker.exec(line)
     const current = this._ordered?.quoteDepth === quoteDepth ? this._ordered : undefined
     this._ordered = current
@@ -474,9 +529,9 @@ export class MarkdownContextIndex {
       const literal = Number(number)
       const ordinal = current?.delimiter === delimiter ? current.next : literal
       if (current && current.page < page && ordinal !== literal) {
-        this._checkpoints[page].orderedListStart = ordinal
-        if (quoteDepth) this._checkpoints[page].orderedListQuoteDepth = quoteDepth
-        if (this._partialLineOffset) this._checkpoints[page].orderedListOffset = this._partialLineOffset
+        this._checkpoints[checkpointPage].orderedListStart = ordinal
+        if (quoteDepth) this._checkpoints[checkpointPage].orderedListQuoteDepth = quoteDepth
+        if (this._partialLineOffset) this._checkpoints[checkpointPage].orderedListOffset = this._partialLineOffset
       }
       const markerWidth = indentation.length + number.length + delimiter.length
       let spacing = 0
@@ -520,9 +575,9 @@ export class MarkdownContextIndex {
 
   private _continuesTable(line: string): boolean {
     if (blankLine.test(line)) return false
-    if (/^ {0,3}\|/.test(line)) return true
-    const node = parseMarkdownWithSourceOffsets(this._tablePrefix + line + '\n', {}).state[0]
-    return node?.name === 'table' && node.children.length > 1
+    // 普通字母和数字不会中断 GFM 表格，列表标记仍交给词法分析器判断。
+    if (/^ {0,3}(?:\||\p{L}|\d(?![.)]))/u.test(line)) return true
+    return (tableRows(this._tablePrefix + line + '\n') ?? 0) > 0
   }
 
   private _startHtml(text: string): boolean {

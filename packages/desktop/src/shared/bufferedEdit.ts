@@ -90,11 +90,18 @@ export async function prepareBufferedEdit(
     const { query, caseSensitive, wholeWord } = command
     if (typeof query !== 'string' || !query.length || query.length > LARGE_FILE_SEARCH_CHARS || !query.isWellFormed())
       throw new Error('Invalid replacement query')
+    // 跨页匹配可能延迟到下一页才确认，因此缓存最近两页，更早的页面只保留结束偏移。
+    const recent = new Map<number, WorkingPage>()
+    const scannedEnds: number[] = []
     async function* edits(): AsyncGenerator<MarkdownEdit> {
       const scanner = new DocumentSearchScanner({ query, caseSensitive, wholeWord, regexp: false },
         { index: 0, start: 0, context: 0 })
       for (let index = 0; index < count; index++) {
-        const text = (await load(index)).text.replace(/\r\n?/g, '\n')
+        const page = await load(index)
+        recent.delete(index - 2)
+        recent.set(index, page)
+        const text = page.text.replace(/\r\n?/g, '\n')
+        scannedEnds.push((scannedEnds[index - 1] ?? 0) + text.length)
         const pending: MarkdownEdit[] = []
         scanner.scan(text, index === count - 1, undefined, (start, end) => {
           pending.push({ start, end, text: replacement })
@@ -105,7 +112,12 @@ export async function prepareBufferedEdit(
         }
       }
     }
-    for await (const { page, changes } of sourceEditsByPage(count, load, edits())) {
+    const reuse = (index: number) => {
+      const page = recent.get(index)
+      if (page) return page
+      return load(index)
+    }
+    for await (const { page, changes } of sourceEditsByPage(count, reuse, edits(), scannedEnds)) {
       for (const edit of changes) {
         const applied = apply(page, edit.start, edit.end, edit.text)
         if (!applied) return { status: 'limit' }
@@ -155,8 +167,24 @@ export function validateRange(range: BufferedTextRange, count: number): void {
     start.page > end.page || start.page === end.page && start.offset > end.offset)
     throw new Error('Invalid document selection')
 }
+
+/** 编辑按顺序应用，每个 CRLF 只需计入一次额外偏移。 */
+function forwardOffsets(text: string) {
+  let next = text.indexOf('\r\n')
+  let shift = 0
+  return (offset: number) => {
+    while (next >= 0 && next < offset + shift) {
+      shift++
+      next = text.indexOf('\r\n', next + 2)
+    }
+    return offset + shift
+  }
+}
+
+/** 只有替换扫描提供页尾偏移；归档写入仍需返回所有未修改页。 */
 export async function* sourceEditsByPage<Page extends { text: string }>(
-  count: number, read: (index: number) => Promise<Page> | Page, edits: AsyncIterable<MarkdownEdit>
+  count: number, read: (index: number) => Promise<Page> | Page, edits: AsyncIterable<MarkdownEdit>,
+  scannedEnds?: readonly number[]
 ): AsyncGenerator<{ page: Page; changes: MarkdownEdit[] }> {
   const iterator = edits[Symbol.asyncIterator]()
   let previousEnd = 0
@@ -174,12 +202,19 @@ export async function* sourceEditsByPage<Page extends { text: string }>(
     let pending = await nextEdit()
     let start = 0
     for (let index = 0; index < count; index++) {
+      if (scannedEnds && !pending) break
+      const scannedEnd = scannedEnds?.[index]
+      if (scannedEnd !== undefined && pending && pending.start >= scannedEnd && index < count - 1) {
+        start = scannedEnd
+        continue
+      }
       const page = await read(index)
-      const end = start + page.text.replace(/\r\n?/g, '\n').length
+      const end = scannedEnd ?? start + page.text.replace(/\r\n?/g, '\n').length
+      const rawOffset = forwardOffsets(page.text)
       const changes: MarkdownEdit[] = []
       while (pending && (pending.start < end || pending.start === end && index === count - 1)) {
-        const left = rawMarkdownOffset(page.text, Math.max(0, pending.start - start))
-        const right = rawMarkdownOffset(page.text, Math.min(end, pending.end) - start)
+        const left = rawOffset(Math.max(0, pending.start - start))
+        const right = rawOffset(Math.min(end, pending.end) - start)
         changes.push({ start: left, end: right, text: pending.start >= start ? pending.text : '' })
         if (pending.end > end) break
         pending = await nextEdit()

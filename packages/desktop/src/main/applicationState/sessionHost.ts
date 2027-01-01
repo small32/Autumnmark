@@ -53,17 +53,18 @@ import type {
 } from '@shared/types/applicationState'
 import type { DiskBaseline, SaveFormatState } from '@shared/types/files'
 import { ApplicationStateStore, RecoveryStore } from './storage'
+import { readStartupItems } from './startupReads'
 import { WindowType } from '../windows/base'
 import { onInternalChannel } from '../utils/internalIpc'
 import { BaselineCapture, DocumentVersions, encodedBaseline } from './documentVersions'
 import { versionByteLimit, type SaveSource, type VersionTarget } from '@shared/documentVersions'
 import { CheckpointService } from './checkpointService'
 import { CloseCoordinator, WindowCloseCanceled } from './closeCoordinator'
-import { createStateId, createFileLocation, createWorkspaceDescriptor } from './identity'
+import { createStateId, createFileLocation, createWorkspaceDescriptor, locationIdentity, sameFileLocation } from './identity'
 import { applyWindowGeometry, captureWindowGeometry } from './windowGeometry'
 import type { SidebarMoveRequest, SidebarMoveResult } from '@shared/types/project'
 import { confirmAndMoveSidebarItem } from '../filesystem/sidebarMove'
-import { containsPath } from 'common/filesystem/paths'
+import { containsPath, sameResolvedPath } from 'common/filesystem/paths'
 import { relocateResourcePath, type ResourceMove } from 'common/filesystem/resourceMove'
 
 export interface StartupPath extends FileOpenOptions {
@@ -84,7 +85,7 @@ const primary = () => String(screen.getPrimaryDisplay().id)
 
 const findFileTab = (snapshot: WindowSnapshot, location: FileLocation): DocumentSnapshot | undefined =>
   snapshot.documents.find(document =>
-    document.resource.kind === 'file' && document.resource.location.key === location.key
+    document.resource.kind === 'file' && sameFileLocation(document.resource.location, location)
   )
 
 const isBlankMarkdownTab = (document: DocumentSnapshot): boolean =>
@@ -197,6 +198,7 @@ export class SessionHost {
       return true
     } finally {
       this._quitting = false
+      if (!this._quitAllowed) ipcMain.emit('app-quit-canceled')
     }
   }
 
@@ -502,13 +504,10 @@ export class SessionHost {
         const file = plan.files.find(
           (file) =>
             document.resource.kind === 'file' &&
-            file.location.key === document.resource.location.key
+            sameFileLocation(file.location, document.resource.location)
         )
         if (file) document.view = file.view
-        if (
-          document.resource.kind === 'file' &&
-          document.resource.location.key === plan.activeFileKey
-        )
+        if (file && file.location.key === plan.activeFileKey)
           prepared.snapshot.activeDocumentId = document.id
       }
       return prepared
@@ -517,7 +516,7 @@ export class SessionHost {
     const contents: RegisteredDocumentContent[] = []
     const documents: DocumentSnapshot[] = []
     const statuses: PreparedSessionWindow['statuses'] = []
-    for (const document of snapshot.documents) {
+    const restored = await readStartupItems(snapshot.documents, async document => {
       if (document.content.kind === 'recovery') {
         const revision = document.content.contentRevision
         const record = records.find(
@@ -528,7 +527,7 @@ export class SessionHost {
         )
         if (!record || record.status !== RecoveryStatus.DIRTY) {
           log.warn('Recovery content unavailable', document.id)
-          continue
+          return
         }
         if (record.document.bufferedBase) {
           document.bufferedBase = record.document.bufferedBase
@@ -584,12 +583,9 @@ export class SessionHost {
             diskMissing = true
           }
         }
-        documents.push(document)
-        contents.push(content)
-        statuses.push({ documentId: document.id, diskMissing, diskConflict })
+        return { document, content, status: { documentId: document.id, diskMissing, diskConflict } }
       } else if (document.content.kind === 'empty') {
-        documents.push(document)
-        contents.push({ documentId: document.id, markdown: emptyDocumentBody(document) })
+        return { document, content: { documentId: document.id, markdown: emptyDocumentBody(document) } }
       } else if (document.resource.kind === 'file') {
         try {
           const loaded = await this._readDocument(
@@ -601,12 +597,17 @@ export class SessionHost {
           loaded.document.view = document.view
           loaded.document.scrollPosition = document.scrollPosition
           if (document.largeFile) await this._clearArchive(document.id)
-          documents.push(loaded.document)
-          contents.push(loaded.content)
+          return loaded
         } catch (error) {
           log.warn('Ordinary file unavailable during restoration', error)
         }
       }
+    })
+    for (const item of restored) {
+      if (!item) continue
+      documents.push(item.document)
+      contents.push(item.content)
+      if ('status' in item && item.status) statuses.push(item.status)
     }
     const openable = documents.length > 0 || snapshot.workspace !== null
     if (documents.length === 0) {
@@ -632,24 +633,26 @@ export class SessionHost {
     }
     const snapshot = this._blankWindow()
     const contents: RegisteredDocumentContent[] = []
-    for (const pathname of files) {
+    const opened = await readStartupItems(files, async pathname => {
       try {
-        const loaded = await this._readDocument(pathname, options[pathname])
-        if (
-          snapshot.documents.some(
-            (document) =>
-              document.resource.kind === 'file' &&
-              loaded.document.resource.kind === 'file' &&
-              document.resource.location.key === loaded.document.resource.location.key
-          )
-        )
-          continue
-        snapshot.documents.push(loaded.document)
-        contents.push(loaded.content)
+        return await this._readDocument(pathname, options[pathname])
       } catch (error) {
+        return { error }
+      }
+    })
+    for (const loaded of opened) {
+      if ('error' in loaded) {
+        const { error } = loaded
         if (error instanceof DocumentFileError) this._startupWarning ??= error.message
         log.warn(error)
+        continue
       }
+      const { resource } = loaded.document
+      if (resource.kind === 'file' && snapshot.documents.some(document =>
+        document.resource.kind === 'file' && sameFileLocation(document.resource.location, resource.location)
+      )) continue
+      snapshot.documents.push(loaded.document)
+      contents.push(loaded.content)
     }
     for (const text of markdown) {
       const document = this._blankDocument(text, `Untitled-${snapshot.documents.length + 1}`)
@@ -686,11 +689,11 @@ export class SessionHost {
     const readOnlyOverrides = new Map<string, boolean>()
     for (const [pathname, optionsForFile] of Object.entries(options)) {
       if (optionsForFile.readOnly !== undefined)
-        readOnlyOverrides.set(createFileLocation(pathname).key, optionsForFile.readOnly)
+        readOnlyOverrides.set(locationIdentity(createFileLocation(pathname)), optionsForFile.readOnly)
     }
     for (const document of prepared.snapshot.documents) {
       if (document.resource.kind !== 'file') continue
-      const readOnly = readOnlyOverrides.get(document.resource.location.key)
+      const readOnly = readOnlyOverrides.get(locationIdentity(document.resource.location))
       if (readOnly !== undefined) document.readOnly = readOnly
     }
     prepared.rememberPaths = workspace.roots.map(root => root.location.path)
@@ -779,10 +782,10 @@ export class SessionHost {
       if (document.resource.kind !== 'file' || document.resource.pendingCreation) continue
       const { location } = document.resource
       editor.addToOpenedFiles(location.path, !!document.largeFile)
-      if (document.largeFile) bufferedLocations.add(location.key)
+      if (document.largeFile) bufferedLocations.add(locationIdentity(location))
     }
     for (const pathname of prepared.rememberPaths ?? []) {
-      const buffered = bufferedLocations.size > 0 && bufferedLocations.has(createFileLocation(pathname).key)
+      const buffered = bufferedLocations.size > 0 && bufferedLocations.has(locationIdentity(createFileLocation(pathname)))
       this._accessor.menu.addRecentlyUsedDocument(pathname, { buffered })
     }
     let geometry = prepared.restoreGeometry ? prepared.snapshot.geometry : undefined
@@ -1295,7 +1298,7 @@ export class SessionHost {
           if (choice.canceled || !choice.filePath) return null
           destination = choice.filePath
           const target = createFileLocation(destination).canonicalPath
-          if ([...this._saveDestinations].some(pathname => path.relative(pathname, target) === ''))
+          if ([...this._saveDestinations].some(pathname => sameResolvedPath(pathname, target)))
             throw new Error(t('sideBar.move.destinationOpen'))
           this._saveDestinations.add(target)
           reservedDestination = target
@@ -1325,7 +1328,7 @@ export class SessionHost {
           }
           while (current.exists) {
             const changed = !baseline?.exists || current.rawSha256 !== baseline.rawSha256 ||
-              (resource.kind === 'file' && location.key !== resource.location.key)
+              (resource.kind === 'file' && !sameFileLocation(location, resource.location))
             if (!changed) break
             if (preserveDiskChanges) {
               conflictPath = destination
@@ -1347,13 +1350,13 @@ export class SessionHost {
             current = await this._diskBaseline(destination)
             location = createFileLocation(destination)
             if (current.exists && current.rawSha256 === approved.rawSha256 &&
-                location.key === approvedLocation.key) break
+                sameFileLocation(location, approvedLocation)) break
           }
           verifyDestination = async() => {
             const latest = await this._diskBaseline(destination)
             if (latest.exists !== current.exists ||
                 latest.exists && current.exists && latest.rawSha256 !== current.rawSha256 ||
-                createFileLocation(destination).key !== location.key) throw diskChanged
+                !sameFileLocation(createFileLocation(destination), location)) throw diskChanged
           }
         }
         let bufferBaseline: DiskBaseline | undefined
@@ -1514,7 +1517,7 @@ export class SessionHost {
       .flatMap(window => window.documents)
       .filter(document => document.id !== exceptDocumentId)
     if (openDocuments().some(({ resource }) =>
-      resource.kind === 'file' && path.relative(resource.location.canonicalPath, location.canonicalPath) === ''
+      resource.kind === 'file' && sameFileLocation(resource.location, location)
     )) return true
     const info = await stat(pathname, { bigint: true }).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== 'ENOENT') throw error
@@ -1740,8 +1743,8 @@ export class SessionHost {
   private _watchedDocument(windowId: string, pathname: string): DocumentSnapshot | undefined {
     return this._owner().getWindow(windowId)?.documents.find(document =>
       document.resource.kind === 'file' &&
-      (path.relative(document.resource.location.path, pathname) === '' ||
-        path.relative(document.resource.location.canonicalPath, pathname) === ''))
+      (sameResolvedPath(document.resource.location.path, pathname) ||
+        sameResolvedPath(document.resource.location.canonicalPath, pathname)))
   }
 
   async observeWatchedFile(windowId: string, event: FileWatchChange, isCurrent?: () => boolean): Promise<void> {

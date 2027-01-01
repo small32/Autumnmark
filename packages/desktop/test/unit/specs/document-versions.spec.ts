@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { realpathSync } from 'node:fs'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import iconv from 'iconv-lite'
@@ -20,6 +21,7 @@ beforeEach(async() => {
   store = new DocumentVersions(root, () => limit)
 })
 afterEach(async() => {
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
   await store.flush()
   await rm(root, { recursive: true, force: true })
@@ -159,6 +161,67 @@ test('restore protects unsaved text and aborts on tab switches, failed protectio
     expect(prepare('dirty')).toEqual([{ start: 0, end: 5, text: 'old' }])
   })
   expect(await versions()).toEqual([['protection', 'dirty']])
+})
+
+test('a rejected snapshot preserves the entire index and leaves no new blob', async() => {
+  limit = 80
+  store.record(file, 'original', 'manual')
+  await store.flush()
+  const before = await readFile(join(root, 'index.json'))
+  const names = await readdir(root)
+  const other = join(root, 'other.md')
+  const big = Array.from({ length: 300 }, (_, i) => i).join(',')
+  await expect(store.protect(other, big)).rejects.toThrow('Protection exceeds quota')
+  store.record(other, big, 'manual')
+  await store.flush()
+  expect(await readFile(join(root, 'index.json'))).toEqual(before)
+  expect(await readdir(root)).toEqual(names)
+  expect(await versions()).toEqual([['manual', 'original']])
+})
+
+test.each(['distinct', 'missing'])('isolates Windows history for %s case variants', async mode => {
+  const other = join(root, 'Document.md')
+  vi.stubGlobal('process', Object.create(process, { platform: { value: 'win32' } }))
+  vi.spyOn(realpathSync, 'native').mockImplementation(((p: string) => {
+    if (mode === 'missing') throw new Error('ENOENT')
+    return p
+  }) as typeof realpathSync.native)
+  store.record(other, 'upper', 'auto')
+  await store.flush()
+  const indexFile = join(root, 'index.json')
+  const index = JSON.parse(await readFile(indexFile, 'utf8'))
+  const legacyKey = createHash('sha256').update(other.toLowerCase()).digest('hex')
+  await writeFile(indexFile, JSON.stringify({ [legacyKey]: Object.values(index)[0] }))
+  expect(store.needsOriginal(file)).toBe(true)
+  expect(store.canConfirm(file)).toBe(false)
+  store.record(file, 'lower', 'manual')
+  await store.maintain()
+  expect(await versions(file)).toEqual([['manual', 'lower']])
+  expect(await versions(other)).toEqual([['auto', 'upper']])
+  const { entries } = await store.list(other)
+  await expect(store.read(file, entries[0].hash)).rejects.toThrow('Version unavailable')
+})
+
+test('migrates differently cased legacy keys when Windows confirms the same file', async() => {
+  await writeFile(file, '')
+  if (process.platform !== 'win32') {
+    vi.stubGlobal('process', Object.create(process, { platform: { value: 'win32' } }))
+    vi.spyOn(realpathSync, 'native').mockReturnValue(file)
+  }
+  store.record(file, 'one', 'manual')
+  store.record(file, 'two', 'auto')
+  await store.flush()
+  const indexFile = join(root, 'index.json')
+  const index = JSON.parse(await readFile(indexFile, 'utf8'))
+  const { versions: entries } = index[Object.keys(index)[0]]
+  const legacy = [file, file.toUpperCase()].map((pathname, i) => [
+    createHash('sha256').update(pathname).digest('hex'), { pathname, versions: [entries[i]] }
+  ])
+  await writeFile(indexFile, JSON.stringify(Object.fromEntries(legacy)))
+  await store.maintain()
+  expect(Object.keys(JSON.parse(await readFile(indexFile, 'utf8')))).toHaveLength(1)
+  expect(store.canConfirm(file.toUpperCase())).toBe(true)
+  expect(await versions(file.toLowerCase())).toEqual([['auto', 'two'], ['manual', 'one']])
 })
 
 test('comparison preserves context and falls back on byte and line budgets', () => {

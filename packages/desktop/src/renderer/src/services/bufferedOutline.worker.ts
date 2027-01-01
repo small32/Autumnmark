@@ -10,6 +10,10 @@ export type BufferedOutlineRequest =
   | { type: 'rewind'; page: number; pageCount: number; changedThrough?: number; projection?: number; options: ILexOption }
   | { type: 'scan'; pages: BufferedOutlinePage[]; final: boolean }
 
+export type OutlineMessage =
+  | { type: 'close'; session: number }
+  | (BufferedOutlineRequest & { session: number; id: number })
+
 export type BufferedOutlineUpdate = {
   start: number
   items: BufferedOutlineHeading[]
@@ -26,12 +30,16 @@ export type BufferedOutlineResponse =
 
 type Projection = { id: number; items: BufferedOutlineHeading[] }
 
+interface OutlineSession {
+  scanner: BufferedOutlineScanner
+  pageCount: number
+  items: BufferedOutlineHeading[]
+  baseline?: Projection
+  latest?: Projection
+}
+
 const worker = self as unknown as DedicatedWorkerGlobalScope
-let scanner: BufferedOutlineScanner | undefined
-let pageCount = 0
-let items: BufferedOutlineHeading[] = []
-let baseline: Projection | undefined
-let latest: Projection | undefined
+const sessions = new Map<number, OutlineSession>()
 
 function sameLabel(a: BufferedOutlineHeading, b: BufferedOutlineHeading): boolean {
   return a === b || (a.slug === b.slug && a.githubSlug === b.githubSlug && a.lvl === b.lvl &&
@@ -56,24 +64,33 @@ function outlineChange(previous: BufferedOutlineHeading[], current: BufferedOutl
   return { start, previousEnd, count: end - start, labelsUnchanged }
 }
 
-worker.onmessage = ({ data }: MessageEvent<BufferedOutlineRequest & { id: number }>) => {
+worker.onmessage = ({ data }: MessageEvent<OutlineMessage>) => {
+  if (data.type === 'close') {
+    sessions.delete(data.session)
+    return
+  }
   let response: BufferedOutlineResponse
   try {
+    let session = sessions.get(data.session)
     if (data.type === 'rewind') {
-      scanner ??= new BufferedOutlineScanner(data.options)
-      const resume = scanner.rewind(data.page, data.changedThrough)
-      pageCount = data.pageCount
-      items = items.slice(0, resume.start)
+      if (!session) {
+        session = { scanner: new BufferedOutlineScanner(data.options), pageCount: data.pageCount, items: [] }
+        sessions.set(data.session, session)
+      }
+      const resume = session.scanner.rewind(data.page, data.changedThrough)
+      session.pageCount = data.pageCount
+      session.items = session.items.slice(0, resume.start)
       // An aborted scan may have finished on the worker before the renderer accepted it.
-      baseline = [baseline, latest].find(projection => projection && projection.id === data.projection)
+      session.baseline = [session.baseline, session.latest].find(projection => projection && projection.id === data.projection)
       response = { type: 'rewind', ...resume }
-    } else if (scanner) {
+    } else if (session) {
+      const { scanner, items, pageCount, baseline } = session
       const pages = data.pages.map(({ text, edit }) => (edit ? applyMarkdownEdits(text, [edit]) : text).replace(/\r\n?/g, '\n'))
       const batch = scanner.addPages(pages, data.final)
       items.length = batch.start
       for (const item of batch.items) items.push(item)
       if (batch.scannedPages === pageCount) {
-        latest = { id: data.id, items }
+        session.latest = { id: data.id, items }
         const change = baseline ? outlineChange(baseline.items, items) : undefined
         // The renderer already has the preceding batches after a long rescan.
         const patch = change && change.count <= batch.items.length ? {

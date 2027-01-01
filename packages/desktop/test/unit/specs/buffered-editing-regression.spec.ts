@@ -1,10 +1,56 @@
 import { expect, it } from 'vitest'
-import { prepareBufferedEdit } from '@shared/bufferedEdit'
+import { prepareBufferedEdit, sourceEditsByPage } from '@shared/bufferedEdit'
 import { BufferedOutlineScanner } from '@shared/bufferedOutline'
 import { MarkdownContextIndex, MARKDOWN_CONTEXT_CHECKPOINT_PAGES } from '@shared/markdownContextIndex'
 import { applyMarkdownEdits } from '@shared/markdownEdits'
 import { compactPdfComments } from '@shared/pdfCommentCompaction'
 import { applyRenderedRangeEdits } from '@/components/editorWithTabs/largeFileText'
+import { parseMarkdownWithSourceOffsets } from '@muyajs/core/state/markdownToState'
+
+it.each(['missing', 'needle'])('reads sparse replacement pages once for %s', async query => {
+  const texts = ['prefix', '\u{20000}\r\nnee', 'dle\r\n', 'no hit', '\r\nneedle\n'.repeat(2000), 'tail']
+  const reads: number[] = []
+  const result = await prepareBufferedEdit({ kind: 'replace', query, replacement: '好', caseSensitive: true, wholeWord: false },
+    texts.length, index => {
+      reads.push(index)
+      const text = texts[index]
+      return { index, text, count: texts.length, startByte: 0, endByte: text.length, sizeBytes: text.length, version: 'test' }
+    }, new Map(), [], value => value.length, new AbortController().signal)
+  expect(reads).toEqual(texts.map((_, i) => i))
+  if (result.status !== 'ready') throw new Error('Replacement failed')
+  const updated = [...texts]
+  for (const { basis, edit } of result.changes) {
+    if (edit) updated[basis.index] = applyMarkdownEdits(texts[basis.index], [edit])
+  }
+  expect(updated.join('')).toBe(texts.join('').replaceAll(query, '好'))
+  expect(result.count).toBe(query === 'needle' ? 2001 : 0)
+})
+
+it('streams all unmodified archive pages before and after sorted edits', async() => {
+  const texts = ['head\n', 'a\r\nb\r\nc\rd', '', 'tail']
+  async function* changes() {
+    yield { start: 6, end: 7, text: '-' }
+    yield { start: 7, end: 8, text: 'B' }
+    yield { start: 11, end: 11, text: '!' }
+  }
+  const output = []
+  for await (const { page, changes: edits } of sourceEditsByPage(texts.length, i => ({ text: texts[i] }), changes())) {
+    output.push(applyMarkdownEdits(page.text, edits))
+  }
+  expect(output).toEqual(['head\n', 'a-B\r\nc\r!d', '', 'tail'])
+})
+
+it.each(['name | value', '中文 | 文字', '123 | 45', '1. list', '10. list', '   > quote', '    indented', '# heading', '<hr>', '---', '~~~'])(
+  'uses Muya table boundaries for a page starting with %s', line => {
+    const header = 'a\\|b | c\n---|:--:\n'
+    const table = parseMarkdownWithSourceOffsets(header + line + '\n', {}).state[0]
+    if (table.name !== 'table') throw new Error('Invalid table fixture')
+    const index = new MarkdownContextIndex()
+    index.addPage(header)
+    index.addPage(line + '\n')
+    expect(index.context(1, 1, []).openingTable).toBe(table.children.length > 1 ? header : null)
+  }
+)
 
 it.each([0, 2, 3, 6])('writes into an emptied slice at normalized offset %i', offset => {
   const source = 'abcdef'

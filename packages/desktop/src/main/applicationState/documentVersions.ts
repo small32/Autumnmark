@@ -5,6 +5,7 @@ import { promisify } from 'node:util'
 import { gzip, gunzip } from 'node:zlib'
 import iconv from 'iconv-lite'
 import writeFileAtomic from 'write-file-atomic'
+import { windowsPathCase } from 'common/filesystem/paths'
 import { relocateResourcePath, type ResourceMove } from 'common/filesystem/resourceMove'
 import { versionByteLimit, versionIssue, type DocumentVersion, type SaveSource, type VersionIssue, type VersionList } from '@shared/documentVersions'
 import type { DiskBaseline } from '@shared/types/files'
@@ -12,6 +13,9 @@ import type { DiskBaseline } from '@shared/types/files'
 const compress = promisify(gzip)
 const decompress = promisify(gunzip)
 const digest = (text: string) => createHash('sha256').update(text).digest('hex')
+const historyPath = (pathname: string) => process.platform === 'win32' ? windowsPathCase(pathname) : pathname
+const historyKey = (pathname: string) => digest(historyPath(pathname))
+const foldedPath = (pathname: string) => path.normalize(pathname).toLowerCase()
 const lifetime = 30 * 86400000
 const autoWindow = 5 * 60000
 const validHash = /^[a-f0-9]{64}$/
@@ -69,7 +73,8 @@ export class BaselineCapture {
 function validate(index: Index): void {
   if (!index || typeof index !== 'object' || Array.isArray(index)) throw new Error('Invalid history index')
   for (const [key, item] of Object.entries(index)) {
-    if (!path.isAbsolute(item.pathname) || digest(item.pathname) !== key || !Array.isArray(item.versions) ||
+    if (!path.isAbsolute(item.pathname) || (digest(item.pathname) !== key &&
+      (process.platform !== 'win32' || digest(foldedPath(item.pathname)) !== key)) || !Array.isArray(item.versions) ||
       item.versions.some(v => typeof v.hash !== 'string' || !validHash.test(v.hash) ||
         !Number.isSafeInteger(v.time) || !Number.isSafeInteger(v.started) || !Number.isSafeInteger(v.bytes) ||
         v.time < 0 || v.time > 8640000000000000 || v.bytes <= 0 ||
@@ -129,21 +134,56 @@ export class DocumentVersions {
 
   flush() { return this.tail }
 
-  private async load(): Promise<Index> {
+  private async load(requested?: string): Promise<Index> {
     const data = await readFile(this.file, 'utf8').catch((error: NodeJS.ErrnoException) => {
       if (error.code !== 'ENOENT') throw error
       return '{}'
     })
     const index: Index = JSON.parse(data)
     validate(index)
-    return index
+    if (process.platform !== 'win32') return index
+    const seen = new Set<string>()
+    const candidates = new Set<string>()
+    if (requested) candidates.add(foldedPath(requested))
+    for (const item of Object.values(index)) {
+      const folded = foldedPath(item.pathname)
+      if (seen.has(folded)) candidates.add(folded)
+      seen.add(folded)
+    }
+    const merged: Index = {}
+    for (const item of Object.values(index)) {
+      if (candidates.has(foldedPath(item.pathname))) item.pathname = windowsPathCase(item.pathname)
+      const key = digest(item.pathname)
+      const previous = merged[key]
+      if (!previous) merged[key] = item
+      else previous.versions = previous.versions.concat(item.versions).sort((a, b) => a.time - b.time)
+    }
+    return merged
   }
 
-  private async commit(index: Index, before: Set<string>): Promise<number> {
-    const usage = trim(index, this.limit())
+  private async commit(index: Index, before: Set<string>, pending = new Map<string, Buffer>(), protection?: Entry): Promise<number> {
+    const limit = this.limit()
+    for (const data of pending.values()) {
+      if (data.length > limit) throw new Error(protection ? 'Protection exceeds quota' : 'Snapshot exceeds quota')
+    }
+    const usage = trim(index, limit)
+    if (protection && !Object.values(index).some(item => item.versions.includes(protection)))
+      throw new Error('Protection exceeds quota')
     const keep = hashes(index)
     await mkdir(this.root, { recursive: true, mode: 0o700 })
-    await writeFileAtomic(this.file, JSON.stringify(index), { mode: 0o600 })
+    // 原子替换索引前，旧索引引用的快照必须始终可读。
+    try {
+      for (const [hash, data] of pending) {
+        if (keep.has(hash)) await writeFileAtomic(this.blob(hash), data, { mode: 0o600 })
+      }
+      if (protection) await this.readBlob(protection.hash)
+      await writeFileAtomic(this.file, JSON.stringify(index), { mode: 0o600 })
+    } catch (error) {
+      for (const hash of pending.keys()) {
+        if (!before.has(hash)) await rm(this.blob(hash), { force: true })
+      }
+      throw error
+    }
     this.known = new Set(Object.keys(index))
     this.automatic = new Set(Object.keys(index).filter(key => index[key].versions.at(-1)?.kind === 'auto'))
     if (!this.swept) {
@@ -170,7 +210,7 @@ export class DocumentVersions {
     return text
   }
 
-  private async append(item: History, input: string, kind: Entry['kind'], time: number) {
+  private async append(pending: Map<string, Buffer>, item: History, input: string, kind: Entry['kind'], time: number) {
     const text = input.replace(/\r\n?/g, '\n')
     const issue = versionIssue(text)
     if (issue) return issue
@@ -185,28 +225,29 @@ export class DocumentVersions {
       return
     }
     const data = await compress(text)
-    await writeFileAtomic(this.blob(hash), data, { mode: 0o600 })
+    pending.set(hash, data)
     const merge = last?.kind === 'auto' && kind === 'auto' && time - last.started < autoWindow
     if (merge || (protect && last?.hash === hash)) item.versions.pop()
     item.versions.push({ hash, kind, time, bytes: data.length, started: merge ? last.started : time })
   }
 
-  canConfirm(pathname: string) { return this.automatic.has(digest(pathname)) }
+  canConfirm(pathname: string) { return this.automatic.has(historyKey(pathname)) }
 
-  needsOriginal(pathname: string) { return !this.known.has(digest(pathname)) }
+  needsOriginal(pathname: string) { return !this.known.has(historyKey(pathname)) }
 
   skip(pathname: string, issue: VersionIssue) {
-    void this.queue(async() => { this.issues.set(pathname, issue) })
+    void this.queue(async() => { this.issues.set(historyKey(pathname), issue) })
   }
 
   record(pathname: string, content: string | BaselineCapture, source: SaveSource, previous?: BaselineCapture,
     baseline?: DiskBaseline | null, written?: DiskBaseline, confirmOnly = false): void {
     const time = Date.now()
-    if (source === 'auto') this.automatic.add(digest(pathname))
+    pathname = historyPath(pathname)
+    const key = digest(pathname)
+    if (source === 'auto') this.automatic.add(key)
     void this.queue(async() => {
-      const index = await this.load()
+      const index = await this.load(pathname)
       const before = hashes(index)
-      const key = digest(pathname)
       const item = index[key] ??= { pathname, versions: [] }
       const decoded = typeof content === 'string' ? { text: content } : content.decode(written ?? null)
       const text = decoded.text
@@ -214,51 +255,51 @@ export class DocumentVersions {
         const last = item.versions.at(-1)
         if (text === undefined || last?.kind !== 'auto' || last.hash !== digest(text.replace(/\r\n?/g, '\n'))) return
       }
-      await mkdir(this.root, { recursive: true, mode: 0o700 })
+      const pending = new Map<string, Buffer>()
       let skipped: VersionIssue | undefined
       if (!item.versions.length && previous) {
         const old = previous.decode(baseline ?? null)
-        skipped = old.text === undefined ? old.issue : await this.append(item, old.text, 'baseline', time)
+        skipped = old.text === undefined ? old.issue : await this.append(pending, item, old.text, 'baseline', time)
       }
-      const issue = text === undefined ? decoded.issue : await this.append(item, text, source, time)
-      await this.commit(index, before)
+      const issue = text === undefined ? decoded.issue : await this.append(pending, item, text, source, time)
+      await this.commit(index, before, pending)
       const warning = issue ?? skipped
-      if (warning) this.issues.set(pathname, warning)
-      else this.issues.delete(pathname)
-    }).catch(() => { this.issues.set(pathname, 'storage') })
+      if (warning) this.issues.set(key, warning)
+      else this.issues.delete(key)
+    }).catch(() => { this.issues.set(key, 'storage') })
   }
 
   protect(pathname: string, text: string) {
+    pathname = historyPath(pathname)
     return this.queue(async() => {
-      const index = await this.load()
+      const index = await this.load(pathname)
       const before = hashes(index)
       const key = digest(pathname)
       const item = index[key] ??= { pathname, versions: [] }
-      await mkdir(this.root, { recursive: true, mode: 0o700 })
-      const issue = await this.append(item, text, 'protection', Date.now())
+      const pending = new Map<string, Buffer>()
+      const issue = await this.append(pending, item, text, 'protection', Date.now())
       if (issue) throw new Error(issue)
       const saved = item.versions.at(-1)
       if (!saved) throw new Error('Missing protection version')
-      await this.commit(index, before)
-      if (!item.versions.includes(saved)) throw new Error('Protection exceeds quota')
-      await this.readBlob(saved.hash)
+      await this.commit(index, before, pending, saved)
     })
   }
 
   list(pathname: string): Promise<VersionList> {
     return this.queue(async() => {
-      const index = await this.load()
-      const versions = index[digest(pathname)]?.versions ?? []
+      const index = await this.load(pathname)
+      const key = historyKey(pathname)
+      const versions = index[key]?.versions ?? []
       const entries = versions.filter(v => v.time >= Date.now() - lifetime)
         .map(({ hash, time, kind }) => ({ hash, time, kind })).reverse()
-      return { entries, issue: this.issues.get(pathname) }
+      return { entries, issue: this.issues.get(key) }
     })
   }
 
   read(pathname: string, hash: string) {
     return this.queue(async() => {
-      const index = await this.load()
-      const item = index[digest(pathname)]
+      const index = await this.load(pathname)
+      const item = index[historyKey(pathname)]
       if (!item?.versions.some(v => v.hash === hash && v.time >= Date.now() - lifetime))
         throw new Error('Version unavailable')
       return this.readBlob(hash)
@@ -272,8 +313,12 @@ export class DocumentVersions {
       for (const [key, item] of Object.entries(index)) {
         const destination = relocateResourcePath(item.pathname, move)
         if (!destination) continue
-        const pathname = path.join(move.destination.canonicalPath, path.relative(move.destination.path, destination))
+        const pathname = historyPath(path.join(move.destination.canonicalPath, path.relative(move.destination.path, destination)))
         const next = digest(pathname)
+        if (next === key) {
+          item.pathname = pathname
+          continue
+        }
         if (index[next]) continue
         index[next] = { pathname, versions: item.versions }
         delete index[key]

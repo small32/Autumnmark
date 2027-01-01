@@ -1,13 +1,15 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it } from 'vitest'
-import { mkdtempSync, mkdirSync, rmSync, symlinkSync } from 'node:fs'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { isSamePathSync } from 'common/filesystem/paths'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseWindowSnapshot } from '../../../src/main/applicationState/codec'
 import {
   createFileLocation,
   createStateId,
-  createWorkspaceDescriptor
+  createWorkspaceDescriptor,
+  sameFileLocation
 } from '../../../src/main/applicationState/identity'
 import {
   createDefaultLayout,
@@ -23,6 +25,8 @@ const temporaryDirectory = (): string => {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true })
 })
 
@@ -44,6 +48,31 @@ describe('startup state identities', () => {
     expect(reversed?.roots.map((entry) => entry.location.path)).toEqual([b, a])
     expect(createWorkspaceDescriptor([a])?.id).not.toBe(first?.id)
     expect(createWorkspaceDescriptor([])).toBeNull()
+  })
+
+  it.each([true, false])('respects Windows directory case sensitivity: %s', sensitive => {
+    const root = temporaryDirectory()
+    const upper = join(root, 'A.md')
+    const lower = join(root, 'a.md')
+    vi.stubGlobal('process', Object.create(process, { platform: { value: 'win32' } }))
+    vi.spyOn(realpathSync, 'native').mockImplementation(((p: string) => sensitive ? p : lower) as typeof realpathSync.native)
+    expect(sameFileLocation(createFileLocation(upper), createFileLocation(lower))).toBe(!sensitive)
+    expect(isSamePathSync(upper, lower)).toBe(!sensitive)
+    expect(createWorkspaceDescriptor([upper, lower])?.roots).toHaveLength(sensitive ? 2 : 1)
+  })
+
+  it('keeps pending file names distinct until the filesystem confirms an alias', () => {
+    const root = temporaryDirectory()
+    const file = join(root, 'Note.md')
+    const alternate = join(root, 'NOTE.MD')
+    const pending = createFileLocation(alternate)
+    expect(sameFileLocation(pending, createFileLocation(file))).toBe(false)
+    writeFileSync(file, '')
+    if (process.platform === 'win32') {
+      expect(sameFileLocation(pending, createFileLocation(file))).toBe(true)
+      expect(createFileLocation(file).key).toBe(createFileLocation(alternate).key)
+      expect(createWorkspaceDescriptor([root, root.toUpperCase()])?.roots).toHaveLength(1)
+    }
   })
 
   it('deduplicates roots that reach the same directory through a symlink', () => {

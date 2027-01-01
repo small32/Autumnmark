@@ -13,6 +13,7 @@ import type {
 import { AtomicJsonFile, type StorageHooks } from './atomicJsonFile'
 import { parseApplicationState, parseDocument, parseRecoveryRecord, validIdentity } from './codec'
 import { createStateId } from './identity'
+import { readStartupItems } from './startupReads'
 import { decodeRecoveryJson, recoveryJsonCodec, type RecoveryMarkdownSink } from './recoveryJsonCodec'
 import { largeFileBaseline } from '../filesystem/largeFile'
 import { LARGE_FILE_RECOVERY_CHARS } from '@shared/largeFile'
@@ -100,10 +101,9 @@ export class RecoveryStore implements DocumentRecoveryStorage {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
       throw error
     }
-    const records: RecoveryRecord[] = []
-    for (const name of names.sort()) {
+    const records = await readStartupItems(names.sort(), async name => {
       const documentId = name.endsWith('.json') ? name.slice(0, -5) : ''
-      if (!validIdentity(documentId)) continue
+      if (!validIdentity(documentId)) return
       const file = this._file(windowId, documentId)
       const result = await file.load(stageLargeUnsaved ? async pathname => {
         const info = await stat(pathname)
@@ -111,9 +111,9 @@ export class RecoveryStore implements DocumentRecoveryStorage {
           ? (metadata: Record<string, unknown>) => this._stageUnsaved(windowId, documentId, metadata) : undefined
         return decodeRecoveryJson(pathname, stage)
       } : undefined)
-      if (result.status === 'loaded' && result.value) records.push(result.value)
-    }
-    return records
+      if (result.status === 'loaded' && result.value) return result.value
+    })
+    return records.filter(record => record !== undefined)
   }
 
   private async _stageUnsaved(

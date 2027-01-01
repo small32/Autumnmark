@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { contentSha256 } from 'common/filesystem'
+import { sameResolvedPath } from 'common/filesystem/paths'
 import { realpathSync } from 'node:fs'
 import path from 'node:path'
 import type { FileLocation, WorkspaceDescriptor } from '@shared/types/applicationState'
@@ -11,7 +12,7 @@ const resolveCanonicalPath = (pathname: string): string => {
   let current = pathname
   while (true) {
     try {
-      return path.join(realpathSync(current), ...suffix)
+      return path.join(process.platform === 'win32' ? realpathSync.native(current) : realpathSync(current), ...suffix)
     } catch {
       const parent = path.dirname(current)
       if (parent === current) return pathname
@@ -28,13 +29,18 @@ export const createFileLocation = (pathname: string): FileLocation => {
   return { path: absolute, canonicalPath, key: contentSha256(canonicalPath) }
 }
 
+export const locationIdentity = ({ canonicalPath }: FileLocation): string => canonicalPath
+
+export const sameFileLocation = (a: FileLocation, b: FileLocation): boolean => sameResolvedPath(a.canonicalPath, b.canonicalPath)
+
 export const createWorkspaceDescriptor = (pathnames: string[]): WorkspaceDescriptor | null => {
   const seen = new Set<string>()
   const roots: WorkspaceDescriptor['roots'] = []
   for (const pathname of pathnames) {
     const location = createFileLocation(pathname)
-    if (!seen.has(location.key)) {
-      seen.add(location.key)
+    const name = locationIdentity(location)
+    if (!seen.has(name)) {
+      seen.add(name)
       roots.push({ id: location.key, location })
     }
   }
