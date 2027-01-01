@@ -177,16 +177,16 @@ describe('path consistency with a native win32 window.path (#5683)', () => {
     }
   })
 
-  it('renames tabs and tracks save status by native path', () => {
+  it('renames tabs and tracks save status across Windows path casing changes', () => {
     const store = useEditorStore()
     const oldPath = `${NATIVE_ROOT}\\a.md`
     const newPath = `${NATIVE_ROOT}\\renamed.md`
     store.tabs = [{ id: 't1', pathname: oldPath, filename: 'a.md', isSaved: true }] as never
 
-    store.RENAME_IF_NEEDED({ src: oldPath, dest: newPath })
+    store.RENAME_IF_NEEDED({ src: oldPath.toUpperCase(), dest: newPath })
     expect(store.tabs[0].pathname).toBe(newPath)
 
-    store.SET_SAVE_STATUS_WHEN_REMOVE({ pathname: newPath })
+    store.SET_SAVE_STATUS_WHEN_REMOVE({ pathname: newPath.toUpperCase() })
     expect(store.tabs[0].isSaved).toBe(false)
   })
 

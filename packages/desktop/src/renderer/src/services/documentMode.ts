@@ -28,33 +28,35 @@ interface SourceHistoryView {
 
 const sourceHistory = new Map<
   string,
-  { markdown: string; canonicalMarkdown: string; history: unknown }
+  { markdown: string; canonicalMarkdown?: string; history: unknown }
 >()
 
 export const captureSourceHistory = (
   id: string | null,
   view: SourceHistoryView,
-  canonicalMarkdown = view.getValue()
+  canonicalMarkdown?: string,
+  markdown = view.getValue()
 ): void => {
-  if (id)
-    sourceHistory.set(id, {
-      markdown: view.getValue(),
-      canonicalMarkdown,
-      history: view.getHistory()
-    })
+  if (!id) return
+  const sameText = markdown === canonicalMarkdown
+  sourceHistory.set(id, {
+    markdown: sameText ? canonicalMarkdown : markdown,
+    canonicalMarkdown: sameText ? undefined : canonicalMarkdown,
+    history: view.getHistory()
+  })
 }
 
 export const restoreSourceHistory = (id: string, view: SourceHistoryView): void => {
   const cached = sourceHistory.get(id)
   // CodeMirror retains undo history across setValue, even when the next tab has identical text.
-  view.clearHistory()
-  if (
-    cached &&
-    (cached.markdown === view.getValue() || cached.canonicalMarkdown === view.getValue())
-  ) {
-    if (cached.markdown !== view.getValue()) view.setValue(cached.markdown)
-    view.setHistory(cached.history)
+  view.clearHistory?.()
+  if (!cached) return
+  const current = view.getValue()
+  if (cached.markdown !== current) {
+    if (cached.canonicalMarkdown !== current) return
+    view.setValue(cached.markdown)
   }
+  view.setHistory(cached.history)
 }
 
 export const pruneSourceHistory = (ids: Set<string>): void => {

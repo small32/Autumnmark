@@ -5,6 +5,8 @@ const FORMAT_COMMANDS: Readonly<Record<string, string>> = {
   em: 'format.emphasis',
   u: 'format.underline',
   del: 'format.strike',
+  sup: 'format.superscript',
+  sub: 'format.subscript',
   mark: 'format.highlight',
   inline_code: 'format.inline-code',
   inline_math: 'format.inline-math',

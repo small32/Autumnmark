@@ -3,17 +3,14 @@
     class="editor-with-tabs"
     :style="{ '--editor-min-width': `${MIN_EDITOR_WIDTH}px` }"
   >
-    <tabs
-      v-show="showTabBar"
-      :can-activate-immediately="canActivateImmediately"
-      :prepare-tab-activation="prepareTabActivation"
-    />
+    <tabs v-show="showTabBar" />
     <top-format-toolbar
       v-if="showFormatToolbar"
       :key="store.currentFile?.id"
       v-model:expanded="formatToolbarExpanded"
       :html-enabled="preferences.isHtmlEnabled"
       :state="formatToolbarState"
+      :composing="formatToolbarComposing"
       @action="runFormatToolbarAction"
     />
     <div class="container">
@@ -263,7 +260,7 @@ import { LARGE_TAB_MARKDOWN_CHARS, onTabHover } from '@/services/tabPrewarm'
 import { usePreferencesStore } from '@/store/preferences'
 import type { LargeFileSourceWindow } from './largeFileViewport'
 import type { IFileState } from '@shared/types/files'
-import { isCodePath } from '@shared/sourceView'
+import { isCodePath, usesSourceView } from '@shared/sourceView'
 import { usesMarkdownViewport } from '@shared/types/files'
 import type { UserPreferences } from '@shared/types/preferences'
 const SplitPreview = defineAsyncComponent(() => import('./splitPreview.vue'))
@@ -310,11 +307,13 @@ const bufferedOpening = computed(() => largeFile.value?.id !== mountedBufferedId
 const scrollProgress = ref(0)
 let scrollbarDrag: { pointer: number; offset: number } | undefined
 let appliedScrollbarTop: number | undefined
+let scrollbarTravel = 0
 let pendingOpenSeek: number | undefined
 watch(() => largeFile.value?.id, id => {
   scrollProgress.value = 0
   scrollbarDrag = undefined
   appliedScrollbarTop = undefined
+  scrollbarTravel = 0
   pendingOpenSeek = undefined
   if (largeFileWindow.value?.documentId !== id) {
     largeFileWindow.value = undefined
@@ -326,9 +325,18 @@ watch(() => largeFile.value?.id, id => {
 watch(() => props.sourceCode, () => {
   if (largeFile.value) mountedBufferedId.value = undefined
 })
-watch(largeFileScrollbar, bar => {
+watch(largeFileScrollbar, (bar, _previous, onCleanup) => {
   appliedScrollbarTop = undefined
-  if (bar) positionLargeFileScrollbar(bar)
+  scrollbarTravel = 0
+  if (!bar) return
+  // 等布局完成再读滚动距离，避免切换标签时强制同步布局。
+  const observer = new ResizeObserver(() => {
+    if (bar !== largeFileScrollbar.value) return
+    scrollbarTravel = bar.scrollHeight - bar.clientHeight
+    positionLargeFileScrollbar(bar)
+  })
+  observer.observe(bar)
+  onCleanup(() => observer.disconnect())
 }, { flush: 'post' })
 
 function showLargeFileSource(view: LargeFileSourceWindow): void {
@@ -388,7 +396,8 @@ function showLargeFileSeeking(id: string, loading: boolean): void {
 }
 
 function positionLargeFileScrollbar(bar: HTMLElement): void {
-  const top = scrollProgress.value * (bar.scrollHeight - bar.clientHeight)
+  if (scrollbarTravel <= 0) return
+  const top = scrollProgress.value * scrollbarTravel
   if (Math.abs(bar.scrollTop - top) < 1) return
   bar.scrollTop = top
   appliedScrollbarTop = bar.scrollTop
@@ -502,21 +511,33 @@ const {
 const sourceEditor = ref<InstanceType<typeof SourceCode> | null>(null)
 const renderedEditor = ref<InstanceType<typeof Editor> | null>(null)
 const splitPreviewView = ref<InstanceType<typeof SplitPreview> | null>(null)
-const canActivateImmediately = (file: IFileState): boolean =>
-  usesMarkdownViewport(file) ? renderedEditor.value?.isBufferedTabReady(file) ?? false : (props.sourceCode
-    ? splitPreviewView.value?.canActivateImmediately?.(file) ?? false
-    : renderedEditor.value?.canActivateImmediately(file) ?? false)
+function targetView(file: IFileState) {
+  if (!usesSourceView(file, props.sourceCode)) return renderedEditor.value
+  if (preferences.editorLayout === 'split' && !isCodePath(file.pathname)) return splitPreviewView.value
+}
+const canActivateImmediately = (file: IFileState): boolean => {
+  if (usesMarkdownViewport(file)) return renderedEditor.value?.isBufferedTabReady(file) ?? false
+  const view = targetView(file)
+  return !view || file.markdown.length < LARGE_TAB_MARKDOWN_CHARS || view.canActivateImmediately(file)
+}
+const prewarmTab = (file: IFileState, signal: AbortSignal): void => {
+  if (usesMarkdownViewport(file)) {
+    const editor = renderedEditor.value
+    if (editor && !editor.isBufferedTabReady(file)) void editor.prewarmBufferedTab(file, signal)
+  } else {
+    targetView(file)?.prewarmTab(file, signal)
+  }
+}
 const prepareTabActivation: PrepareTabActivation = (file, isPending) => {
   if (usesMarkdownViewport(file)) return renderedEditor.value?.prewarmBufferedTab(file)
-  return props.sourceCode ? splitPreviewView.value?.prepareTabActivation(file, isPending) :
-    renderedEditor.value?.prepareTabActivation(file, isPending)
+  return targetView(file)?.prepareTabActivation(file, isPending)
 }
 const stopHoverPrewarm = onTabHover(id => {
   const file = store.tabs.find(tab => tab.id === id)
   if (file && !store.pendingTabSelection) void renderedEditor.value?.prewarmBufferedTab(file)
 })
 onMounted(() => {
-  setSplitTabActivation({ canActivateImmediately, prepareTabActivation })
+  setSplitTabActivation({ canActivateImmediately, prewarmTab, prepareTabActivation })
   renderedEditor.value?.setBufferedSourceAccess(
     () => sourceEditor.value?.getSourceScroller() ?? undefined,
     (x, y) => sourceEditor.value?.getBufferedPointerOffset(x, y),
@@ -529,8 +550,9 @@ onBeforeUnmount(() => {
   setSplitTabActivation(null)
 })
 const activeEditor = computed(() => props.sourceCode ? sourceEditor.value : renderedEditor.value)
+const formatToolbarComposing = computed(() => formatToolbarActive.value && !!activeEditor.value?.composing)
 const formatToolbarState = computed(() => {
-  if (!formatToolbarActive.value) return null
+  if (!formatToolbarActive.value || formatToolbarComposing.value) return null
   const state = activeEditor.value?.formatToolbarState
   return renderedEditor.value?.canFormatViewportSelection() ? state ?? null : null
 })

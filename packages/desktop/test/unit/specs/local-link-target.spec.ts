@@ -127,3 +127,9 @@ describe('resolveLocalLinkTarget percent-encoding (#4749)', () => {
     })
   })
 })
+
+it.each(['\\\\server\\share\\doc.md#part', '//server/share/doc.pdf', '%5C%5Cserver%5Cshare%5Cx', '\\\\?\\C:\\file.md'])(
+  'rejects network and device links before probing the target (%s)', link => {
+    expect(resolveLocalLinkTarget(link, '')).toEqual({ pathname: '', anchor: '' })
+  }
+)

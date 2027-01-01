@@ -38,7 +38,7 @@
   "compactCodeMaxLines": 12,
   "wrapCodeBlocks": true,
   "editorLayout": "wysiwyg",
-  "topFormatToolbarItems": ["blockType", "strong", "em", "del", "link", "symbols", "color", "font"],
+  "topFormatToolbarItems": ["blockType", "strong", "em", "del", "sup", "sub", "link", "symbols", "color", "font"],
   "splitSourcePosition": "left",
   "splitPreviewTaskToggle": true,
   "splitPreviewHighlight": true,

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type {
   ApplicationState,
+  DirtyContentUpdate,
   WindowCheckpointRequest
 } from '../../src/shared/types/applicationState'
 import { launchElectron, showOutline, sendIpcToRenderer } from './helpers'
@@ -44,6 +45,8 @@ for (const dirty of [false, true]) {
     test(`batch close preserves edits received during ${stage} IO (dirty=${dirty})`, async() => {
       const { app, page } = await launch('First clean file', 'Second clean file')
       await sendIpcToRenderer(app, 'mt::switch-tab-by-index', 1)
+      await expect(page.getByRole('textbox', { name: 'Document', exact: true }))
+        .toContainText('Second clean file')
       if (dirty) {
         await page
           .getByRole('textbox', { name: 'Document', exact: true })
@@ -55,8 +58,9 @@ for (const dirty of [false, true]) {
       const before = state().session.windows[0]
       const firstId = before.documents[0].id
       const secondId = before.documents[1].id
+      const baseMarkdown = dirty ? 'Approved earlier draft' : 'Second clean file'
       await app.evaluate(
-        ({ ipcMain, dialog }, { firstId, secondId, windowId, stage }) => {
+        ({ app, ipcMain, dialog }, { firstId, secondId, windowId, stage, baseMarkdown }) => {
           const audit = globalThis as unknown as {
             held: boolean
             received: boolean
@@ -66,8 +70,14 @@ for (const dirty of [false, true]) {
           audit.received = false
           dialog.showMessageBox = async() => ({ response: 1, checkboxChecked: false })
           const filesystem = process.getBuiltinModule('fs') as typeof FileSystem
+          const promises = process.getBuiltinModule('fs/promises') as typeof FileSystem.promises
+          const { createRequire } = process.getBuiltinModule('node:module')
+          const nodePath = process.getBuiltinModule('node:path')
+          const extraRequire = createRequire(
+            nodePath.join(app.getAppPath(), 'packages/desktop/out/main/index.js')
+          )
+          const fsExtra = extraRequire('fs-extra') as typeof FileSystem & { rename: typeof filesystem.rename }
           if (stage === 'cleanup') {
-            const promises = process.getBuiltinModule('fs/promises') as typeof FileSystem.promises
             const unlink = promises.unlink
             promises.unlink = async(pathname) => {
               if (!audit.held && String(pathname).endsWith(`${firstId}.json`)) {
@@ -77,6 +87,37 @@ for (const dirty of [false, true]) {
                 })
               }
               await unlink(pathname)
+            }
+          }
+          if (stage === 'recovery') {
+            const extraRename = fsExtra.rename
+            fsExtra.rename = ((...args: Parameters<typeof extraRename>) => {
+              const [source, target] = args
+              let closingTarget = false
+              if (String(target).endsWith(`${firstId}.json`))
+                closingTarget =
+                  JSON.parse(filesystem.readFileSync(String(source), 'utf8')).status === 'discarded'
+              if (!audit.held && closingTarget) {
+                audit.held = true
+                // 延迟原子替换，直到测试在关闭 IO 期间提交新编辑。
+                return new Promise<void>((resolve, reject) => {
+                  audit.release = () => { void Promise.resolve(extraRename(...args)).then(resolve, reject) }
+                }) as never
+              }
+              return extraRename(...args)
+            }) as typeof extraRename
+            const renameAsync = promises.rename
+            promises.rename = async(source, target) => {
+              let closingTarget = false
+              if (String(target).endsWith(`${firstId}.json`))
+                closingTarget =
+                  JSON.parse(filesystem.readFileSync(source, 'utf8')).status === 'discarded'
+              if (!audit.held && closingTarget) {
+                audit.held = true
+                audit.release = () => renameAsync(source, target)
+                return
+              }
+              return renameAsync(source, target)
             }
           }
           const rename = filesystem.rename
@@ -109,18 +150,30 @@ for (const dirty of [false, true]) {
           if (!checkpoint) throw new Error('Missing checkpoint handler')
           handlers.set('mt::state::checkpoint', (...args) => {
             const request = args[1] as WindowCheckpointRequest
+            // Checkpoint bodies are delta-encoded against the registry's current text.
+            const expand = ({ markdown, reuse }: DirtyContentUpdate): string => {
+              if (!reuse) return markdown
+              const parts: string[] = []
+              let cursor = 0
+              for (const { at, from, length } of reuse.spans) {
+                parts.push(markdown.slice(cursor, at), baseMarkdown.slice(from, from + length))
+                cursor = at
+              }
+              parts.push(markdown.slice(cursor))
+              return parts.join('')
+            }
             if (
               request.dirtyContents.some(
                 (update) =>
                   update.documentId === secondId &&
-                  update.markdown.includes('New draft during close')
+                  expand(update).includes('New draft during close')
               )
             )
               audit.received = true
             return checkpoint(...args)
           })
         },
-        { firstId, secondId, windowId: before.id, stage }
+        { firstId, secondId, windowId: before.id, stage, baseMarkdown }
       )
       await page.evaluate(() => {
         const root = document.querySelector('#app') as Element & {
@@ -186,11 +239,11 @@ test('interaction while restore hashing is delayed preserves current outline fol
     'Child',
     'C'
   ])
-  await sendIpcToRenderer(app, 'mt::switch-tab-by-index', 1)
-  await expect(page.locator('.side-bar-toc .el-tree-node__label:visible')).toHaveText([
-    'Other file'
-  ])
-  await page.evaluate((markdown) => {
+  await expect
+    .poll(() => state().session.windows[0].documents[0].view?.contentSha256)
+    .toBeTruthy()
+  // 会话恢复时内存哈希缓存为空，会重新调用 window.crypto.subtle.digest；热切换命中缓存不会触发。
+  await page.addInitScript((markdown) => {
     const audit = window as unknown as { held: boolean; release: () => void; finished: boolean }
     audit.held = false
     audit.finished = false
@@ -209,10 +262,17 @@ test('interaction while restore hashing is delayed preserves current outline fol
       return digest(algorithm, data)
     }
   }, markdown)
-  await sendIpcToRenderer(app, 'mt::switch-tab-by-index', 0)
+  await page.reload()
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { held: boolean }).held))
     .toBe(true)
+  await showOutline(app, page)
+  await expect(page.locator('.side-bar-toc .el-tree-node__label:visible')).toHaveText([
+    'A',
+    'B',
+    'Child',
+    'C'
+  ])
   const content = page
     .locator('.side-bar-toc .el-tree-node__content')
     .filter({ has: page.locator('.el-tree-node__label', { hasText: /^B$/ }) })

@@ -142,7 +142,7 @@ test('split source opens the slash menu and inserts the chosen block into the pr
 
 test('split source selects the table slash command after Chinese IME confirmation', async() => {
   const { app, page } = await launchWithMarkdown('# Original\n\n', {
-    preferences: { language: 'zh-CN', editorLayout: 'split' },
+    preferences: { language: 'zh-CN', editorLayout: 'split', showTopFormatToolbar: true },
     suppressErrorDialog: true
   })
   const source = page.locator('.source-code .CodeMirror')
@@ -150,6 +150,8 @@ test('split source selects the table slash command after Chinese IME confirmatio
   const tablePicker = page.locator('.mu-float-wrapper:has(> .mu-table-picker)').last()
 
   try {
+    await page.locator('.top-format-fold').click()
+    const blockType = page.locator('.top-format-type')
     await source.evaluate(el => {
       const cm = (el as Element & { CodeMirror?: CodeMirror.Editor }).CodeMirror
       if (!cm) throw new Error('Source editor was not initialized')
@@ -158,11 +160,13 @@ test('split source selects the table slash command after Chinese IME confirmatio
     })
     await page.keyboard.type('/')
     await expect(menu).toHaveCSS('opacity', '1')
+    await expect(blockType).toHaveValue('paragraph')
 
     const cdp = await page.context().newCDPSession(page)
     await cdp.send('Input.imeSetComposition', { text: '表格', selectionStart: 2, selectionEnd: 2 })
     await expect(source.locator('.cm-content')).toContainText('表格')
     await expect(menu).toHaveCSS('opacity', '0')
+    await expect(blockType).toHaveValue('paragraph')
     await cdp.send('Input.insertText', { text: '表格' })
     await cdp.detach()
 

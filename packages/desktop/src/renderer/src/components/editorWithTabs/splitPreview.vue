@@ -160,7 +160,10 @@ function canActivateImmediately(file: IFileState): boolean {
 const prepareTabActivation: PrepareTabActivation = (file, isPending) =>
   prewarmScheduler?.prepareForActivation(file, isPending)
 
-defineExpose({ canActivateImmediately, prepareTabActivation })
+defineExpose({
+  canActivateImmediately, prepareTabActivation,
+  prewarmTab: (file: IFileState, signal: AbortSignal) => prewarmScheduler?.prioritizePress(file.id, signal)
+})
 
 function sourceBlockLines(markdown: string, offsets: ReadonlyArray<number | null>): number[] {
   const text = markdown.replace(/\r\n?/g, '\n')
@@ -271,6 +274,8 @@ onMounted(() => {
     hideQuickInsertHint: true,
     deferOffscreenPreviews: true,
     deferOffscreenBlockLayout: true,
+    clipboardWriteText: text => window.electron.clipboard.writeText(documentVideos(props.documentId).externalText(text)),
+    resolveCodeBlockText: codeBlock => props.largeFileSyntax?.resolveCodeBlockText?.(codeBlock),
     scrollViewport: viewport.value ?? undefined,
     videoAttachments: {
       compact: (text, id) => documentVideos(id ?? props.documentId).compact(text),
@@ -288,6 +293,7 @@ onMounted(() => {
     setScrollMap(props.documentId, markdown, parserOptions(preview.options), initial.offsets)
   } else void renderMarkdown(markdown)
   prewarmScheduler = new TabPrewarmScheduler({
+    getPaneId: () => 'main',
     getMuya: () => preview ?? null,
     getTabs: () => editorStore.tabs.filter(tab => !usesMarkdownViewport(tab)),
     getActiveTabId: () => editorStore.currentFile?.id ?? null,

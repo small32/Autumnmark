@@ -138,6 +138,17 @@ describe('pandoc export payload (#5379)', () => {
     expect(sentPayload(sendSpy)?.markdown).toBe('Full document with draft edits')
   })
 
+  it('discards a paged snapshot if the file was renamed during export', async() => {
+    const file = store.currentFile
+    if (!file) throw new Error('Expected a document to export')
+    file.largeFileEdits = 'draft'
+    vi.spyOn(window.electron.ipcRenderer, 'invoke').mockResolvedValueOnce('draft text')
+    const pending = store.EXPORT_PANDOC('docx')
+    file.pathname = '/tmp/new-name.md'
+    await pending
+    expect(sentPayload(sendSpy)).toBeUndefined()
+  })
+
   it('shows a warning when the paged export exceeds the snapshot limit', async() => {
     const file = store.currentFile
     if (!file) throw new Error('Expected a document to export')

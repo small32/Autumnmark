@@ -49,6 +49,8 @@ export const DANGEROUS_EXECUTABLE_EXTENSIONS: readonly string[] = Object.freeze(
   'msc',
   'gadget',
   'application',
+  'url', 'chm', 'diagcab', 'appref-ms', 'settingcontent-ms', 'library-ms', 'searchconnector-ms',
+  'msix', 'msixbundle', 'appx', 'appxbundle', 'sh', 'bash', 'zsh', 'py', 'rb',
   // Windows — shell / batch
   'bat',
   'cmd',
@@ -116,6 +118,9 @@ export const isDangerousExecutableFile = (filepath: string): boolean => {
   return !!ext && DANGEROUS_EXECUTABLE_EXTENSIONS.includes(ext)
 }
 
+export const isNetworkOrDevicePath = (pathname: string): boolean =>
+  /^[\\/]{2}|^[\\/]\?\?[\\/]/.test(pathname)
+
 export const hasMarkdownExtension = (filename: string): boolean => {
   if (!filename || typeof filename !== 'string') return false
   return MARKDOWN_EXTENSIONS.some((ext) => filename.toLowerCase().endsWith(`.${ext}`))
@@ -140,6 +145,24 @@ export const isMarkdownFile = (filepath: string): boolean => matchesFile(filepat
 
 export const isCodeFile = (filepath: string): boolean => isCodePath(filepath) && matchesFile(filepath, isCodePath)
 
+export const windowsPathCase = (pathname: string): string => {
+  const normalized = path.normalize(pathname)
+  try {
+    const actual = fs.realpathSync.native(normalized)
+    return actual.toLowerCase() === normalized.toLowerCase() ? actual : normalized
+  } catch {
+    return normalized
+  }
+}
+
+export const sameResolvedPath = (a: string, b: string): boolean => {
+  if (a === b) return true
+  const left = path.resolve(a)
+  const right = path.resolve(b)
+  return left === right || (process.platform === 'win32' && left.toLowerCase() === right.toLowerCase() &&
+    windowsPathCase(left) === windowsPathCase(right))
+}
+
 export const isSamePathSync = (
   pathA: string,
   pathB: string,
@@ -153,6 +176,7 @@ export const isSamePathSync = (
   } else if (a === b) {
     return true
   } else if (a.toLowerCase() === b.toLowerCase()) {
+    if (process.platform === 'win32') return sameResolvedPath(a, b)
     try {
       const fiA = fs.statSync(a)
       const fiB = fs.statSync(b)
@@ -166,14 +190,13 @@ export const isSamePathSync = (
 
 export const containsPath = (directory: string, pathname: string): boolean => {
   const relative = path.relative(directory, pathname)
-  return relative === '' ||
-    (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
+  if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return false
+  return process.platform !== 'win32' || sameResolvedPath(directory, path.resolve(pathname).slice(0, path.resolve(directory).length))
 }
 
 export const isChildOfDirectory = (dir: string, child: string): boolean => {
   if (!dir || !child) return false
-  const relative = path.relative(dir, child)
-  return !!relative && relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)
+  return !!path.relative(dir, child) && containsPath(dir, child)
 }
 
 export const checkPathExcludePattern = (pathname: string, patterns: readonly string[]): boolean => {

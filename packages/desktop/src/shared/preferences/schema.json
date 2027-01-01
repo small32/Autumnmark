@@ -180,7 +180,7 @@
     "description": "Editor--Visible formatting commands in display order.",
     "type": "array",
     "items": { "type": "string" },
-    "default": ["blockType", "strong", "em", "del", "link", "symbols", "color", "font"]
+    "default": ["blockType", "strong", "em", "del", "sup", "sub", "link", "symbols", "color", "font"]
   },
   "centerContent": {
     "description": "Editor--Center the document content with margins on both sides.",
@@ -312,6 +312,7 @@
     "default": "utf8",
     "enum": [
       "ascii",
+      "iso88591",
       "utf8",
       "utf16be",
       "utf16le",

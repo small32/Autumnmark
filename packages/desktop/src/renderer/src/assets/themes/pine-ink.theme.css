@@ -45,7 +45,7 @@
 }
 
 /* Match the base theme's scope boundary so embedded blocks keep their sizing. */
-@scope (.mu-container) to (pre, figure, table, :is(.mu-paragraph, .mu-atx-heading, .mu-setext-heading):has(.mu-inline-image, .mu-embedded-image, .mu-embedded-video, video)) {
+@scope (.mu-container) to (pre, figure, table, .mu-inline-image, .mu-embedded-image, :is(.mu-paragraph:not(:has([data-am-layout])), .mu-atx-heading, .mu-setext-heading):has(.mu-inline-image, .mu-embedded-image, .mu-embedded-video, video)) {
   :scope .mu-paragraph {
     margin-block: 0.6em 0.8em;
     color: var(--paper-ink);

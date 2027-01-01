@@ -18,6 +18,7 @@ vi.hoisted(() => {
 
 vi.mock('@/services/notification', () => ({ default: { notify: vi.fn() } }))
 
+import bus from '@/bus'
 import { useEditorStore } from '@/store/editor'
 import { createDocumentState } from '@/store/help'
 import { usePreferencesStore } from '@/store/preferences'
@@ -46,6 +47,35 @@ describe('sidebar preview tabs', () => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
     usePreferencesStore().openFilesInPreviewMode = true
+  })
+
+  it('keeps format changes dirty and schedules eligible autosaves', () => {
+    const store = useEditorStore()
+    store.currentFile = createDocumentState(documentFor('format'))
+    const tab = currentFile(store)
+    tab.isPreview = true
+    tab.lineEnding = 'lf'
+    tab.trimTrailingNewline = 0
+    tab.encoding = { encoding: 'utf8', isBom: false }
+    usePreferencesStore().autoSave = true
+    const save = vi.spyOn(store, 'HANDLE_AUTO_SAVE').mockImplementation(() => {})
+    store.LISTEN_FOR_SET_ENCODING()
+    store.LISTEN_FOR_SET_FINAL_NEWLINE()
+    tab.isSaved = false
+    store.SET_LINE_ENDING('crlf')
+    expect(tab.isPreview).toBe(false)
+    expect(tab.isSaved).toBe(false)
+    tab.isSaved = true
+    bus.emit('mt::set-file-encoding', 'gbk')
+    expect(tab.isSaved).toBe(false)
+    tab.isSaved = true
+    bus.emit('mt::set-final-newline', 1)
+    expect(tab.isSaved).toBe(false)
+    expect(save).toHaveBeenCalledTimes(3)
+    tab.readOnly = true
+    store.SET_LINE_ENDING('lf')
+    expect(tab.lineEnding).toBe('crlf')
+    expect(save).toHaveBeenCalledTimes(3)
   })
 
   it('pins a preview on its first real content change', () => {

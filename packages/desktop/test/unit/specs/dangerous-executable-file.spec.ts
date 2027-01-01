@@ -69,3 +69,9 @@ describe('#3575 — isDangerousExecutableFile', () => {
     expect(isDangerousExecutableFile('')).toBe(false)
   })
 })
+
+it.each(['url', 'chm', 'diagcab', 'appref-ms', 'settingcontent-ms', 'library-ms', 'searchConnector-ms', 'msix', 'msixbundle', 'sh', 'py', 'rb'])(
+  'requires confirmation for %s', ext => {
+    expect(isDangerousExecutableFile('local.' + ext)).toBe(true)
+  }
+)

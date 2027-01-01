@@ -74,7 +74,7 @@ test.describe('Issue #4895 — clicking an inactive tab activates it', () => {
     await expect.poll(() => activeTabId(page), { timeout: 3000 }).toBe(targetId)
   })
 
-  test('the incoming highlight appears at full opacity while the outgoing highlight fades', async() => {
+  test('incoming and outgoing highlights change together without transitions', async() => {
     const current = await activeTabId(page)
     const target = page.locator(`${tabSelector}:not(.active)`).first()
     const appearance = await target.evaluate(async(incoming, selector) => {
@@ -86,25 +86,36 @@ test.describe('Issue #4895 — clicking an inactive tab activates it', () => {
       await Promise.resolve()
 
       const opacity = getComputedStyle(incoming, '::before').opacity
-      const transitions = document.getAnimations().filter(animation => animation instanceof CSSTransition)
       return {
         active: incoming.getAttribute('aria-current'),
         opacity,
         previousOpacity,
-        incomingTransitions: transitions.filter(animation =>
-          animation.effect instanceof KeyframeEffect && animation.effect.target === incoming).length,
-        outgoingFade: transitions.some(animation => animation.transitionProperty === 'opacity' &&
-          animation.effect instanceof KeyframeEffect && animation.effect.target === outgoing)
+        outgoingOpacity: getComputedStyle(outgoing, '::before').opacity,
+        animations: [incoming, outgoing].flatMap(tab => tab.getAnimations({ subtree: true })).length
       }
     }, tabSelector)
     expect(appearance).toEqual({
       active: 'true',
       opacity: '1',
       previousOpacity: '1',
-      incomingTransitions: 0,
-      outgoingFade: true
+      outgoingOpacity: '0',
+      animations: 0
     })
     expect(await activeTabId(page)).not.toBe(current)
+  })
+
+  test('canceling a press keeps the original tab even when the mouse is released over the target', async() => {
+    const current = await activeTabId(page)
+    const target = (await readTabIds(page)).find(id => id !== current)!
+    const { x, y } = await centerOf(page, target)
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    expect(await activeTabId(page)).toBe(current)
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    expect(await activeTabId(page)).toBe(current)
+    await page.mouse.click(x, y)
+    await expect.poll(() => activeTabId(page)).toBe(target)
   })
 
   // The threshold must not cost us drag-to-reorder: a deliberate drag past it

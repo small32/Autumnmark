@@ -16,7 +16,7 @@ import { startAutomaticUpdateChecks } from '../menu/actions/marktext'
 import { repairShortcuts } from '../shortcuts'
 import { dockMenu } from '../menu/templates'
 import registerSpellcheckerListeners from '../spellchecker'
-import { watchers } from '../utils/imagePathAutoComplement'
+import { closeImagePathWatchers } from '../utils/imagePathAutoComplement'
 import { onInternalChannel } from '../utils/internalIpc'
 import { WindowType } from '../windows/base'
 import { resolveExistingPath } from '../windows/projectRoots'
@@ -113,9 +113,7 @@ class App {
     app.on('ready', this.ready)
 
     app.on('window-all-closed', () => {
-      for (const watcher of watchers.values()) {
-        watcher.close()
-      }
+      closeImagePathWatchers()
       this._windowManager.closeWatcher()
       if (!isOsx) {
         app.quit()

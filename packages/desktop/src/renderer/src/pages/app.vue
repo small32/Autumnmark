@@ -16,8 +16,8 @@
       <div class="editor-middle">
         <recent v-if="!hasCurrentFile && init" />
         <editor-with-tabs
-          ref="editorView"
           v-if="hasCurrentFile && init"
+          ref="editorView"
           :markdown="markdown"
           :cursor="cursor"
           :muya-index-cursor="muyaIndexCursor"
@@ -42,7 +42,10 @@
           />
         </history-dialog>
         <rename />
-        <import-modal v-model="showImport" />
+        <import-modal
+          v-if="showImport"
+          v-model="showImport"
+        />
         <batch-media-dialog
           v-if="batchMediaTarget"
           :target="batchMediaTarget"
@@ -55,16 +58,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, watch, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, defineAsyncComponent, watch, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useMainStore } from '@/store'
 import { storeToRefs } from 'pinia'
 import { addStyles, addThemeStyle, addCustomStyle, type AddStylesOptions } from '@/util/theme'
 import { applyCodeBlockTheme } from '@/util/codeBlockTheme'
 import Recent from '@/components/recent/index.vue'
 import EditorWithTabs from '@/components/editorWithTabs/index.vue'
-import BatchMediaDialog from '@/components/batchMediaDialog.vue'
-import HistoryDialog from '@/components/history/historyDialog.vue'
-import DocumentVersions from '@/components/history/documentVersions.vue'
 import { batchMediaTarget } from '@/contextMenu/batchMedia'
 import type { MediaEditor } from '@/services/batchMedia'
 import type { EditMarkdown } from '@shared/markdownEdits'
@@ -75,7 +75,6 @@ import AboutDialog from '@/components/about/index.vue'
 import CommandPalette from '@/components/commandPalette/index.vue'
 import ExportSettingDialog from '@/components/exportSettings/index.vue'
 import Rename from '@/components/rename/index.vue'
-import ImportModal from '@/components/import/index.vue'
 import bus from '@/bus'
 import { DEFAULT_STYLE } from '@/config'
 import { prewarmSourceEditor } from '@/codeMirror'
@@ -89,6 +88,11 @@ import { useNotificationStore } from '@/store/notification'
 import { startWindowSession } from '@/services/windowSession'
 import { videoMime } from '@shared/embeddedImage'
 import { isCodePath, usesSourceView } from '@shared/sourceView'
+
+const BatchMediaDialog = defineAsyncComponent(() => import('@/components/batchMediaDialog.vue'))
+const HistoryDialog = defineAsyncComponent(() => import('@/components/history/historyDialog.vue'))
+const DocumentVersions = defineAsyncComponent(() => import('@/components/history/documentVersions.vue'))
+const ImportModal = defineAsyncComponent(() => import('@/components/import/index.vue'))
 
 const mainStore = useMainStore()
 const editorView = ref<InstanceType<typeof EditorWithTabs>>()
@@ -120,13 +124,9 @@ const { currentFile } = storeToRefs(editorStore)
 const sourceCode = computed(() => usesSourceView(currentFile.value, preferencesStore.isSourceMode))
 
 watch(
-  () => [currentFile.value?.id, currentFile.value?.readOnly],
-  () => {
-    window.electron.ipcRenderer.send(
-      'mt::update-document-mode',
-      !!currentFile.value?.readOnly,
-      !!currentFile.value
-    )
+  [() => !!currentFile.value?.readOnly, () => !!currentFile.value],
+  ([readOnly, hasDocument]) => {
+    window.electron.ipcRenderer.send('mt::update-document-mode', readOnly, hasDocument)
   },
   { immediate: true }
 )
@@ -236,7 +236,7 @@ onMounted(async () => {
   }
 
   mainStore.LISTEN_WIN_STATUS()
-  await commandCenterStore.LISTEN_COMMAND_CENTER_BUS()
+  const commandsReady = commandCenterStore.LISTEN_COMMAND_CENTER_BUS()
   layoutStore.LISTEN_FOR_LAYOUT()
   stopEditListener = listenForMainStore.LISTEN_FOR_EDIT()
   stopViewListener = listenForMainStore.LISTEN_FOR_VIEW()
@@ -270,7 +270,8 @@ onMounted(async () => {
 
   notificationStore.listenForNotification()
 
-  stopWindowSession = await startWindowSession()
+  const [stopSession] = await Promise.all([startWindowSession(), commandsReady])
+  stopWindowSession = stopSession
 
   requestIdleCallback(() => {
     if (document.querySelector('.source-code')) return

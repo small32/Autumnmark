@@ -1,4 +1,5 @@
 import { EventEmitter } from 'events'
+import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const spawnMock = vi.fn()
@@ -118,7 +119,23 @@ describe('pandoc export', () => {
     }
   })
 
-  // The formats of #2103/#3917 minus OPML, whose writer puts the document in one attribute.
+  it.each([0, 1])('decodes split UTF-8 and waits for the import exit status %i', async code => {
+    const child = startProcess()
+    const stdout = new PassThrough()
+    const stderr = new PassThrough()
+    Object.assign(child, { stdout, stderr })
+    const result = pandoc('note.docx', 'markdown')
+    await child.spawned()
+    const text = 'A中\u{20000}B'
+    for (const byte of Buffer.from(text)) stdout.write(Buffer.from([byte]))
+    stdout.end()
+    stderr.end('Conversion failed')
+    await new Promise<void>(resolve => setImmediate(resolve))
+    child.emit('close', code, null)
+    if (code) await expect(result).rejects.toThrow('Conversion failed')
+    else await expect(result).resolves.toBe(text)
+  })
+
   it('offers the requested formats', () => {
     const ids = PANDOC_EXPORT_FORMATS.map((f) => f.id)
     expect(ids).toEqual(expect.arrayContaining(['docx', 'odt', 'epub']))

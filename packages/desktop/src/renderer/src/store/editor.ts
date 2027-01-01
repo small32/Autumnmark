@@ -34,6 +34,7 @@ import type { SaveDocumentResult } from '@shared/types/ipc'
 import type { StartupReleaseNoticePayload } from '@shared/releaseNotice'
 import type { BufferedPdfRequest } from '@shared/types/pdfExport'
 import { LARGE_TAB_MARKDOWN_CHARS } from '@/services/tabPrewarm'
+import { cancelTabPress, claimTabPress, hasTabPress, shouldIgnoreTabClick, startTabPress } from '@/services/tabPress'
 import {
   finishTabSwitchSync,
   forgetTabSwitchVisit,
@@ -144,12 +145,20 @@ interface SelectionFormat {
 
 export type PrepareTabActivation = (file: IFileState, isPending: () => boolean) => Promise<void> | undefined
 
-let splitTabActivation: {
+export interface SplitTabActivation {
   canActivateImmediately: (file: IFileState) => boolean
+  prewarmTab: (file: IFileState, signal: AbortSignal) => void
   prepareTabActivation: PrepareTabActivation
-} | null = null
-export const setSplitTabActivation = (value: typeof splitTabActivation): void => {
-  splitTabActivation = value
+}
+
+const TAB_PANE_ID = 'root'
+let splitTabActivation: SplitTabActivation | null = null
+export const setSplitTabActivation = (value: SplitTabActivation | null): void => {
+  if (value) splitTabActivation = value
+  else {
+    if (hasTabPress(TAB_PANE_ID)) cancelTabPress()
+    splitTabActivation = null
+  }
 }
 
 export interface EditorState {
@@ -165,6 +174,7 @@ export interface EditorState {
   selectionWordCount: FileWordCount | null
 }
 
+const diskNotifications = new WeakMap<IFileState, FileChangePayload>()
 const autoSaveTimers = new Map<string, ReturnType<typeof setTimeout>>()
 const largeFileAutoSaveThreshold = 128 * 1024 ** 2
 const largeFileAutoSaveDelay = 60_000
@@ -418,6 +428,7 @@ export const useEditorStore = defineStore('editor', {
         tab.history.stack.pop()
       }
 
+      diskNotifications.delete(tab)
       Object.assign(tab, newFileState)
       tab.readOnly = readOnly
       tab.acceptedDiskSha256 = data.rawBaseline?.rawSha256
@@ -470,13 +481,18 @@ export const useEditorStore = defineStore('editor', {
 
     notifyDiskConflict(tab: IFileState, change: FileChangePayload): void {
       tab.diskConflict = true
+      diskNotifications.set(tab, change)
       this.pushTabNotification({
         tabId: tab.id,
         msg: t('store.editor.fileChangedOnDisk', { name: tab.filename }),
         showConfirm: true,
         exclusiveType: 'file_changed',
         action: (status) => {
-          if (status) this.loadChange(change)
+          if (diskNotifications.get(tab) !== change) return
+          diskNotifications.delete(tab)
+          if (status && tab.diskConflict && !tab.diskMissing && this.tabs.includes(tab) && window.fileUtils.isSamePathSync(tab.pathname, change.pathname)) {
+            this.loadChange(change)
+          }
         }
       })
       scheduleWindowCheckpoint()
@@ -748,7 +764,7 @@ export const useEditorStore = defineStore('editor', {
 
     RENAME_IF_NEEDED({ src, dest }: { src: string; dest: string }): void {
       this.tabs.forEach((tab) => {
-        if (tab.pathname === src) {
+        if (window.fileUtils.isSamePathSync(tab.pathname, src)) {
           tab.pathname = dest
           tab.filename = window.path.basename(dest)
         }
@@ -756,13 +772,38 @@ export const useEditorStore = defineStore('editor', {
       // Keep DIRNAME in sync when the active tab is the one being renamed,
       // so link resolution / dirname-based lookups don't keep using the old
       // folder until the user switches tabs.
-      if (this.currentFile != null && this.currentFile.pathname === dest) {
+      if (this.currentFile != null && window.fileUtils.isSamePathSync(this.currentFile.pathname, dest)) {
         window.DIRNAME = window.path.dirname(dest)
       }
       scheduleWindowCheckpoint()
     },
 
+    PRESS_TAB(event: PointerEvent, file: IFileState): void {
+      if (!this.tabs.some(tab => tab.id === file.id)) return
+      startTabPress(event, TAB_PANE_ID, file.id, signal => {
+        if (this.pendingTabSelection || this.selectedTabId === file.id) return
+        splitTabActivation?.prewarmTab(file, signal)
+      })
+    },
+
+    CLICK_TAB(event: MouseEvent, file: IFileState): void {
+      if (!this.tabs.some(tab => tab.id === file.id) || shouldIgnoreTabClick(event, file.id)) return
+      const pressed = hasTabPress(TAB_PANE_ID, file.id)
+      if (pressed) claimTabPress()
+      if (this.selectedTabId === file.id) return
+      const view = splitTabActivation
+      if (!view || view.canActivateImmediately(file)) {
+        this.UPDATE_CURRENT_FILE(file)
+      } else {
+        this.SELECT_PENDING_TAB(file.id, view.prepareTabActivation, pressed)
+      }
+    },
+
     SELECT_TAB_AFTER_PAINT(id: string, prepare?: PrepareTabActivation): void {
+      this.SELECT_PENDING_TAB(id, prepare, false)
+    },
+
+    SELECT_PENDING_TAB(id: string, prepare: PrepareTabActivation | undefined, startNow: boolean): void {
       if (id === this.currentFile?.id) {
         this.pendingTabSelection = null
         return
@@ -780,23 +821,27 @@ export const useEditorStore = defineStore('editor', {
           this.pendingTabSelection = null
         }
       }
-      // The first frame's callbacks run before paint. Keep the editor on the
-      // outgoing tab through that frame so it can still flush to its owner.
+      const start = () => {
+        if (!isPending()) return
+        const file = this.tabs.find((tab) => tab.id === id)
+        const preparation = file && prepare?.(file, isPending)
+        if (preparation) {
+          void preparation.then(activate, (error) => {
+            console.warn('Could not prepare tab content before activation', error)
+            activate()
+          })
+        } else {
+          activate()
+        }
+      }
+      if (startNow) {
+        start()
+        return
+      }
+      // Without a preceding press, let the selection paint before cold preparation.
       requestAnimationFrame(() => {
         if (!isPending()) return
-        requestAnimationFrame(() => {
-          if (!isPending()) return
-          const file = this.tabs.find((tab) => tab.id === id)
-          const preparation = file && prepare?.(file, isPending)
-          if (preparation) {
-            void preparation.then(activate, (error) => {
-              console.warn('Could not prepare tab content before activation', error)
-              activate()
-            })
-          } else {
-            activate()
-          }
-        })
+        requestAnimationFrame(start)
       })
     },
 
@@ -813,6 +858,7 @@ export const useEditorStore = defineStore('editor', {
 
     UPDATE_CURRENT_FILE(currentFile: IFileState): void {
       this.pendingTabSelection = null
+      if (this.tabs.some(tab => tab.id === currentFile.id) && hasTabPress(TAB_PANE_ID, currentFile.id)) cancelTabPress()
       const oldCurrentFile = this.currentFile
       let didUpdateCurrentFile = false
       if (oldCurrentFile == null || oldCurrentFile.id !== currentFile.id) {
@@ -1191,7 +1237,7 @@ export const useEditorStore = defineStore('editor', {
         return
       }
 
-      const nextTabIndex = tabs.findIndex((t) => t.pathname === filePath)
+      const nextTabIndex = tabs.findIndex((t) => window.fileUtils.isSamePathSync(t.pathname, filePath))
       if (nextTabIndex === -1) {
         console.error('Cannot find tab with pathname:', filePath)
         return
@@ -1278,7 +1324,7 @@ export const useEditorStore = defineStore('editor', {
     SET_SAVE_STATUS_WHEN_REMOVE({ pathname }: { pathname: string }): void {
       let didUpdateSaveStatus = false
       this.tabs.forEach((f) => {
-        if (f.pathname === pathname) {
+        if (window.fileUtils.isSamePathSync(f.pathname, pathname)) {
           f.isSaved = false
           didUpdateSaveStatus = true
         }
@@ -1416,7 +1462,7 @@ export const useEditorStore = defineStore('editor', {
         if (preferencesStore.autoSave && tab && !tab.isSaved && !tab.readOnly && !tab.modeChanging && !tab.diskConflict) {
           const session = getSessionActions()
           if (session) void session.save(id, false, false, 'auto').then(result => {
-            if (result.status === 'disk-changed' && this.tabs.includes(tab) && result.change?.pathname === tab.pathname &&
+            if (result.status === 'disk-changed' && this.tabs.includes(tab) && result.change && window.fileUtils.isSamePathSync(result.change.pathname, tab.pathname) &&
                 result.change.data.rawBaseline?.rawSha256 !== tab.acceptedDiskSha256)
               this.notifyDiskConflict(tab, result.change)
           }).catch(console.error)
@@ -1492,7 +1538,7 @@ export const useEditorStore = defineStore('editor', {
       if (largeFileEdits !== undefined && !file.bufferedDocumentComplete) {
         try {
           const snapshot = await window.electron.ipcRenderer.invoke('mt::large-file::export-snapshot', file.id, largeFileEdits)
-          if (this.currentFile !== file || file.largeFileEdits !== largeFileEdits) return
+          if (this.currentFile !== file || file.pathname !== pathname || file.largeFileEdits !== largeFileEdits) return
           if (snapshot === null) {
             showDocumentWarning(t('editor.export.error'), t('largeFile.exportLimit'))
             return
@@ -1546,6 +1592,15 @@ export const useEditorStore = defineStore('editor', {
       return window.electron.ipcRenderer.invoke('mt::response-print')
     },
 
+    MARK_SAVE_FORMAT_CHANGED(file: IFileState): void {
+      file.isSaved = false
+      file.isPreview = false
+      scheduleWindowCheckpoint()
+      if (file.id && file.pathname && !file.diskConflict && !file.diskMissing && usePreferencesStore().autoSave) {
+        this.HANDLE_AUTO_SAVE(file)
+      }
+    },
+
     SET_LINE_ENDING(lineEnding: LineEnding | string): void {
       if (this.currentFile?.readOnly || this.currentFile?.modeChanging || this.currentFile?.largeFileSaving) return
       if (!this.currentFile) return
@@ -1553,9 +1608,8 @@ export const useEditorStore = defineStore('editor', {
       if (lineEnding !== oldLineEnding) {
         this.currentFile.lineEnding = lineEnding
         this.currentFile.adjustLineEndingOnSave = this.currentFile.largeFileEdits !== undefined || lineEnding !== 'lf'
-        this.currentFile.isSaved = false
+        this.MARK_SAVE_FORMAT_CHANGED(this.currentFile)
         this.UPDATE_LINE_ENDING_MENU()
-        scheduleWindowCheckpoint()
       }
     },
 
@@ -1577,8 +1631,7 @@ export const useEditorStore = defineStore('editor', {
         // Selecting the same encoding must still be able to drop a BOM.
         if (encoding !== encodingName || isBom) {
           file.encoding = { encoding: encodingName, isBom: false }
-          file.isSaved = false
-          scheduleWindowCheckpoint()
+          this.MARK_SAVE_FORMAT_CHANGED(file)
         }
       })
     },
@@ -1592,9 +1645,7 @@ export const useEditorStore = defineStore('editor', {
         if (file.trimTrailingNewline === value && file.markdown === markdown) return
         file.trimTrailingNewline = value
         file.markdown = markdown
-        file.isPreview = false
-        file.isSaved = false
-        scheduleWindowCheckpoint()
+        this.MARK_SAVE_FORMAT_CHANGED(file)
       })
     },
 
@@ -1609,6 +1660,7 @@ export const useEditorStore = defineStore('editor', {
           const { id, filename } = tab
           switch (type) {
             case 'unlink': {
+              diskNotifications.delete(tab)
               tab.diskMissing = true
               if (!tab.readOnly) tab.isSaved = false
               this.pushTabNotification({
@@ -1627,6 +1679,7 @@ export const useEditorStore = defineStore('editor', {
               const disk = diskChange.data
               if (!disk) {
                 if (change.buffer) {
+                  diskNotifications.delete(tab)
                   this.pushTabNotification({
                     tabId: id, msg: t('largeFile.reopen'), style: 'warn', showConfirm: false, exclusiveType: 'file_changed'
                   })
@@ -1634,7 +1687,18 @@ export const useEditorStore = defineStore('editor', {
                 return
               }
               if (this.currentFile?.id === id) this.flushActiveEditor()
+              const wasMissing = tab.diskMissing
               tab.diskMissing = false
+              const sha = disk.rawBaseline?.rawSha256
+              if (!wasMissing && sha && sha === tab.acceptedDiskSha256) {
+                if (tab.diskConflict) {
+                  diskNotifications.delete(tab)
+                  tab.diskConflict = false
+                  tab.notifications = tab.notifications.filter(item => item.exclusiveType !== 'file_changed')
+                  scheduleWindowCheckpoint()
+                }
+                break
+              }
               const diskFormat = {
                 encoding: disk.encoding ?? tab.encoding,
                 lineEnding: disk.lineEnding ?? tab.lineEnding,
@@ -1650,6 +1714,7 @@ export const useEditorStore = defineStore('editor', {
               if (sameMarkdown && (sameFormat || tab.isSaved)) {
                 // A format-only change leaves the editor and its undo history intact.
                 Object.assign(tab, diskFormat)
+                diskNotifications.delete(tab)
                 tab.acceptedDiskSha256 = disk.rawBaseline?.rawSha256
                 tab.diskConflict = false
                 tab.notifications = tab.notifications.filter(item => item.exclusiveType !== 'file_changed')
@@ -1673,19 +1738,7 @@ export const useEditorStore = defineStore('editor', {
                 return
               }
 
-              tab.diskConflict = true
-              this.pushTabNotification({
-                tabId: id,
-                msg: t('store.editor.fileChangedOnDisk', { name: filename }),
-                showConfirm: true,
-                exclusiveType: 'file_changed',
-                action: (status) => {
-                  if (status) {
-                    this.loadChange(diskChange)
-                  }
-                }
-              })
-              scheduleWindowCheckpoint()
+              this.notifyDiskConflict(tab, diskChange)
               break
             }
             default:

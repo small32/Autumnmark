@@ -300,11 +300,17 @@ const pandoc = (async(from: string, to: string, ...args: string[]): Promise<stri
     const proc = spawn(command, option)
     proc.on('error', reject)
     let data = ''
-    proc.stdout.on('data', (chunk: Buffer | string) => {
-      data += chunk.toString()
-    })
-    proc.stdout.on('end', () => resolve(data))
+    let diagnostic = ''
+    proc.stdout.setEncoding('utf8')
+    proc.stderr.setEncoding('utf8')
+    proc.stdout.on('data', chunk => { data += chunk })
+    proc.stderr.on('data', chunk => { diagnostic = (diagnostic + chunk).slice(-4096) })
     proc.stdout.on('error', reject)
+    proc.stderr.on('error', reject)
+    proc.on('close', (code, signal) => {
+      if (code === 0 && !signal) resolve(data)
+      else reject(new Error(diagnostic.trim() || 'Pandoc exited with ' + (signal ?? code)))
+    })
     proc.stdin.end()
   })
 }) as PandocFn

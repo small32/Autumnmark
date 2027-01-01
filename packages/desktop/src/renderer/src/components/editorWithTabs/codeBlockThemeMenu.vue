@@ -29,17 +29,23 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Check } from '@element-plus/icons-vue'
 import { usePreferencesStore } from '@/store/preferences'
 import { codeBlockSettings, codeBlockThemeOptions, saveCodeBlockTheme } from '@/util/codeBlockTheme'
 
+const props = defineProps<{ documentId?: string }>()
 const preferences = usePreferencesStore()
 const options = computed(codeBlockThemeOptions)
 const popover = ref<HTMLElement>()
 let anchor: Element | null = null
 
 onBeforeUnmount(() => anchor?.classList.remove('code-block-theme-anchor'))
+watch(() => props.documentId, () => {
+  if (popover.value?.matches(':popover-open')) popover.value.hidePopover()
+  anchor?.classList.remove('code-block-theme-anchor')
+  anchor = null
+})
 
 function setAnchor(event: ToggleEvent): void {
   anchor?.classList.remove('code-block-theme-anchor')

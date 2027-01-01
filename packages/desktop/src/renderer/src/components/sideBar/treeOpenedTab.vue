@@ -3,16 +3,17 @@
     class="opened-file"
     :title="file.pathname"
     :aria-label="file.isPreview ? t('editor.tabs.preview', { name: file.filename }) : file.filename"
-    :aria-current="currentFile?.id === file.id || undefined"
+    :aria-current="selectedTabId === file.id || undefined"
     :class="[
       {
-        active: currentFile?.id === file.id,
+        active: selectedTabId === file.id,
         preview: file.isPreview,
         unsaved: !file.isSaved
       }
     ]"
     :data-id="file.id"
-    @click="selectFile(file)"
+    @pointerdown="editorStore.PRESS_TAB($event, file)"
+    @click="editorStore.CLICK_TAB($event, file)"
     @click.middle.stop.prevent="removeFileInTab(file)"
     @contextmenu.stop.prevent="showContextMenu($event, file)"
   >
@@ -45,13 +46,7 @@ defineProps<{
 const { t } = useI18n()
 const editorStore = useEditorStore()
 
-const { currentFile } = storeToRefs(editorStore)
-
-const selectFile = (file: TabDescriptor): void => {
-  if (file.id !== currentFile.value?.id) {
-    editorStore.UPDATE_CURRENT_FILE(file)
-  }
-}
+const { selectedTabId } = storeToRefs(editorStore)
 
 const removeFileInTab = (file: TabDescriptor): void => {
   editorStore.CLOSE_TAB(file)
@@ -82,9 +77,6 @@ const removeFileInTab = (file: TabDescriptor): void => {
     height: 20px;
     border-radius: 4px;
     opacity: 0;
-    transition:
-      opacity 0.15s ease-in-out,
-      background-color 0.15s ease-in-out;
   }
   &:hover > .close-icon,
   & > .close-icon:focus-visible {

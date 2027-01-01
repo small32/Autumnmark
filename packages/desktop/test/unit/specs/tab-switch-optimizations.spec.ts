@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getMarkdownToStateOptions } from '@muyajs/core/state/markdownToState'
 import type { IFileState } from '@shared/types/files'
 import type { MarkdownParseReply } from '@/services/markdownParser.worker'
-import { MarkdownParserWorker } from '@/services/markdownParserWorker'
+import { keepMarkdownParserWarmWhile, MarkdownParserWorker } from '@/services/markdownParserWorker'
 import {
   cancelTabHover,
   LARGE_TAB_MARKDOWN_CHARS,
@@ -103,7 +103,7 @@ describe('TabPrewarmScheduler', () => {
     })
     const tabs = [makeTab('left', '# Left'), makeTab('active', '# Active'), makeTab('right', rightMarkdown)]
     const scheduler = new TabPrewarmScheduler({
-      getMuya: () => ({ hasRetainedDocument: (id: string) => retained.has(id), prewarmDocument, createIdleDocumentPrewarm }) as never,
+      getMuya: () => ({ hasRetainedDocument: (id: string) => retained.has(id), requiresDocumentParsing: () => true, prewarmDocument, createIdleDocumentPrewarm }) as never,
       getTabs: () => tabs,
       getActiveTabId: () => 'active',
       isSuspended: () => false,
@@ -119,8 +119,50 @@ describe('TabPrewarmScheduler', () => {
       callbacks.delete(id)
       callback({ didTimeout: false, timeRemaining: () => timeRemaining })
     }
-    return { callbacks, options, prewarmDocument, createIdleDocumentPrewarm, runIdle, scheduler, cancel }
+    return { tabs, callbacks, options, prewarmDocument, createIdleDocumentPrewarm, runIdle, scheduler, cancel }
   }
+
+  it('does not spin up a parser during startup when the pane has no eligible neighbors', async() => {
+    const worker = vi.fn()
+    vi.stubGlobal('Worker', worker)
+    const fixture = startupFixture()
+    fixture.tabs.length = 0
+    try {
+      fixture.scheduler.scheduleAfterPaint({ startup: true })
+      fixture.scheduler.scheduleAfterPaint({ startup: true })
+      await vi.advanceTimersByTimeAsync(32)
+      expect(fixture.callbacks.size).toBe(1)
+      fixture.runIdle(40)
+      await vi.advanceTimersByTimeAsync(300)
+      fixture.runIdle(40)
+      expect(worker).not.toHaveBeenCalled()
+      expect(fixture.prewarmDocument).not.toHaveBeenCalled()
+    } finally {
+      fixture.scheduler.dispose()
+    }
+  })
+
+  it('yields to the other neighbor on refusal and retries only after another interaction', async() => {
+    const fixture = startupFixture()
+    fixture.prewarmDocument.mockReturnValueOnce(false)
+    try {
+      fixture.scheduler.scheduleAfterQuiet()
+      await vi.advanceTimersByTimeAsync(300)
+      for (let i = 0; i < 3; i++) {
+        fixture.runIdle(45)
+        await Promise.resolve()
+      }
+      expect(fixture.prewarmDocument.mock.calls.map(([tab]) => tab.id)).toEqual(['right', 'left'])
+      expect(fixture.callbacks.size).toBe(0)
+      document.dispatchEvent(new Event('keydown'))
+      await vi.advanceTimersByTimeAsync(300)
+      fixture.runIdle(45)
+      await Promise.resolve()
+      expect(fixture.prewarmDocument.mock.calls.map(([tab]) => tab.id)).toEqual(['right', 'left', 'right'])
+    } finally {
+      fixture.scheduler.dispose()
+    }
+  })
 
   it('uses the first suitable startup idle period for one adjacent tab', async() => {
     const fixture = startupFixture()
@@ -262,6 +304,45 @@ describe('TabPrewarmScheduler', () => {
     }
   })
 
+  it('continues a partially warmed tab on the next frame without waiting for idle or hover', async() => {
+    const fixture = startupFixture(2)
+    const controller = new AbortController()
+    try {
+      fixture.scheduler.prioritizeHover('right')
+      fixture.runIdle(7)
+      fixture.scheduler.prioritizePress('right', controller.signal)
+      expect(fixture.prewarmDocument).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(16)
+      expect(fixture.callbacks.size).toBe(0)
+      expect(fixture.cancel).not.toHaveBeenCalled()
+      expect(fixture.createIdleDocumentPrewarm).toHaveBeenCalledOnce()
+      expect(fixture.prewarmDocument).toHaveBeenCalledWith(expect.objectContaining({ id: 'right' }))
+    } finally {
+      fixture.scheduler.dispose()
+    }
+  })
+
+  it('drops an unfinished pressed page on cancellation and ignores stale aborts', async() => {
+    const fixture = startupFixture(3)
+    const first = new AbortController()
+    const second = new AbortController()
+    try {
+      fixture.scheduler.prioritizePress('right', first.signal)
+      await vi.advanceTimersByTimeAsync(16)
+      fixture.scheduler.prioritizePress('left', second.signal)
+      expect(fixture.cancel).toHaveBeenCalledOnce()
+      first.abort()
+      await vi.advanceTimersByTimeAsync(16)
+      expect(fixture.createIdleDocumentPrewarm).toHaveBeenCalledTimes(2)
+      second.abort()
+      await vi.advanceTimersByTimeAsync(64)
+      expect(fixture.cancel).toHaveBeenCalledTimes(2)
+      expect(fixture.prewarmDocument).not.toHaveBeenCalled()
+    } finally {
+      fixture.scheduler.dispose()
+    }
+  })
+
   it('prioritizes a hovered tab after 30ms debounce and suppresses prewarm while dragging', async() => {
     const retained = new Set<string>(['t1'])
     const prewarmed: string[] = []
@@ -347,6 +428,76 @@ describe('TabPrewarmScheduler', () => {
     await vi.advanceTimersByTimeAsync(400)
     expect(prewarmed).toEqual(['t2'])
     scheduler.dispose()
+  })
+
+  it('keeps a single warm parser during a reading pause and releases it when no large tabs remain', async() => {
+    const worker = { terminate: vi.fn() }
+    const construct = vi.fn(function() { return worker })
+    vi.stubGlobal('Worker', construct)
+    let reading = true
+    const release = keepMarkdownParserWarmWhile(() => reading)
+    const parser = new MarkdownParserWorker()
+    try {
+      expect(parser.start()).toBe(true)
+      vi.advanceTimersByTime(120_000)
+      expect(worker.terminate).not.toHaveBeenCalled()
+      expect(parser.start()).toBe(true)
+      expect(construct).toHaveBeenCalledOnce()
+      reading = false
+      vi.advanceTimersByTime(60_000)
+      expect(worker.terminate).toHaveBeenCalledOnce()
+    } finally {
+      release()
+      parser.dispose()
+    }
+  })
+
+  it('borrows idle parsers without queuing foreground work behind a busy peer', async() => {
+    class Parser {
+      onmessage!: (event: MessageEvent<MarkdownParseReply>) => void
+      postMessage = vi.fn()
+      terminate = vi.fn()
+      constructor() { workers.push(this) }
+      finish() {
+        const [request] = this.postMessage.mock.lastCall ?? []
+        const id = request.id
+        this.onmessage(new MessageEvent('message', { data: { id, state: [] } }))
+      }
+    }
+    const workers: Parser[] = []
+    vi.stubGlobal('Worker', Parser)
+    const parsers = Array.from({ length: 4 }, () => new MarkdownParserWorker())
+    const [hover, active, preview, source] = parsers
+    const options = getMarkdownToStateOptions({})
+    try {
+      const first = hover.parse('A', options)
+      const second = active.parse('B', options)
+      expect(workers).toHaveLength(2)
+      workers[0].finish()
+      await first
+      const third = preview.parse('C', options)
+      expect(workers).toHaveLength(2)
+      expect(workers[0].postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ markdown: 'C' }))
+      expect(hover.parse('A', options)).toBe(first)
+      const fourth = source.parse('D', options)
+      expect(workers).toHaveLength(3)
+      vi.advanceTimersByTime(61_000)
+      for (const worker of workers) {
+        expect(worker.terminate).not.toHaveBeenCalled()
+        worker.finish()
+      }
+      await Promise.all([second, third, fourth])
+      expect(workers[0].terminate).toHaveBeenCalledOnce()
+      vi.advanceTimersByTime(60_000)
+      for (const worker of workers) expect(worker.terminate).toHaveBeenCalledOnce()
+      const retry = hover.parse('A', options)
+      expect(retry).not.toBe(first)
+      expect(workers).toHaveLength(4)
+      workers[3].finish()
+      await expect(retry).resolves.toMatchObject({ markdown: 'A' })
+    } finally {
+      for (const parser of parsers) parser.dispose()
+    }
   })
 
   it('shares one parse between hover and click and replaces stale queued work', async() => {

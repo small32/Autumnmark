@@ -112,6 +112,38 @@ describe('useEditorStore LISTEN_FOR_FILE_CHANGE — a file changed on disk', () 
     expect(notifySpy).toHaveBeenCalledTimes(1)
   })
 
+  it('only accepts the latest disk conflict for the same tab', () => {
+    const store = useEditorStore()
+    const tab = makeTab(store, false)
+    store.LISTEN_FOR_FILE_CHANGE()
+    const handler = captureHandler()
+    fire(handler, 'first')
+    const stale = store.tabs[0].notifications[0].action
+    fire(handler, 'second')
+    stale(true)
+    expect(tab.markdown).toBe('hello')
+    store.tabs[0].notifications[0].action(true)
+    expect(tab.markdown).toBe('second')
+  })
+
+  it('discards the disk prompt when the accepted baseline returns without discarding local edits', () => {
+    const store = useEditorStore()
+    const tab = makeTab(store, false)
+    store.tabs[0].acceptedDiskSha256 = 'known'
+    store.LISTEN_FOR_FILE_CHANGE()
+    const handler = captureHandler()
+    fire(handler, 'external')
+    const stale = store.tabs[0].notifications[0].action
+    handler(null, { type: 'change', change: {
+      pathname: tab.pathname, data: { markdown: 'original', rawBaseline: { rawSha256: 'known' } }
+    } })
+    expect(store.tabs[0].diskConflict).toBe(false)
+    expect(tab.notifications).toHaveLength(0)
+    stale(true)
+    expect(tab.markdown).toBe('hello')
+    expect(tab.isSaved).toBe(false)
+  })
+
   it('still asks when the tab has unsaved edits and autoSave is on', () => {
     const store = useEditorStore()
     usePreferencesStore().autoSave = true

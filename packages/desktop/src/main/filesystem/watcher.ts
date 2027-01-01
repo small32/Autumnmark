@@ -3,7 +3,7 @@ import path from 'path'
 import fsPromises from 'fs/promises'
 import log from 'electron-log'
 import chokidar, { type FSWatcher } from 'chokidar'
-import { hasMarkdownExtension, checkPathExcludePattern } from 'common/filesystem/paths'
+import { hasMarkdownExtension, checkPathExcludePattern, sameResolvedPath } from 'common/filesystem/paths'
 import { getUniqueId } from '../utils'
 import { loadMarkdownFile } from '../filesystem/markdown'
 import { isOsx } from '../config'
@@ -215,6 +215,7 @@ const unlinkDir = (win: BrowserWindow, pathname: string, type: WatchType, emit: 
 
 class Watcher {
   private _preferences: Preference
+  private _excludePatterns: readonly string[]
   private readonly _savedHashes = new Map<number, Map<string, string>>()
   private readonly _fileDeletionBarriers = new Set<{ windowId: number; pathnames: readonly string[] }>()
   watchers: Record<string, WatcherEntry>
@@ -224,7 +225,12 @@ class Watcher {
     private readonly _onFileChange?: (win: BrowserWindow, change: FileWatchChange, isCurrent?: () => boolean) => void
   ) {
     this._preferences = preferences
+    this._excludePatterns = preferences.getItem<readonly string[]>('treePathExcludePatterns')
     this.watchers = {}
+  }
+
+  refreshExcludePatterns(): void {
+    this._excludePatterns = this._preferences.getItem<readonly string[]>('treePathExcludePatterns')
   }
 
   /** Suppresses rename unlinks until watches rebind; failed moves recheck disk before reporting missing files. */
@@ -249,7 +255,7 @@ class Watcher {
 
   private async _reportMissingFiles(win: BrowserWindow, pathnames: readonly string[]): Promise<void> {
     const files = Object.values(this.watchers).filter(entry => entry.win.id === win.id && entry.type === 'file' &&
-      pathnames.some(pathname => path.relative(pathname, entry.pathname) === ''))
+      pathnames.some(pathname => sameResolvedPath(pathname, entry.pathname)))
     for (const file of files) {
       try {
         await fsPromises.stat(file.pathname)
@@ -279,12 +285,7 @@ class Watcher {
           return true
         }
 
-        if (
-          checkPathExcludePattern(
-            pathname,
-            this._preferences.getItem<readonly string[]>('treePathExcludePatterns')
-          )
-        ) {
+        if (checkPathExcludePattern(pathname, this._excludePatterns)) {
           return true
         }
         if (fileInfo.isDirectory()) {
@@ -336,7 +337,7 @@ class Watcher {
         const event = payload as FileWatchChange
         const movingDeletion = event.type === 'unlink' && [...this._fileDeletionBarriers].some(
           barrier => barrier.windowId === win.id && barrier.pathnames.some(
-            pathname => path.relative(pathname, event.change.pathname) === ''
+            pathname => sameResolvedPath(pathname, event.change.pathname)
           )
         )
         if (movingDeletion) return
@@ -372,6 +373,7 @@ class Watcher {
     const handleFileEvent = (pathname: string, event: 'add' | 'change', stats?: Stats): void => {
       if (disposed) return
       if (type === 'file') {
+        if (!sameResolvedPath(watchPath, pathname)) return
         if (this._onFileChange) {
           const sequence = nextRead(win, pathname, type)
           this._onFileChange(win, { type: event, change: { pathname } },
@@ -411,11 +413,13 @@ class Watcher {
     watcher
       .on('add', (pathname: string, stats?: Stats) => handleFileEvent(pathname, 'add', stats))
       .on('change', (pathname: string, stats?: Stats) => handleFileEvent(pathname, 'change', stats))
-      .on('unlink', (pathname: string) => ordered(() => unlink(win, pathname, type, emit)))
+      .on('unlink', (pathname: string) => {
+        if (type === 'dir' || sameResolvedPath(watchPath, pathname)) ordered(() => unlink(win, pathname, type, emit))
+      })
       .on('addDir', (pathname: string) => ordered(() => addDir(win, pathname, type, emit)))
       .on('unlinkDir', (pathname: string) => ordered(() => {
         unlinkDir(win, pathname, type, emit)
-        if (pathname === watchPath) {
+        if (sameResolvedPath(pathname, watchPath)) {
           failed = true
           context?.onStatus('unavailable')
         }
@@ -478,7 +482,8 @@ class Watcher {
     if (type === 'file') this._savedHashes.get(win.id)?.delete(watchPath)
     for (const id of Object.keys(this.watchers)) {
       const w = this.watchers[id]
-      if (w.win === win && w.pathname === watchPath && w.type === type) {
+      if (w.win === win && sameResolvedPath(w.pathname, watchPath) && w.type === type) {
+        if (type === 'file' && w.pathname !== watchPath) this._savedHashes.get(win.id)?.delete(w.pathname)
         w.close()
         break
       }

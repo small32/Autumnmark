@@ -161,6 +161,7 @@ describe('useEditorStore cross-file anchor links (#5292)', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
+    Object.assign(window, { fileUtils: { isSamePathSync: (a: string, b: string) => a === b } })
   })
 
   it('scrolls to the anchor after switching to the already-open target tab', () => {

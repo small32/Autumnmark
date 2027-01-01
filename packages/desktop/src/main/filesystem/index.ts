@@ -7,6 +7,7 @@ import { pipeline } from 'stream/promises'
 import writeFileAtomic from 'write-file-atomic'
 import { open, realpath, stat, statfs } from 'node:fs/promises'
 import { isDirectory, isFile, isSymbolicLink } from 'common/filesystem'
+import { isNetworkOrDevicePath } from 'common/filesystem/paths'
 import { t } from '../i18n'
 import { preserveCreationTime } from './creationTime'
 
@@ -53,11 +54,13 @@ export const resolveLocalLinkTarget = (
       // character, so use the target as written instead of throwing out of the
       // `mt::format-link-click` handler (#4749).
     }
+    if (isNetworkOrDevicePath(target) || isNetworkOrDevicePath(decoded)) return ''
     const joined = dirname && !path.isAbsolute(target) ? path.join(dirname, decoded) : decoded
-    return path.normalize(joined)
+    return isNetworkOrDevicePath(joined) ? '' : path.normalize(joined)
   }
 
   const pathname = toPathname(link)
+  if (!pathname) return { pathname: '', anchor: '' }
   const hashIndex = link.indexOf('#')
   if (hashIndex <= 0 || isFile(pathname)) {
     return { pathname, anchor: '' }

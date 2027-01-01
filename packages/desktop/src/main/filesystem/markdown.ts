@@ -235,14 +235,9 @@ export const loadMarkdownFile = async(
     if (!markdown) {
       trimTrailingNewline = 3
     } else {
-      const lastIndex = markdown.length - 1
-      if (lastIndex >= 1 && markdown[lastIndex] === '\n' && markdown[lastIndex - 1] === '\n') {
-        trimTrailingNewline = 2
-      } else if (markdown[lastIndex] === '\n') {
-        trimTrailingNewline = 1
-      } else {
-        trimTrailingNewline = 0
-      }
+      // Markdown 末尾的空段落也由换行表示，不能把“保留”收紧为“只留一个”。
+      if (!markdown.endsWith('\n')) trimTrailingNewline = 0
+      else if (isCodePath(pathname) && !markdown.endsWith('\n\n')) trimTrailingNewline = 1
     }
   }
 

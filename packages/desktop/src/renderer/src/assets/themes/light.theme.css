@@ -81,7 +81,7 @@
 }
 
 /* Each block keeps the editor's base metrics for sizing embedded content. */
-@scope (.mu-container) to (pre, figure, table, :is(.mu-paragraph, .mu-atx-heading, .mu-setext-heading):has(.mu-inline-image, .mu-embedded-image, .mu-embedded-video, video)) {
+@scope (.mu-container) to (pre, figure, table, .mu-inline-image, .mu-embedded-image, :is(.mu-paragraph:not(:has([data-am-layout])), .mu-atx-heading, .mu-setext-heading):has(.mu-inline-image, .mu-embedded-image, .mu-embedded-video, video)) {
   :scope :is(.mu-paragraph, .mu-atx-heading, .mu-setext-heading, .mu-input-box) {
     --link-color: var(--themeColor);
     --strong-color: var(--proseAccent);

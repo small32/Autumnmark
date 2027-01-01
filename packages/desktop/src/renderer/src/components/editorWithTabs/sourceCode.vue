@@ -123,8 +123,13 @@ const sourceToolbar = createSourceFormatToolbar()
 let sourceQuickInsert: ReturnType<typeof createSourceQuickInsert> | undefined
 const viewDestroyed = ref(false)
 const tabId = ref<string | null>(null)
+const MAX_INACTIVE_DOCS = 8
 const cmDocsByTab = new Map<string, CodeMirror.Doc>()
-const sourceScrollByTab = new Map<string, number>()
+const sourceViewByTab = new Map<string, {
+  top: number
+  markdown?: string
+  selection?: NonNullable<CodeMirror.Doc['state']>['selection']
+}>()
 let resizeObserver: ResizeObserver | undefined
 let releaseViewState: (() => void) | undefined
 let releaseEmbeddedImages: (() => void) | undefined
@@ -202,6 +207,7 @@ const formatToolbarState = shallowRef<ToolbarState | null>(null)
 watch(
   [() => props.formatToolbarExpanded, formatToolbarVersion, sourceToolbarOptions, formatToolbarTarget],
   ([expanded, , options, cm]) => {
+    if (expanded && sourceComposing.value) return
     formatToolbarState.value = expanded && cm ? sourceToolbar.read(cm, options, formattingBounds()) : null
   },
   { flush: 'post' }
@@ -511,7 +517,7 @@ function swapSourceDoc(cm: CodeMirror.Editor, doc: CodeMirror.Doc, markdown: str
 }
 
 function restoreTabScroll(id: string) {
-  const top = sourceScrollByTab.get(id) ?? 0
+  const top = sourceViewByTab.get(id)?.top ?? 0
   const scroller = getSourceScroller()
   if (virtualSource.value) editor.value?.scrollTo(null, top)
   else if (scroller) scroller.scrollTop = top
@@ -565,7 +571,7 @@ function togglePreviewTask(request: SplitTaskRequest): void {
 defineExpose({
   sourceSearch, togglePreviewTask, focusBufferedWindow,
   applyMediaEdits, editMarkdown, getScrollView, getSourceScroller, getBufferedPointerOffset, readMarkdown, selectBufferedRange,
-  getBufferedSourceAnchor, stopEndFollow, formatToolbarState, runFormatToolbarAction
+  getBufferedSourceAnchor, stopEndFollow, composing: sourceComposing, formatToolbarState, runFormatToolbarAction
 })
 
 const showContextMenu = (event: MouseEvent): void => {
@@ -689,8 +695,8 @@ watch(
     for (const id of cmDocsByTab.keys()) {
       if (!live.has(id)) cmDocsByTab.delete(id)
     }
-    for (const id of sourceScrollByTab.keys()) {
-      if (!live.has(id)) sourceScrollByTab.delete(id)
+    for (const id of sourceViewByTab.keys()) {
+      if (!live.has(id)) sourceViewByTab.delete(id)
     }
   }
 )
@@ -698,6 +704,8 @@ watch(
 const evictSourceDoc = (reloadedId: unknown) => {
   if (typeof reloadedId === 'string' && reloadedId !== tabId.value) {
     cmDocsByTab.delete(reloadedId)
+    const view = sourceViewByTab.get(reloadedId)
+    if (view) sourceViewByTab.set(reloadedId, { top: view.top })
   }
 }
 
@@ -748,20 +756,26 @@ const prepareTabSwitch = () => {
       tabId.value = null
       return
     }
-    const scroller = getSourceScroller()
-    if (scroller) sourceScrollByTab.set(tabId.value, scroller.scrollTop)
-    cmDocsByTab.set(tabId.value, editor.value.getDoc())
+    if (!outgoing) {
+      tabId.value = null
+      return
+    }
+    const doc = editor.value.getDoc()
+    const top = getSourceScroller()?.scrollTop ?? 0
+    cmDocsByTab.set(tabId.value, doc)
+    if (cmDocsByTab.size > MAX_INACTIVE_DOCS) {
+      const oldest = cmDocsByTab.keys().next().value
+      if (oldest !== undefined) cmDocsByTab.delete(oldest)
+    }
     const { cursor, markdown: newMarkdown } = getMarkdownAndCursor(editor.value)
     editorStore.LISTEN_FOR_CONTENT_CHANGE({
       id: tabId.value,
       markdown: newMarkdown,
       muyaIndexCursor: cursor
     })
-    captureSourceHistory(
-      tabId.value,
-      editor.value,
-      editorStore.tabs.find((tab) => tab.id === tabId.value)?.markdown
-    )
+    const canonical = outgoing.markdown
+    sourceViewByTab.set(tabId.value, { top, markdown: canonical, selection: doc.state?.selection })
+    captureSourceHistory(tabId.value, editor.value, canonical, newMarkdown)
     tabId.value = null
   }
 }
@@ -814,11 +828,12 @@ const handleFileChange = (payload: unknown) => {
       node = node.parentElement
     }
   } else {
+    const cachedDoc = cmDocsByTab.get(id)
+    cmDocsByTab.delete(id)
     prepareTabSwitch()
     tabId.value = id
 
     const incomingText = typeof newMarkdown === 'string' ? newMarkdown : ''
-    const cachedDoc = cmDocsByTab.get(id)
     if (cachedDoc && cachedDoc.getValue() === incomingText) {
       swapSourceDoc(editor.value, cachedDoc, incomingText)
       markTabSwitchEditor({ hotHit: true })
@@ -831,11 +846,16 @@ const handleFileChange = (payload: unknown) => {
     }
 
     const nextDoc = markRaw(new codeMirror.Doc(incomingText, sourceMode()))
-    cmDocsByTab.set(id, nextDoc)
     swapSourceDoc(editor.value, nextDoc, incomingText)
     restoreSourceHistory(id, editor.value)
     markTabSwitchEditor({ hotHit: false })
-    if (isValidMuyaIndexCursor(muyaIndexCursor)) {
+    const saved = sourceViewByTab.get(id)
+    const selection = saved?.markdown === incomingText ? saved.selection : undefined
+    if (selection) {
+      const cm = editor.value
+      const ranges = selection.ranges.map(range => ({ anchor: cm.posFromIndex(range.anchor), head: cm.posFromIndex(range.head) }))
+      cm.setSelections(ranges, selection.mainIndex, { scroll: false })
+    } else if (isValidMuyaIndexCursor(muyaIndexCursor)) {
       const { anchor, focus } = muyaIndexCursor
       editor.value.setSelection(anchor, focus, { scroll: false })
     } else {
@@ -1381,7 +1401,6 @@ onMounted(() => {
 
   if (!large) {
     restoreSourceHistory(id, codeMirrorInstance)
-    cmDocsByTab.set(id, codeMirrorInstance.getDoc())
   }
   updateSelectionWordCount(codeMirrorInstance)
   refreshOutline(codeMirrorInstance)
@@ -1454,18 +1473,15 @@ onBeforeUnmount(() => {
   registerSourceView(null)
   if (editor.value) {
     saveContent(editor.value)
-    if (!loadedLargeFile) captureSourceHistory(
-      tabId.value,
-      editor.value,
-      editorStore.tabs.find((tab) => tab.id === tabId.value)?.markdown
-    )
+    const outgoing = editorStore.tabs.find(tab => tab.id === tabId.value)
+    if (!loadedLargeFile && outgoing) captureSourceHistory(outgoing.id, editor.value, outgoing.markdown)
   }
   viewDestroyed.value = true
 
   bus.off('file-changed', handleFileChange)
   bus.off('background-file-reloaded', evictSourceDoc)
   cmDocsByTab.clear()
-  sourceScrollByTab.clear()
+  sourceViewByTab.clear()
   bus.off('selectAll', handleSelectAll)
   bus.off('undo', handleUndo)
   bus.off('redo', handleRedo)

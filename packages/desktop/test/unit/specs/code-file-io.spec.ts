@@ -83,6 +83,16 @@ describe('code file IO', () => {
     expect(document).toMatchObject({ lineEnding: 'lf', adjustLineEndingOnSave: false, trimTrailingNewline: 1 })
   })
 
+  it('distinguishes preserved Markdown paragraphs from an explicit single newline policy', async() => {
+    const pathname = path.join(tempDirectory(), 'note.md')
+    writeFileSync(pathname, 'Last paragraph\r\n')
+    expect((await loadMarkdownFile(pathname, 'lf')).trimTrailingNewline).toBe(2)
+    expect((await loadMarkdownFile(pathname, 'lf', false, 1)).trimTrailingNewline).toBe(1)
+    expect((await loadMarkdownFile(pathname, 'lf', false, 0)).trimTrailingNewline).toBe(0)
+    writeFileSync(pathname, 'Last paragraph')
+    expect((await loadMarkdownFile(pathname, 'lf')).trimTrailingNewline).toBe(0)
+  })
+
   it('blocks writes to read-only code documents', async() => {
     const coordinator = new DocumentWriteCoordinator()
     const epoch = coordinator.capture(7, 'code-tab')
